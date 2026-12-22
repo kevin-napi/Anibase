@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { currentSeason, nextSeason } from "./format";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
+import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
 import type { AnimeDetail, AnimeSummary } from "./types";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
@@ -46,22 +47,29 @@ async function query<T>(
   return json.data;
 }
 
-export type HomeLists = Record<
-  "trending" | "airing" | "upcoming",
-  AnimeSummary[]
->;
+export type HomeData = {
+  trending: AnimeSummary[];
+  airing: AnimeSummary[];
+  upcoming: AnimeSummary[];
+  spotlight: Spotlight | null;
+};
 
-/** All home page lists in a single API request. */
-export async function getHomeLists(): Promise<HomeLists> {
+/** Everything the home page shows, in a single API request. */
+export async function getHomeData(): Promise<HomeData> {
   "use cache";
   cacheLife("hours");
 
   const now = new Date();
   const current = currentSeason(now);
   const next = nextSeason(current);
-  type Page = { media: AnimeSummary[] };
+  type Page<T> = { media: T[] };
 
-  const data = await query<Record<keyof HomeLists, Page>>(
+  const data = await query<{
+    trending: Page<AnimeSummary>;
+    airing: Page<AnimeSummary>;
+    upcoming: Page<AnimeSummary>;
+    spotlight: Page<SpotlightShow>;
+  }>(
     `query ($season: MediaSeason, $year: Int, $nextSeason: MediaSeason, $nextYear: Int) {
       trending: Page(perPage: 13) {
         media(type: ANIME, isAdult: false, sort: TRENDING_DESC) { ...summary }
@@ -71,6 +79,15 @@ export async function getHomeLists(): Promise<HomeLists> {
       }
       upcoming: Page(perPage: 12) {
         media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { ...summary }
+      }
+      spotlight: Page(perPage: 5) {
+        media(type: ANIME, isAdult: false, genre_not_in: ["Ecchi"], status: RELEASING, season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
+          id
+          title { romaji english }
+          characters(role: MAIN, sort: FAVOURITES_DESC, perPage: 1) {
+            nodes { name { full } image { large } }
+          }
+        }
       }
     }
     fragment summary on Media { ${SUMMARY_FIELDS} }`,
@@ -86,6 +103,7 @@ export async function getHomeLists(): Promise<HomeLists> {
     trending: data.trending.media,
     airing: data.airing.media,
     upcoming: data.upcoming.media,
+    spotlight: pickSpotlight(data.spotlight.media, now),
   };
 }
 

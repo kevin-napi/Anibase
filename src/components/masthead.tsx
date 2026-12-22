@@ -1,0 +1,72 @@
+import Image from "next/image";
+import Link from "next/link";
+import { displayTitle } from "@/lib/format";
+import type { Spotlight } from "@/lib/spotlight";
+
+// Each letter is its own scrap of cut paper.
+const SCRAPS = {
+  A1: "font-display -rotate-6 bg-paper text-ink [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]",
+  N: "font-serif rotate-3 bg-accent text-ink [clip-path:polygon(0_8%,92%_0,100%_94%,5%_100%)]",
+  I: "font-display -rotate-2 bg-ink text-accent [clip-path:polygon(8%_0,100%_6%,92%_100%,0_95%)]",
+  B: "font-serif rotate-6 bg-paper text-ink [clip-path:polygon(0_0,95%_7%,100%_100%,8%_93%)]",
+  A2: "font-display -rotate-3 bg-accent text-ink [clip-path:polygon(5%_6%,100%_0,94%_96%,50%_100%,0_92%)]",
+  S: "font-serif rotate-2 bg-ink text-paper [clip-path:polygon(0_5%,90%_0,100%_95%,8%_100%)]",
+  E: "font-display -rotate-6 bg-paper text-ink [clip-path:polygon(7%_0,100%_8%,95%_100%,0_94%)]",
+};
+
+function Scrap({ id }: { id: keyof typeof SCRAPS }) {
+  return (
+    <span
+      className={`grid h-[1.45em] min-w-[1.1em] place-items-center px-[0.12em] font-black ${SCRAPS[id]}`}
+    >
+      {id.charAt(0)}
+    </span>
+  );
+}
+
+/** The big home page logo, with a new character every month. */
+export function Masthead({ spotlight }: { spotlight: Spotlight | null }) {
+  return (
+    <div className="border-b border-line bg-panel px-4 pt-10 pb-6">
+      <h1
+        aria-label="Anibase"
+        className="flex items-center justify-center text-[clamp(1.5rem,7.5vw,5.5rem)] leading-none"
+      >
+        <Scrap id="A1" />
+        <Scrap id="N" />
+        <Scrap id="I" />
+        {spotlight && (
+          <Link
+            href={`/anime/${spotlight.animeId}`}
+            aria-label={`${spotlight.name} from ${displayTitle(spotlight.animeTitle)}`}
+            className="relative z-10 -mx-[0.12em] h-[2.6em] w-[1.75em] shrink-0 rotate-3 overflow-hidden rounded-[0.08em] border-[0.07em] border-paper bg-paper shadow-lg transition-transform hover:rotate-0"
+          >
+            <Image
+              src={spotlight.image}
+              alt=""
+              fill
+              preload
+              sizes="160px"
+              className="object-cover"
+            />
+          </Link>
+        )}
+        <Scrap id="B" />
+        <Scrap id="A2" />
+        <Scrap id="S" />
+        <Scrap id="E" />
+      </h1>
+      {spotlight && (
+        <p className="mt-5 text-center text-sm text-muted">
+          This month: {spotlight.name} from{" "}
+          <Link
+            href={`/anime/${spotlight.animeId}`}
+            className="text-paper underline hover:text-accent"
+          >
+            {displayTitle(spotlight.animeTitle)}
+          </Link>
+        </p>
+      )}
+    </div>
+  );
+}

@@ -4,7 +4,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { LoadError } from "@/components/load-error";
-import { getHomeLists, type HomeLists } from "@/lib/anilist";
+import { Masthead } from "@/components/masthead";
+import { getHomeData, type HomeData } from "@/lib/anilist";
 import {
   displayTitle,
   humanize,
@@ -26,17 +27,18 @@ async function Home() {
   // Render per request so builds never depend on AniList being up.
   await connection();
 
-  let lists: HomeLists;
+  let data: HomeData;
   try {
-    lists = await getHomeLists();
+    data = await getHomeData();
   } catch (error) {
     console.error(error);
     return <LoadError />;
   }
-  const [featured, ...trending] = lists.trending;
+  const [featured, ...trending] = data.trending;
 
   return (
     <>
+      <Masthead spotlight={data.spotlight} />
       {featured && <Hero anime={featured} />}
       <div className="mx-auto max-w-7xl space-y-14 px-4 pt-12 sm:px-6">
         <Section
@@ -48,13 +50,13 @@ async function Home() {
         <Section
           id="airing"
           title="Airing this season"
-          anime={lists.airing}
+          anime={data.airing}
           meta={airingMeta}
         />
         <Section
           id="upcoming"
           title="Coming next season"
-          anime={lists.upcoming}
+          anime={data.upcoming}
           meta={upcomingMeta}
         />
       </div>
@@ -88,9 +90,9 @@ function Hero({ anime }: { anime: AnimeSummary }) {
       <div className="absolute inset-0 -z-10 bg-linear-to-t from-ink via-ink/85 to-ink/50" />
       <div className="mx-auto max-w-7xl px-4 pt-32 pb-10 sm:px-6 sm:pt-48">
         <p className="font-semibold text-accent">Top trending anime</p>
-        <h1 className="mt-2 max-w-3xl font-display text-4xl font-extrabold text-balance sm:text-6xl">
+        <h2 className="mt-2 max-w-3xl font-display text-4xl font-extrabold text-balance sm:text-6xl">
           {displayTitle(anime.title)}
-        </h1>
+        </h2>
         <p className="mt-4 line-clamp-3 max-w-2xl text-paper/90">
           {plainDescription(anime.description)}
         </p>
@@ -140,7 +142,8 @@ function HomeSkeleton() {
   return (
     <div role="status" className="animate-pulse">
       <span className="sr-only">Loading anime</span>
-      <div className="h-96 bg-panel" />
+      <div className="h-64 bg-panel" />
+      <div className="mt-px h-96 bg-panel" />
       <div className={`mx-auto max-w-7xl px-4 pt-12 sm:px-6 ${CARD_GRID}`}>
         {Array.from({ length: 12 }, (_, i) => (
           <div key={i} className="aspect-[2/3] rounded-md bg-panel" />
