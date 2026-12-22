@@ -43,6 +43,13 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 8. **Design:** a paper cut-out sky and town, with a first theme built around
    light blue (colors still being tried out; they live in `src/app/globals.css`)
 
+### Future notes
+
+- **Better character popularity.** Rankings and card rarities use AniList's
+  favorite counts, and some of the top characters feel out of place. Look into
+  blending in a second source, such as MyAnimeList favorites, or votes from
+  Anibase members.
+
 ## Data rules
 
 AniList's terms forbid mass collection of its data. Fetch on demand through
