@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthError } from "@/components/auth-error";
@@ -11,6 +12,7 @@ import {
   disconnectLogin,
   signOut,
 } from "@/lib/auth-actions";
+import { getOwnProfile } from "@/lib/profile-data";
 import { PROVIDER_LABELS, PROVIDERS } from "@/lib/providers";
 
 export const metadata: Metadata = { title: "Your account" };
@@ -37,6 +39,7 @@ async function Account({
   const auth = getAuth();
   if (!user || !auth) redirect("/sign-in");
 
+  const profile = await getOwnProfile(user.id);
   const accounts = await auth.api.listUserAccounts({
     headers: await headers(),
   });
@@ -60,6 +63,23 @@ async function Account({
         <form action={signOut}>
           <button className={BUTTON}>Sign out</button>
         </form>
+      </div>
+
+      <h2 className="mt-12 font-display text-2xl font-bold">Public profile</h2>
+      <p className="mt-2 text-muted">
+        {profile
+          ? `Anyone can see your page at /u/${profile.handle}.`
+          : "You don't have one yet. Make a page to show off your favorites, list and characters."}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        {profile && (
+          <Link href={`/u/${profile.handle}`} className={BUTTON}>
+            View profile
+          </Link>
+        )}
+        <Link href="/account/profile" className={BUTTON}>
+          {profile ? "Edit profile" : "Create your profile"}
+        </Link>
       </div>
 
       <h2 className="mt-12 font-display text-2xl font-bold">

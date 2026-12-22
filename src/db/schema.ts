@@ -157,3 +157,22 @@ export const lootCharacter = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+/** A public profile. People without a row have no public page. */
+export const profile = pgTable("profile", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Lowercase; the profile's address. */
+  handle: text("handle").notNull().unique(),
+  name: text("name").notNull(),
+  bio: text("bio").notNull().default(""),
+  /** "initial", "login" or "character:<id>": see lib/profile.ts. */
+  picture: text("picture").notNull().default("initial"),
+  /** Anime ids, best first. */
+  favorites: integer("favorites").array().notNull().default([]),
+  showList: boolean("show_list").notNull().default(true),
+  showCollection: boolean("show_collection").notNull().default(true),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+  updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+});

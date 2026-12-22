@@ -3,7 +3,17 @@ import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { boxDay } from "@/lib/loot";
 import { hasOpenedBox } from "@/lib/loot-data";
+import { getOwnProfile, pictureUrl } from "@/lib/profile-data";
 import { Avatar } from "./avatar";
+
+/** The menu is on every page, so a failing part shouldn't take it down. */
+function orFallback<T>(fallback: T) {
+  return (error: unknown): T => {
+    unstable_rethrow(error); // Next.js signals prerendering with errors.
+    console.error("Could not load part of the menu", error);
+    return fallback;
+  };
+}
 
 export async function UserMenu() {
   const user = await getCurrentUser();
@@ -17,14 +27,16 @@ export async function UserMenu() {
       </Link>
     );
   }
-  const isBoxReady = await hasOpenedBox(user.id, boxDay(new Date())).then(
-    (opened) => !opened,
-    (error) => {
-      unstable_rethrow(error); // Next.js signals prerendering with errors.
-      console.error("Could not check the daily box", error);
-      return false;
-    },
-  );
+  const [isBoxReady, profile] = await Promise.all([
+    hasOpenedBox(user.id, boxDay(new Date()))
+      .then((opened) => !opened)
+      .catch(orFallback(false)),
+    getOwnProfile(user.id).catch(orFallback(null)),
+  ]);
+  // The picture people chose for their profile is theirs here too.
+  const image = profile
+    ? await pictureUrl(profile.picture, user.image).catch(orFallback(null))
+    : user.image;
   return (
     <div className="flex items-center gap-4">
       <Link
@@ -43,7 +55,7 @@ export async function UserMenu() {
         My list
       </Link>
       <Link href="/account" aria-label="Your account" className="rounded-full">
-        <Avatar name={user.name} image={user.image} size={36} />
+        <Avatar name={profile?.name ?? user.name} image={image} size={36} />
       </Link>
     </div>
   );

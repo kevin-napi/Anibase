@@ -1,0 +1,231 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound, unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { Avatar } from "@/components/avatar";
+import { CharacterCard } from "@/components/character-card";
+import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
+import { accentStyle } from "@/lib/accent";
+import { getAnimeByIds } from "@/lib/anilist";
+import { getCurrentUser } from "@/lib/auth";
+import { STATUS_LABELS } from "@/lib/list";
+import { getCollectionCounts, getCollectionPage } from "@/lib/loot-data";
+import { parseHandle } from "@/lib/profile";
+import {
+  getListStats,
+  getProfileByHandle,
+  getRecentEntries,
+  pictureUrl,
+} from "@/lib/profile-data";
+
+type Props = PageProps<"/u/[handle]">;
+
+const RECENT = 12;
+const BEST_CARDS = 10;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const handle = parseHandle((await params).handle);
+  return {
+    title: handle ? `@${handle}` : "Profile",
+    // People choose to share their page here, not to be found by search engines.
+    robots: { index: false },
+  };
+}
+
+export default function ProfilePage({ params }: Props) {
+  return (
+    <Suspense
+      fallback={
+        <div role="status" className="h-96 animate-pulse bg-panel">
+          <span className="sr-only">Loading profile</span>
+        </div>
+      }
+    >
+      <ProfileDetails params={params} />
+    </Suspense>
+  );
+}
+
+/** Keeps the rest of a profile visible when AniList is down. */
+async function orElse<T>(load: Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await load;
+  } catch (error) {
+    unstable_rethrow(error); // Next.js signals prerendering with errors.
+    console.error(error);
+    return fallback;
+  }
+}
+
+async function ProfileDetails({ params }: Pick<Props, "params">) {
+  const handle = parseHandle((await params).handle);
+  await connection();
+  const profile = handle && (await getProfileByHandle(handle));
+  if (!profile) notFound();
+
+  const { userId, name, bio, favorites, showList, showCollection } = profile;
+  const [viewer, stats, recent, counts] = await Promise.all([
+    getCurrentUser(),
+    showList ? getListStats(userId) : null,
+    showList ? getRecentEntries(userId, RECENT) : [],
+    showCollection ? getCollectionCounts(userId) : null,
+  ]);
+  const ids = [...new Set([...favorites, ...recent.map((e) => e.animeId)])];
+  const [anime, picture, cards] = await Promise.all([
+    orElse(getAnimeByIds(ids), new Map()),
+    orElse(pictureUrl(profile.picture, profile.loginImage), null),
+    showCollection ? orElse(getCollectionPage(userId, 1), []) : [],
+  ]);
+  const top = favorites.flatMap((id) => anime.get(id) ?? []);
+  const collected = Object.values(counts ?? {}).reduce((a, b) => a + b, 0);
+  const banner = top[0]?.bannerImage;
+
+  return (
+    <article style={accentStyle(top[0]?.coverImage.color ?? null)}>
+      <div className={`relative bg-panel ${banner ? "h-48 sm:h-72" : "h-28"}`}>
+        {banner && (
+          <Image
+            src={banner}
+            alt=""
+            fill
+            preload
+            sizes="100vw"
+            className="object-cover"
+          />
+        )}
+      </div>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className={`${TICKET} -mt-16`}>
+          <TicketBody>
+            <div className="flex min-w-0 flex-1 flex-col gap-5 p-5 sm:flex-row sm:p-8">
+              <Avatar name={name} image={picture} size={128} />
+              <div className="min-w-0 flex-1">
+                <h1 className="font-display text-3xl leading-tight font-extrabold wrap-anywhere sm:text-5xl">
+                  {name}
+                </h1>
+                <p className="mt-1 text-muted">@{profile.handle}</p>
+                {bio && (
+                  <p className="mt-4 max-w-prose whitespace-pre-line wrap-anywhere">
+                    {bio}
+                  </p>
+                )}
+                {viewer?.id === userId && (
+                  <Link
+                    href="/account/profile"
+                    className="mt-5 inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-paper"
+                  >
+                    Edit profile
+                  </Link>
+                )}
+              </div>
+            </div>
+          </TicketBody>
+          <TicketStub
+            stub={
+              stats
+                ? {
+                    top: "Watched",
+                    main: stats.episodes.toLocaleString("en-US"),
+                    bottom: stats.episodes === 1 ? "episode" : "episodes",
+                  }
+                : { top: "Anibase", main: "Fan", bottom: "" }
+            }
+            className="lg:w-44"
+          />
+        </div>
+
+        {(stats || counts) && (
+          <dl className="mt-8 flex flex-wrap gap-x-12 gap-y-4">
+            {stats && (
+              <>
+                <Stat label="Anime completed" value={stats.completed} />
+                <Stat
+                  label="Average rating"
+                  value={stats.averageScore?.toFixed(1) ?? "None yet"}
+                />
+              </>
+            )}
+            {counts && <Stat label="Characters collected" value={collected} />}
+          </dl>
+        )}
+
+        {top.length > 0 && (
+          <section className="mt-12">
+            <h2 className="mb-5 font-display text-2xl font-bold">
+              Favorite anime
+            </h2>
+            <ol className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+              {top.map((item, index) => (
+                <li key={item.id} className="relative">
+                  <AnimeCard anime={item} />
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute -top-2 -left-2 grid size-12 -rotate-6 place-items-center bg-paper font-display text-2xl font-black text-ink [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]"
+                  >
+                    {index + 1}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {showList && (
+          <section className="mt-14">
+            <h2 className="mb-5 font-display text-2xl font-bold">
+              Recently updated
+            </h2>
+            {recent.length === 0 ? (
+              <p className="text-muted">Nothing on their list yet.</p>
+            ) : (
+              <div className={CARD_GRID}>
+                {recent.flatMap(({ animeId, status, score }) => {
+                  const item = anime.get(animeId);
+                  if (!item) return [];
+                  const meta = [
+                    STATUS_LABELS[status],
+                    score && `rated ${score}`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ");
+                  return <AnimeCard key={animeId} anime={item} meta={meta} />;
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {showCollection && (
+          <section className="mt-14">
+            <h2 className="mb-5 font-display text-2xl font-bold">
+              Rarest characters
+            </h2>
+            {collected === 0 ? (
+              <p className="text-muted">No characters collected yet.</p>
+            ) : (
+              <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                {cards.slice(0, BEST_CARDS).map(({ copies, ...card }) => (
+                  <li key={card.id}>
+                    <CharacterCard card={card} copies={copies} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div>
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="font-display text-2xl font-extrabold">{value}</dd>
+    </div>
+  );
+}

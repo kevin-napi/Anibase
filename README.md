@@ -34,10 +34,10 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 3. **Accounts:** Discord and Google login and watchlists with ratings (done)
 4. **Lootboxes:** a daily box of collectable characters, rarer the more popular
    they are (done)
-5. **More to browse:** manga, characters and voice actors
-6. **Seasonal calendar:** what airs on which day
+5. **More to browse:** manga, characters and voice actors (done)
+6. **Seasonal calendar:** what airs on which day (done)
 7. **Public profiles:** change your picture and description, pick your top 5
-   favorite anime, and show off your list and character collection
+   favorite anime, and show off your list and character collection (done)
 8. **Design:** the stronger, more stylish look described below
 
 ### Future notes
