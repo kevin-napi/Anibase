@@ -1,4 +1,4 @@
-import type { Season } from "./types";
+import type { MediaKind, Season } from "./types";
 
 export const GENRES = [
   "Action",
@@ -35,6 +35,7 @@ export const FORMATS = [
   "ONA",
   "MUSIC",
 ] as const;
+export const MANGA_FORMATS = ["MANGA", "NOVEL", "ONE_SHOT"] as const;
 export const STATUSES = [
   "RELEASING",
   "FINISHED",
@@ -55,7 +56,7 @@ export type SearchFilters = {
   genre?: (typeof GENRES)[number];
   season?: Season;
   year?: number;
-  format?: (typeof FORMATS)[number];
+  format?: (typeof FORMATS | typeof MANGA_FORMATS)[number];
   status?: (typeof STATUSES)[number];
   sort: (typeof SORTS)[number];
   page: number;
@@ -64,7 +65,10 @@ export type SearchFilters = {
 type RawParams = Record<string, string | string[] | undefined>;
 
 /** Turns untrusted URL params into filters, dropping anything invalid. */
-export function parseFilters(params: RawParams): SearchFilters {
+export function parseFilters(
+  params: RawParams,
+  kind: MediaKind = "anime",
+): SearchFilters {
   const get = (name: string) => {
     const value = params[name];
     return (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
@@ -83,16 +87,25 @@ export function parseFilters(params: RawParams): SearchFilters {
   return {
     q: get("q")?.replace(/\s+/g, " ").slice(0, 100),
     genre: oneOf("genre", GENRES),
-    season: oneOf("season", SEASONS),
+    // Manga have no seasons.
+    season: kind === "anime" ? oneOf("season", SEASONS) : undefined,
     year: integer("year", FIRST_YEAR, 2100),
-    format: oneOf("format", FORMATS),
+    format: oneOf("format", kind === "anime" ? FORMATS : MANGA_FORMATS),
     status: oneOf("status", STATUSES),
     sort: oneOf("sort", SORTS) ?? SORTS[0],
     page: integer("page", 1, MAX_PAGE) ?? 1,
   };
 }
 
-export function searchHref(filters: Partial<SearchFilters>): string {
+const SEARCH_PATHS: Record<MediaKind, string> = {
+  anime: "/search",
+  manga: "/manga",
+};
+
+export function searchHref(
+  filters: Partial<SearchFilters>,
+  kind: MediaKind = "anime",
+): string {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filters)) {
     if (!value) continue;
@@ -101,5 +114,5 @@ export function searchHref(filters: Partial<SearchFilters>): string {
     params.set(name, String(value));
   }
   const query = params.toString();
-  return query ? `/search?${query}` : "/search";
+  return SEARCH_PATHS[kind] + (query && `?${query}`);
 }

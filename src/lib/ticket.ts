@@ -1,6 +1,6 @@
 import { humanize, timeUntil } from "./format.ts";
 import type { ListEntry } from "./list.ts";
-import type { AnimeDetail, AnimePreview } from "./types";
+import type { MediaDetail, AnimePreview } from "./types";
 
 /** Three lines on a ticket's stub; the middle one is printed large. */
 export type Stub = { top: string; main: string; bottom: string };
@@ -69,13 +69,32 @@ export function premiereStub({
 }
 
 /** An anime page's stub: the premiere, the next episode, or else the score. */
-export function detailStub(anime: AnimeDetail, now?: number): Stub {
+export function detailStub(anime: MediaDetail, now?: number): Stub {
   if (anime.status === "NOT_YET_RELEASED") return premiereStub(anime);
   if (anime.nextAiringEpisode) return airingStub(anime, now);
+  return scoreStub(anime);
+}
+
+export function scoreStub({
+  averageScore,
+  status,
+}: Pick<MediaDetail, "averageScore" | "status">): Stub {
   return {
     top: "AniList score",
-    main: anime.averageScore ? `${anime.averageScore}%` : "?",
-    bottom: anime.averageScore ? humanize(anime.status ?? "") : "No score yet",
+    main: averageScore ? `${averageScore}%` : "?",
+    bottom: averageScore ? humanize(status ?? "") : "No score yet",
+  };
+}
+
+/** How many people on AniList have someone as a favorite: "14.7K". */
+export function favouritesStub(favourites: number): Stub {
+  return {
+    top: "Favorite of",
+    main: new Intl.NumberFormat("en-US", {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(favourites),
+    bottom: "on AniList",
   };
 }
 

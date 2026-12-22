@@ -43,3 +43,12 @@ test("timeUntil picks units and hides past times", () => {
   assert.equal(timeUntil(49 * 3600, 0), "2d 1h");
   assert.equal(timeUntil(0, 1000), null);
 });
+
+test("descriptions lose Markdown and spoilers", () => {
+  assert.equal(
+    plainDescription(
+      "__Height:__ 176cm\n\n**Known** for [Bebop](https://x.test/a_b). ~!He dies.!~",
+    ),
+    "Height: 176cm\n\nKnown for Bebop.",
+  );
+});

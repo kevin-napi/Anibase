@@ -1,0 +1,68 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { LoadError } from "@/components/load-error";
+import { PEOPLE_GRID, PersonCard } from "@/components/people-search";
+import { PersonSkeleton, PersonTicket } from "@/components/person-ticket";
+import { getVoiceActor } from "@/lib/anilist";
+import { displayTitle, parseId, plainDescription } from "@/lib/format";
+import type { VoiceActorDetail } from "@/lib/types";
+
+type Props = PageProps<"/voice-actor/[id]">;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const id = parseId((await params).id);
+  const actor = id && (await getVoiceActor(id).catch(() => null));
+  return { title: actor ? actor.name : "Voice actor" };
+}
+
+export default function VoiceActorPage({ params }: Props) {
+  return (
+    <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
+      <Suspense fallback={<PersonSkeleton />}>
+        <VoiceActor params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function VoiceActor({ params }: Pick<Props, "params">) {
+  const id = parseId((await params).id);
+  if (!id) notFound();
+
+  let actor: VoiceActorDetail | null;
+  try {
+    actor = await getVoiceActor(id);
+  } catch (error) {
+    console.error(error);
+    return <LoadError />;
+  }
+  if (!actor) notFound();
+
+  return (
+    <article>
+      <PersonTicket person={actor} facts={[actor.language]} />
+      <p className="mt-8 max-w-prose leading-relaxed whitespace-pre-line">
+        {plainDescription(actor.description) || "No biography yet."}
+      </p>
+      {actor.roles.length > 0 && (
+        <section className="mt-14">
+          <h2 className="mb-5 font-display text-2xl font-bold">
+            Best-known roles
+          </h2>
+          <ul className={PEOPLE_GRID}>
+            {actor.roles.map((role) => (
+              <li key={role.id}>
+                <PersonCard
+                  person={role}
+                  href={`/character/${role.id}`}
+                  note={displayTitle(role.series)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </article>
+  );
+}

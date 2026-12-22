@@ -52,3 +52,13 @@ test("links keep filters, encode values and leave out defaults", () => {
     "/search?sort=score&page=3",
   );
 });
+
+test("manga search has its own path and formats, and no seasons", () => {
+  const filters = parseFilters(
+    { format: "NOVEL", season: "FALL", genre: "Drama" },
+    "manga",
+  );
+  assert.equal(filters.season, undefined);
+  assert.equal(searchHref(filters, "manga"), "/manga?genre=Drama&format=NOVEL");
+  assert.equal(parseFilters({ format: "TV" }, "manga").format, undefined);
+});

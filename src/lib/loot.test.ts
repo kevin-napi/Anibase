@@ -16,7 +16,6 @@ const candidate = (id: number, favourites: number): Candidate => ({
   favourites,
   name: `Character ${id}`,
   image: "x.png",
-  animeId: null,
   series: { english: null, romaji: "Series" },
 });
 /** Plays back fixed numbers, then zeros. */

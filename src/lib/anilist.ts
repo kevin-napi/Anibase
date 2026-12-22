@@ -1,10 +1,21 @@
 import "server-only";
 import { cacheLife } from "next/cache";
-import { currentSeason, nextSeason } from "./format";
+import { currentSeason, displayTitle, nextSeason } from "./format";
 import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
-import type { AnimeDetail, AnimePreview, AnimeSummary, Title } from "./types";
+import type {
+  Airing,
+  AnimePreview,
+  AnimeSummary,
+  CharacterDetail,
+  Cover,
+  MediaDetail,
+  MediaKind,
+  Person,
+  Title,
+  VoiceActorDetail,
+} from "./types";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
 // source can be swapped here. AniList's terms forbid mass collection: fetch on
@@ -117,16 +128,22 @@ export async function getHomeData(): Promise<HomeData> {
   };
 }
 
-/** Returns null when the anime does not exist or is adult-only. */
-export async function getAnime(id: number): Promise<AnimeDetail | null> {
+/** Returns null when it does not exist or is adult-only. */
+export async function getMedia(
+  kind: MediaKind,
+  id: number,
+): Promise<MediaDetail | null> {
   "use cache";
   cacheLife("hours");
 
-  const data = await query<{ Media: AnimeDetail | null }>(
-    `query ($id: Int) {
-      Media(id: $id, type: ANIME, isAdult: false) {
+  const data = await query<{ Media: MediaDetail | null }>(
+    `query ($id: Int, $type: MediaType) {
+      Media(id: $id, type: $type, isAdult: false) {
         ${SUMMARY_FIELDS}
         siteUrl
+        chapters
+        volumes
+        staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }
         status
         duration
         popularity
@@ -149,10 +166,12 @@ export async function getAnime(id: number): Promise<AnimeDetail | null> {
         }
       }
     }`,
-    { id },
+    { id, type: kind.toUpperCase() },
   );
   return data?.Media ?? null;
 }
+
+export const getAnime = (id: number) => getMedia("anime", id);
 
 /** AniList's largest page, so the most ids getAnimeByIds takes at once. */
 export const MAX_IDS = 50;
@@ -190,47 +209,53 @@ const SORT_ORDERS: Record<SearchFilters["sort"], string> = {
   newest: "START_DATE_DESC",
 };
 
-export type SearchResults = { anime: AnimeSummary[]; hasNextPage: boolean };
+export type SearchResults = { results: AnimeSummary[]; hasNextPage: boolean };
 
-export async function searchAnime(
+export async function searchMedia(
+  kind: MediaKind,
   filters: SearchFilters,
 ): Promise<SearchResults> {
   // Titles match case-insensitively, so share cache entries between casings.
-  return cachedSearch({ ...filters, q: filters.q?.toLowerCase() });
+  return cachedSearch(kind, { ...filters, q: filters.q?.toLowerCase() });
 }
 
-async function cachedSearch(filters: SearchFilters): Promise<SearchResults> {
+async function cachedSearch(
+  kind: MediaKind,
+  filters: SearchFilters,
+): Promise<SearchResults> {
   "use cache";
   cacheLife("hours");
 
   const { q, genre, season, year, format, status, sort, page } = filters;
   // Undefined variables are left out of the JSON, which AniList reads as
-  // "don't filter on this".
+  // "don't filter on this". Only anime have a season year.
   const data = await query<{
     Page: { pageInfo: { hasNextPage: boolean }; media: AnimeSummary[] };
   }>(
-    `query ($page: Int, $perPage: Int, $search: String, $genre: String, $season: MediaSeason, $year: Int, $format: MediaFormat, $status: MediaStatus, $sort: [MediaSort]) {
+    `query ($page: Int, $perPage: Int, $type: MediaType, $search: String, $genre: String, $season: MediaSeason, $year: Int, $started: String, $format: MediaFormat, $status: MediaStatus, $sort: [MediaSort]) {
       Page(page: $page, perPage: $perPage) {
         pageInfo { hasNextPage }
-        media(type: ANIME, isAdult: false, search: $search, genre: $genre, season: $season, seasonYear: $year, format: $format, status: $status, sort: $sort) { ${SUMMARY_FIELDS} }
+        media(type: $type, isAdult: false, search: $search, genre: $genre, season: $season, seasonYear: $year, startDate_like: $started, format: $format, status: $status, sort: $sort) { ${SUMMARY_FIELDS} }
       }
     }`,
     {
       page,
       perPage: PAGE_SIZE,
+      type: kind.toUpperCase(),
       search: q,
       genre,
       season,
-      year,
+      year: kind === "anime" ? year : undefined,
+      started: kind === "manga" && year ? `${year}%` : undefined,
       format,
       status,
-      sort: [SORT_ORDERS[sort]],
+      sort: SORT_ORDERS[sort],
     },
   );
-  if (!data) throw new Error("AniList returned no search results");
+  if (!data) throw new Error("AniList returned no results");
   return {
-    anime: data.Page.media,
-    hasNextPage: data.Page.pageInfo.hasNextPage && page < MAX_PAGE,
+    results: data.Page.media,
+    hasNextPage: page < MAX_PAGE && data.Page.pageInfo.hasNextPage,
   };
 }
 
@@ -241,7 +266,7 @@ type CharacterNode = {
   favourites: number;
   /** The character's most popular series of any kind, then anime only. */
   media: { nodes: { isAdult: boolean; title: Title }[] };
-  anime: { nodes: { id: number; isAdult: boolean; title: Title }[] };
+  anime: { nodes: { isAdult: boolean; title: Title }[] };
 };
 
 const CHARACTER_FIELDS = `
@@ -250,8 +275,13 @@ const CHARACTER_FIELDS = `
   image { large }
   favourites
   media(sort: POPULARITY_DESC, perPage: 1) { nodes { isAdult title { romaji english } } }
-  anime: media(type: ANIME, sort: POPULARITY_DESC, perPage: 1) { nodes { id isAdult title { romaji english } } }
+  anime: media(type: ANIME, sort: POPULARITY_DESC, perPage: 1) { nodes { isAdult title { romaji english } } }
 `;
+
+/** AniList serves a "default" picture for people without one. */
+function realPicture(url: string | null): string | null {
+  return url && !url.includes("/default.") ? url : null;
+}
 
 /** Leaves out characters from adult series and ones without a portrait. */
 function toCandidates(characters: CharacterNode[]): Candidate[] {
@@ -259,13 +289,13 @@ function toCandidates(characters: CharacterNode[]): Candidate[] {
     const media = character.media.nodes[0];
     const anime = character.anime.nodes.find((node) => !node.isAdult);
     if (!media || media.isAdult || !name.full) return [];
-    if (!image.large || image.large.includes("/default.")) return [];
+    const portrait = realPicture(image.large);
+    if (!portrait) return [];
     return {
       id,
       favourites,
       name: name.full,
-      image: image.large,
-      animeId: anime?.id ?? null,
+      image: portrait,
       series: (anime ?? media).title,
     };
   });
@@ -339,4 +369,277 @@ export async function getCharacterLimits(): Promise<{
   const last = data?.last.characters[0];
   if (!newest || !last) throw new Error("AniList returned no characters");
   return { newestId: newest.id, lastRankedFavourites: last.favourites };
+}
+
+export type PeopleResults = {
+  people: (Person & { note: string })[];
+  hasNextPage: boolean;
+};
+
+const PEOPLE_PER_PAGE = 50;
+export const MAX_PEOPLE_PAGE = 5000 / PEOPLE_PER_PAGE;
+
+type PageInfo = { pageInfo: { hasNextPage: boolean } };
+
+/** Most favourited first, or the best matches for a name. */
+export async function searchCharacters(
+  q: string | undefined,
+  page: number,
+): Promise<PeopleResults> {
+  "use cache";
+  cacheLife("hours");
+
+  const data = await query<{
+    Page: PageInfo & { characters: CharacterNode[] };
+  }>(
+    `query ($q: String, $page: Int, $sort: [CharacterSort]) {
+      Page(page: $page, perPage: ${PEOPLE_PER_PAGE}) {
+        pageInfo { hasNextPage }
+        characters(search: $q, sort: $sort) { ${CHARACTER_FIELDS} }
+      }
+    }`,
+    { q, page, sort: q ? "SEARCH_MATCH" : "FAVOURITES_DESC" },
+  );
+  if (!data) throw new Error("AniList returned no characters");
+  return {
+    people: toCandidates(data.Page.characters).map(
+      ({ id, name, image, series }) => ({
+        id,
+        name,
+        image,
+        note: displayTitle(series),
+      }),
+    ),
+    hasNextPage: page < MAX_PEOPLE_PAGE && data.Page.pageInfo.hasNextPage,
+  };
+}
+
+/** AniList can't filter staff by job, so pages can hold fewer than 50. */
+export async function searchVoiceActors(
+  q: string | undefined,
+  page: number,
+): Promise<PeopleResults> {
+  "use cache";
+  cacheLife("hours");
+
+  type StaffNode = {
+    id: number;
+    name: { full: string };
+    image: { large: string | null };
+    primaryOccupations: string[];
+    languageV2: string | null;
+    characters: { nodes: { id: number }[] };
+  };
+  const data = await query<{ Page: PageInfo & { staff: StaffNode[] } }>(
+    `query ($q: String, $page: Int, $sort: [StaffSort]) {
+      Page(page: $page, perPage: ${PEOPLE_PER_PAGE}) {
+        pageInfo { hasNextPage }
+        staff(search: $q, sort: $sort) {
+          id
+          name { full }
+          image { large }
+          primaryOccupations
+          languageV2
+          characters(perPage: 1) { nodes { id } }
+        }
+      }
+    }`,
+    { q, page, sort: q ? "SEARCH_MATCH" : "FAVOURITES_DESC" },
+  );
+  if (!data) throw new Error("AniList returned no voice actors");
+  return {
+    people: data.Page.staff
+      .filter(({ primaryOccupations, characters }) =>
+        // Many lesser-known people have no job listed, only roles.
+        primaryOccupations.length > 0
+          ? primaryOccupations.includes("Voice Actor")
+          : characters.nodes.length > 0,
+      )
+      .map(({ id, name, image, languageV2 }) => ({
+        id,
+        name: name.full,
+        image: realPicture(image.large),
+        note: languageV2 ?? "",
+      })),
+    hasNextPage: page < MAX_PEOPLE_PAGE && data.Page.pageInfo.hasNextPage,
+  };
+}
+
+/** Null when the character doesn't exist or is best known from adult work. */
+export async function getCharacter(
+  id: number,
+): Promise<CharacterDetail | null> {
+  "use cache";
+  cacheLife("hours");
+
+  type Edge = {
+    characterRole: string | null;
+    node: {
+      id: number;
+      type: "ANIME" | "MANGA";
+      isAdult: boolean;
+      title: Title;
+      coverImage: Cover;
+    };
+    voiceActors: {
+      id: number;
+      name: { full: string };
+      image: { large: string | null };
+    }[];
+  };
+  const data = await query<{
+    Character: {
+      name: { full: string; native: string | null; alternative: string[] };
+      image: { large: string | null };
+      description: string | null;
+      gender: string | null;
+      age: string | null;
+      favourites: number;
+      siteUrl: string;
+      media: { edges: Edge[] };
+    } | null;
+  }>(
+    `query ($id: Int) {
+      Character(id: $id) {
+        name { full native alternative }
+        image { large }
+        description(asHtml: false)
+        gender
+        age
+        favourites
+        siteUrl
+        media(sort: POPULARITY_DESC, perPage: 25) {
+          edges {
+            characterRole
+            node { id type isAdult title { romaji english } coverImage { extraLarge color } }
+            voiceActors(language: JAPANESE) { id name { full } image { large } }
+          }
+        }
+      }
+    }`,
+    { id },
+  );
+  const character = data?.Character;
+  if (!character || character.media.edges[0]?.node.isAdult) return null;
+
+  const { name, image, media, ...rest } = character;
+  const edges = media.edges.filter(({ node }) => !node.isAdult);
+  const voices = new Map(
+    edges
+      .flatMap((edge) => edge.voiceActors)
+      .map((actor) => [
+        actor.id,
+        {
+          id: actor.id,
+          name: actor.name.full,
+          image: realPicture(actor.image.large),
+        },
+      ]),
+  );
+  return {
+    ...rest,
+    id,
+    name: name.full,
+    nativeName: name.native,
+    otherNames: name.alternative.filter(Boolean),
+    image: realPicture(image.large),
+    appearances: edges.map(({ node, characterRole }) => ({
+      id: node.id,
+      kind: node.type === "ANIME" ? "anime" : "manga",
+      title: node.title,
+      coverImage: node.coverImage,
+      role: characterRole ?? "",
+    })),
+    voiceActors: [...voices.values()],
+  };
+}
+
+export async function getVoiceActor(
+  id: number,
+): Promise<VoiceActorDetail | null> {
+  "use cache";
+  cacheLife("hours");
+
+  const data = await query<{
+    Staff: {
+      name: { full: string; native: string | null };
+      image: { large: string | null };
+      description: string | null;
+      languageV2: string | null;
+      favourites: number;
+      siteUrl: string;
+      characters: { nodes: CharacterNode[] };
+    } | null;
+  }>(
+    `query ($id: Int) {
+      Staff(id: $id) {
+        name { full native }
+        image { large }
+        description(asHtml: false)
+        languageV2
+        favourites
+        siteUrl
+        characters(sort: FAVOURITES_DESC, perPage: 25) { nodes { ${CHARACTER_FIELDS} } }
+      }
+    }`,
+    { id },
+  );
+  if (!data?.Staff) return null;
+  const { name, image, languageV2, characters, ...rest } = data.Staff;
+  return {
+    ...rest,
+    id,
+    name: name.full,
+    nativeName: name.native,
+    image: realPicture(image.large),
+    language: languageV2,
+    roles: toCandidates(characters.nodes),
+  };
+}
+
+const MAX_SCHEDULE_PAGES = 5;
+
+/** Episodes airing between two Unix times, earliest first. */
+export async function getSchedule(from: number, to: number): Promise<Airing[]> {
+  "use cache";
+  cacheLife("hours");
+
+  type Schedule = {
+    episode: number;
+    airingAt: number;
+    media: {
+      id: number;
+      isAdult: boolean;
+      episodes: number | null;
+      title: Title;
+      coverImage: Cover;
+    };
+  };
+  const airings: Airing[] = [];
+  for (let page = 1; page <= MAX_SCHEDULE_PAGES; page++) {
+    const data = await query<{
+      Page: PageInfo & { airingSchedules: Schedule[] };
+    }>(
+      `query ($page: Int, $from: Int, $to: Int) {
+        Page(page: $page, perPage: 50) {
+          pageInfo { hasNextPage }
+          airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
+            episode
+            airingAt
+            media { id isAdult episodes title { romaji english } coverImage { extraLarge color } }
+          }
+        }
+      }`,
+      { page, from, to },
+    );
+    if (!data) throw new Error("AniList returned no schedule");
+    for (const { episode, airingAt, media } of data.Page.airingSchedules) {
+      if (media.isAdult) continue;
+      const { id, title, coverImage, episodes } = media;
+      const isFinale = episode === episodes;
+      airings.push({ id, title, coverImage, episode, isFinale, airingAt });
+    }
+    if (!data.Page.pageInfo.hasNextPage) break;
+  }
+  return airings;
 }

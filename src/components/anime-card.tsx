@@ -2,19 +2,20 @@ import Image from "next/image";
 import Link from "next/link";
 import { accentStyle } from "@/lib/accent";
 import { displayTitle } from "@/lib/format";
-import type { Cover, Title } from "@/lib/types";
+import type { Cover, MediaKind, Title } from "@/lib/types";
 import { GenrePills } from "./genre-pills";
 
 type Props = {
   anime: { id: number; title: Title; coverImage: Cover; genres?: string[] };
+  kind?: MediaKind;
   meta?: string;
 };
 
-export function AnimeCard({ anime, meta }: Props) {
+export function AnimeCard({ anime, kind = "anime", meta }: Props) {
   const { id, title, coverImage, genres = [] } = anime;
   return (
     <div style={accentStyle(coverImage.color)}>
-      <Link href={`/anime/${id}`} className="group block">
+      <Link href={`/${kind}/${id}`} className="group block">
         <div
           className="relative aspect-[2/3] overflow-hidden rounded-md bg-panel ring-accent transition-shadow group-hover:ring-3"
           style={{ backgroundColor: coverImage.color ?? undefined }}
@@ -35,7 +36,7 @@ export function AnimeCard({ anime, meta }: Props) {
         {meta && <p className="mt-0.5 text-sm text-muted">{meta}</p>}
       </Link>
       <div className="mt-2">
-        <GenrePills genres={genres} limit={2} />
+        <GenrePills kind={kind} genres={genres} limit={2} />
       </div>
     </div>
   );

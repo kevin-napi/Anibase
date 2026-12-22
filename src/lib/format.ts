@@ -33,6 +33,11 @@ export function humanize(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** An id from a URL. Null for anything that can't be an AniList id. */
+export function parseId(id: string): number | null {
+  return /^[1-9]\d{0,8}$/.test(id) ? Number(id) : null;
+}
+
 /** "87%, TV" */
 export function scoreSummary({
   averageScore,
@@ -43,11 +48,13 @@ export function scoreSummary({
     .join(", ");
 }
 
-/** AniList descriptions mix in HTML tags and ~!spoiler!~ markers. */
+/** AniList text mixes in HTML, Markdown and ~!spoiler!~ markers. */
 export function plainDescription(description: string | null): string {
   if (!description) return "";
   return description
     .replace(/~![\s\S]*?!~/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(__|\*\*)(.+?)\1/g, "$2")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/?[a-z][^>]*>/gi, "")
     .replace(/&quot;/g, '"')

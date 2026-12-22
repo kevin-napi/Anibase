@@ -18,10 +18,11 @@ export const metadata: Metadata = {
 };
 
 const NAV = [
-  { href: "/search", label: "Browse" },
-  { href: "/#trending", label: "Trending" },
-  { href: "/#airing", label: "Airing" },
-  { href: "/#upcoming", label: "Upcoming" },
+  { href: "/search", label: "Anime" },
+  { href: "/manga", label: "Manga" },
+  { href: "/characters", label: "Characters" },
+  { href: "/voice-actors", label: "Voices" },
+  { href: "/calendar", label: "Calendar" },
 ];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

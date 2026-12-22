@@ -11,7 +11,7 @@ type Props = { card: LootCard; copies?: number };
 
 /** An upright ticket: the portrait, with a stub in the rarity's color. */
 export function CharacterCard({ card, copies = 1 }: Props) {
-  const { name, image, animeId, series, rarity } = card;
+  const { id, name, image, series, rarity } = card;
   const isRare = rarity === "backstage" || rarity === "headliner";
   return (
     <article
@@ -36,20 +36,14 @@ export function CharacterCard({ card, copies = 1 }: Props) {
       <div className="ticket-stub flex-1 rounded-b-lg border-t-2 border-dashed border-ink bg-accent px-3 pt-3 pb-3 text-ink">
         <p className="text-xs font-semibold">{RARITY_INFO[rarity].label}</p>
         <h3 className="mt-0.5 line-clamp-2 font-display text-lg leading-tight font-bold wrap-anywhere">
-          {name}
+          <Link
+            href={`/character/${id}`}
+            className="after:absolute after:inset-0 group-hover:underline"
+          >
+            {name}
+          </Link>
         </h3>
-        <p className="mt-1 line-clamp-2 text-sm">
-          {animeId ? (
-            <Link
-              href={`/anime/${animeId}`}
-              className="after:absolute after:inset-0 group-hover:underline"
-            >
-              {displayTitle(series)}
-            </Link>
-          ) : (
-            displayTitle(series)
-          )}
-        </p>
+        <p className="mt-1 line-clamp-2 text-sm">{displayTitle(series)}</p>
       </div>
     </article>
   );

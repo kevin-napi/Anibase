@@ -4,11 +4,12 @@ import {
   airingStub,
   communityStub,
   detailStub,
+  favouritesStub,
   premiereStub,
   ratingStub,
   sourceCredit,
 } from "./ticket.ts";
-import type { AnimeDetail, AnimePreview } from "./types";
+import type { MediaDetail, AnimePreview } from "./types";
 
 const anime = (values: Partial<AnimePreview>) =>
   ({
@@ -53,8 +54,8 @@ test("source credits read naturally and skip unknown sources", () => {
 });
 
 test("an anime page's stub fits where the show is in its run", () => {
-  const stub = (values: Partial<AnimeDetail>) =>
-    Object.values(detailStub({ ...anime({}), ...values } as AnimeDetail, 0));
+  const stub = (values: Partial<MediaDetail>) =>
+    Object.values(detailStub({ ...anime({}), ...values } as MediaDetail, 0));
   const next = { episode: 1, airingAt: 3600 };
   assert.deepEqual(
     stub({
@@ -86,5 +87,6 @@ test("rating stubs", () => {
   assert.equal(communityStub({ average: 9, ratings: 1 }).bottom, "1 rating");
   assert.equal(communityStub(null).main, "?");
   assert.equal(ratingStub({ score: 9 }).main, "9");
+  assert.equal(favouritesStub(14655).main, "14.7K");
   assert.equal(ratingStub({ score: null }).bottom, "Not rated");
 });

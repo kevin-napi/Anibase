@@ -70,8 +70,6 @@ export type LootCard = {
   id: number;
   name: string;
   image: string;
-  /** Null when the series is a manga, which has no page here. */
-  animeId: number | null;
   series: Title;
   rarity: Rarity;
 };
@@ -111,8 +109,8 @@ export async function fillBox(
   function take(candidates: Candidate[], rarity: Rarity): boolean {
     const fresh = candidates.filter((c) => !cards.some((x) => x.id === c.id));
     if (fresh.length === 0) return false;
-    const { id, name, image, animeId, series } = fresh[random(fresh.length)];
-    cards.push({ id, name, image, animeId, series, rarity });
+    const { id, name, image, series } = fresh[random(fresh.length)];
+    cards.push({ id, name, image, series, rarity });
     return true;
   }
 

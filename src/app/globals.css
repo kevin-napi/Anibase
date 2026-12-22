@@ -79,3 +79,13 @@ body {
   --notch-a: 0 0;
   --notch-b: 100% 0;
 }
+
+/* A small ticket keeps its stub on the right on every screen. */
+.ticket-wide > .ticket-body {
+  --notch-a: 100% 0;
+  --notch-b: 100% 100%;
+}
+.ticket-wide > .ticket-stub {
+  --notch-a: 0 0;
+  --notch-b: 0 100%;
+}
