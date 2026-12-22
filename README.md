@@ -32,7 +32,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 1. **Browse:** home page and anime detail pages (done)
 2. **Find:** search and filters (done), seasonal calendar
 3. **Accounts:** Discord and Google login and watchlists with ratings (done)
-4. **Lootboxes:** collectable characters, rarer the more popular they are
+4. **Lootboxes:** a daily box of collectable characters, rarer the more popular
+   they are (done)
 
 ### Future notes
 

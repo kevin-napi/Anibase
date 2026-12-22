@@ -1,9 +1,10 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { currentSeason, nextSeason } from "./format";
+import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
-import type { AnimeDetail, AnimePreview, AnimeSummary } from "./types";
+import type { AnimeDetail, AnimePreview, AnimeSummary, Title } from "./types";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
 // source can be swapped here. AniList's terms forbid mass collection: fetch on
@@ -36,7 +37,10 @@ async function query<T>(
     signal: AbortSignal.timeout(10_000),
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`AniList responded with ${res.status}`);
+  if (!res.ok) {
+    const reason = (await res.text()).slice(0, 300);
+    throw new Error(`AniList responded with ${res.status}: ${reason}`);
+  }
   const json: { data: T | null; errors?: { message: string }[] } =
     await res.json();
   if (json.errors?.length || !json.data) {
@@ -228,4 +232,111 @@ async function cachedSearch(filters: SearchFilters): Promise<SearchResults> {
     anime: data.Page.media,
     hasNextPage: data.Page.pageInfo.hasNextPage && page < MAX_PAGE,
   };
+}
+
+type CharacterNode = {
+  id: number;
+  name: { full: string | null };
+  image: { large: string | null };
+  favourites: number;
+  /** The character's most popular series of any kind, then anime only. */
+  media: { nodes: { isAdult: boolean; title: Title }[] };
+  anime: { nodes: { id: number; isAdult: boolean; title: Title }[] };
+};
+
+const CHARACTER_FIELDS = `
+  id
+  name { full }
+  image { large }
+  favourites
+  media(sort: POPULARITY_DESC, perPage: 1) { nodes { isAdult title { romaji english } } }
+  anime: media(type: ANIME, sort: POPULARITY_DESC, perPage: 1) { nodes { id isAdult title { romaji english } } }
+`;
+
+/** Leaves out characters from adult series and ones without a portrait. */
+function toCandidates(characters: CharacterNode[]): Candidate[] {
+  return characters.flatMap(({ id, name, image, favourites, ...character }) => {
+    const media = character.media.nodes[0];
+    const anime = character.anime.nodes.find((node) => !node.isAdult);
+    if (!media || media.isAdult || !name.full) return [];
+    if (!image.large || image.large.includes("/default.")) return [];
+    return {
+      id,
+      favourites,
+      name: name.full,
+      image: image.large,
+      animeId: anime?.id ?? null,
+      series: (anime ?? media).title,
+    };
+  });
+}
+
+async function queryCharacters(
+  filter: { page: number } | { ids: number[] },
+): Promise<Candidate[]> {
+  // AniList rejects a query that declares a variable it doesn't use.
+  const [declared, page, characters] =
+    "page" in filter
+      ? ["$page: Int", "page: $page, ", "sort: FAVOURITES_DESC"]
+      : ["$ids: [Int]", "", "id_in: $ids"];
+  const data = await query<{ Page: { characters: CharacterNode[] } }>(
+    `query (${declared}) {
+      Page(${page}perPage: ${MAX_IDS}) {
+        characters(${characters}) { ${CHARACTER_FIELDS} }
+      }
+    }`,
+    filter,
+  );
+  if (!data) throw new Error("AniList returned no characters");
+  return toCandidates(data.Page.characters);
+}
+
+/** One page of characters, most favourited first. */
+export async function getRankedCharacters(page: number): Promise<Candidate[]> {
+  "use cache";
+  cacheLife("hours");
+  return queryCharacters({ page });
+}
+
+/** Unknown ids are skipped, so this can return fewer than asked for. */
+export async function sampleCharacters(ids: number[]): Promise<Candidate[]> {
+  return queryCharacters({ ids });
+}
+
+export async function getCharactersByIds(
+  ids: number[],
+): Promise<Map<number, Candidate>> {
+  if (ids.length === 0) return new Map();
+  const characters = await cachedCharactersByIds(ids.toSorted((a, b) => a - b));
+  return new Map(characters.map((item) => [item.id, item]));
+}
+
+async function cachedCharactersByIds(ids: number[]): Promise<Candidate[]> {
+  "use cache";
+  cacheLife("hours");
+  return queryCharacters({ ids });
+}
+
+/** The newest character id, and the favourites of the last ranked character. */
+export async function getCharacterLimits(): Promise<{
+  newestId: number;
+  lastRankedFavourites: number;
+}> {
+  "use cache";
+  cacheLife("days");
+
+  const data = await query<{
+    newest: { characters: { id: number }[] };
+    last: { characters: { favourites: number }[] };
+  }>(
+    `query ($rank: Int) {
+      newest: Page(perPage: 1) { characters(sort: ID_DESC) { id } }
+      last: Page(page: $rank, perPage: 1) { characters(sort: FAVOURITES_DESC) { favourites } }
+    }`,
+    { rank: LAST_RANK },
+  );
+  const newest = data?.newest.characters[0];
+  const last = data?.last.characters[0];
+  if (!newest || !last) throw new Error("AniList returned no characters");
+  return { newestId: newest.id, lastRankedFavourites: last.favourites };
 }

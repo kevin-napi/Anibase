@@ -69,3 +69,13 @@ body {
     --notch-b: 0 100%;
   }
 }
+
+/* An upright ticket keeps its stub at the bottom on every screen. */
+.ticket-tall > .ticket-body {
+  --notch-a: 0 100%;
+  --notch-b: 100% 100%;
+}
+.ticket-tall > .ticket-stub {
+  --notch-a: 0 0;
+  --notch-b: 100% 0;
+}

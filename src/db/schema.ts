@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
+  foreignKey,
   index,
   integer,
   pgEnum,
@@ -13,6 +15,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { LIST_STATUSES } from "../lib/list";
+import { RARITIES } from "../lib/loot";
 
 // The first four tables follow Better Auth's core schema. Property names must match its
 // field names; after upgrading Better Auth, check them against its docs.
@@ -116,5 +119,41 @@ export const listEntry = pgTable(
     index("list_entry_anime_id_idx").on(table.animeId),
     check("list_entry_score_check", sql`${table.score} between 1 and 10`),
     check("list_entry_progress_check", sql`${table.progress} >= 0`),
+  ],
+);
+
+/** One daily box someone has opened. The key allows only one per day. */
+export const lootBox = pgTable(
+  "loot_box",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** In UTC, as YYYY-MM-DD. */
+    day: date("day").notNull(),
+    openedAt: timestamptz("opened_at").notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+);
+
+// Lowest first: Postgres sorts by this order. Add new values with care.
+export const rarity = pgEnum("rarity", RARITIES);
+
+/** A character from a box, with the rarity it had when it was pulled. */
+export const lootCharacter = pgTable(
+  "loot_character",
+  {
+    userId: text("user_id").notNull(),
+    day: date("day").notNull(),
+    slot: smallint("slot").notNull(),
+    characterId: integer("character_id").notNull(),
+    rarity: rarity("rarity").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.day, table.slot] }),
+    foreignKey({
+      columns: [table.userId, table.day],
+      foreignColumns: [lootBox.userId, lootBox.day],
+    }).onDelete("cascade"),
   ],
 );
