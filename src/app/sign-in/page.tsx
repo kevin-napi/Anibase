@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AuthError } from "@/components/auth-error";
 import { enabledProviders, getCurrentUser } from "@/lib/auth";
 import { signIn } from "@/lib/auth-actions";
-import { PROVIDER_LABELS } from "@/lib/providers";
+import { PROVIDER_LABELS, safeReturnPath } from "@/lib/providers";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -27,7 +27,7 @@ export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
 async function SignInOptions({
   searchParams,
 }: Pick<PageProps<"/sign-in">, "searchParams">) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
   if (await getCurrentUser()) redirect("/account");
 
   const providers = enabledProviders();
@@ -38,6 +38,7 @@ async function SignInOptions({
         <p className="mt-6">Sign-in isn&apos;t available yet.</p>
       )}
       <form action={signIn} className="mt-6 grid gap-3">
+        <input type="hidden" name="next" value={safeReturnPath(next)} />
         {providers.map((provider) => (
           <button
             key={provider}

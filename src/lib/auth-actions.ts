@@ -4,7 +4,7 @@ import { isAPIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuth } from "./auth";
-import { isProvider } from "./providers";
+import { isProvider, safeReturnPath } from "./providers";
 
 async function requireAuth() {
   const auth = getAuth();
@@ -27,7 +27,11 @@ export async function signIn(formData: FormData) {
   const auth = await requireAuth();
   const { url } = await auth.api
     .signInSocial({
-      body: { provider, callbackURL: "/", errorCallbackURL: "/sign-in" },
+      body: {
+        provider,
+        callbackURL: safeReturnPath(formData.get("next")),
+        errorCallbackURL: "/sign-in",
+      },
       headers: auth.headers,
     })
     .catch((error) => failTo("/sign-in", error));

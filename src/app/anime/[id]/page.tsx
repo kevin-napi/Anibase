@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { ListPanel } from "@/components/list-panel";
 import { LoadError } from "@/components/load-error";
 import { getAnime } from "@/lib/anilist";
 import { displayTitle, humanize, plainDescription } from "@/lib/format";
@@ -108,6 +109,9 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
                 )}
               </ul>
             )}
+            <Suspense fallback={<div className="mt-6 h-40" />}>
+              <ListPanel animeId={anime.id} episodes={anime.episodes} />
+            </Suspense>
             <p className="mt-6 max-w-prose leading-relaxed whitespace-pre-line">
               {plainDescription(anime.description) || "No synopsis yet."}
             </p>
@@ -156,7 +160,7 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
 
 function Facts({ anime }: { anime: AnimeDetail }) {
   const facts: [string, string | number | null | undefined][] = [
-    ["Score", anime.averageScore && `${anime.averageScore}%`],
+    ["AniList score", anime.averageScore && `${anime.averageScore}%`],
     ["Format", anime.format && humanize(anime.format)],
     ["Status", anime.status && humanize(anime.status)],
     ["Episodes", anime.episodes],

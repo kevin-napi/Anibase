@@ -2,9 +2,9 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { headers } from "next/headers";
 import { cache } from "react";
+import { getDb } from "@/db";
 import * as schema from "@/db/schema";
 import { PROVIDERS, type Provider } from "./providers";
 
@@ -27,12 +27,14 @@ const withoutTokens = async <T extends object>(account: T) => ({
   data: { ...account, accessToken: null, refreshToken: null, idToken: null },
 });
 
-function createAuth(databaseUrl: string, secret: string, baseURL: string) {
+type Database = NonNullable<ReturnType<typeof getDb>>;
+
+function createAuth(db: Database, secret: string, baseURL: string) {
   return betterAuth({
     appName: "Anibase",
     secret,
     baseURL,
-    database: drizzleAdapter(drizzle(databaseUrl, { schema }), {
+    database: drizzleAdapter(db, {
       provider: "pg",
       schema,
     }),
@@ -66,13 +68,10 @@ let auth: ReturnType<typeof createAuth> | undefined;
 
 /** Null until accounts are configured; browsing works without them. */
 export function getAuth() {
-  const { DATABASE_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL } = process.env;
-  if (!DATABASE_URL || !BETTER_AUTH_SECRET || !BETTER_AUTH_URL) return null;
-  return (auth ??= createAuth(
-    DATABASE_URL,
-    BETTER_AUTH_SECRET,
-    BETTER_AUTH_URL,
-  ));
+  const { BETTER_AUTH_SECRET, BETTER_AUTH_URL } = process.env;
+  const db = getDb();
+  if (!db || !BETTER_AUTH_SECRET || !BETTER_AUTH_URL) return null;
+  return (auth ??= createAuth(db, BETTER_AUTH_SECRET, BETTER_AUTH_URL));
 }
 
 export type CurrentUser = {

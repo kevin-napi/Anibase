@@ -1,13 +1,20 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
+  integer,
+  pgEnum,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { LIST_STATUSES } from "../lib/list";
 
-// These tables follow Better Auth's core schema. Property names must match its
+// The first four tables follow Better Auth's core schema. Property names must match its
 // field names; after upgrading Better Auth, check them against its docs.
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -78,4 +85,36 @@ export const verification = pgTable(
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+export const listStatus = pgEnum("list_status", LIST_STATUSES);
+
+/**
+ * One anime on someone's list. Only the AniList id is stored; titles and covers
+ * are fetched when shown, because AniList forbids copying its catalogue.
+ */
+export const listEntry = pgTable(
+  "list_entry",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    animeId: integer("anime_id").notNull(),
+    status: listStatus("status").notNull(),
+    score: smallint("score"),
+    progress: integer("progress").notNull().default(0),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.animeId] }),
+    index("list_entry_user_status_idx").on(
+      table.userId,
+      table.status,
+      table.updatedAt,
+    ),
+    index("list_entry_anime_id_idx").on(table.animeId),
+    check("list_entry_score_check", sql`${table.score} between 1 and 10`),
+    check("list_entry_progress_check", sql`${table.progress} >= 0`),
+  ],
 );

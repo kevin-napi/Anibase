@@ -1,0 +1,131 @@
+"use client";
+
+import { useState, useTransition, type FormEvent } from "react";
+import {
+  LIST_STATUSES,
+  MAX_SCORE,
+  STATUS_LABELS,
+  type ListEntry,
+  type ListStatus,
+} from "@/lib/list";
+import {
+  removeFromList,
+  saveToList,
+  type ListResult,
+} from "@/lib/list-actions";
+
+type Props = {
+  animeId: number;
+  episodes: number | null;
+  saved: ListEntry | null;
+};
+
+const NEW_ENTRY: ListEntry = { status: "planning", score: null, progress: 0 };
+const FIELD =
+  "mt-1 block w-full rounded-md border border-line bg-ink px-3 py-2 text-base text-paper";
+
+export function ListEntryForm({ animeId, episodes, saved }: Props) {
+  const [entry, setEntry] = useState(saved ?? NEW_ENTRY);
+  const [message, setMessage] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function change(values: Partial<ListEntry>) {
+    setEntry({ ...entry, ...values });
+    setMessage("");
+  }
+
+  function changeStatus(status: ListStatus) {
+    const finished = status === "completed" && episodes;
+    change({ status, ...(finished && { progress: episodes }) });
+  }
+
+  function run(action: () => Promise<ListResult>, success: string) {
+    startTransition(async () => {
+      const result = await action().catch(() => ({
+        error: "We couldn't reach Anibase. Check your connection.",
+      }));
+      if ("error" in result) {
+        setMessage(result.error);
+      } else {
+        setEntry(result.entry ?? NEW_ENTRY);
+        setMessage(success);
+      }
+    });
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    run(() => saveToList(animeId, entry), "Saved to your list.");
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="text-sm text-muted">
+          Status
+          <select
+            value={entry.status}
+            onChange={(e) => changeStatus(e.target.value as ListStatus)}
+            className={FIELD}
+          >
+            {LIST_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {STATUS_LABELS[status]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm text-muted">
+          Your rating
+          <select
+            value={entry.score ?? ""}
+            onChange={(e) => change({ score: Number(e.target.value) || null })}
+            className={FIELD}
+          >
+            <option value="">Not rated</option>
+            {Array.from({ length: MAX_SCORE }, (_, i) => MAX_SCORE - i).map(
+              (score) => (
+                <option key={score}>{score}</option>
+              ),
+            )}
+          </select>
+        </label>
+        <label className="text-sm text-muted">
+          Episodes watched{episodes ? ` (of ${episodes})` : ""}
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={episodes ?? undefined}
+            value={entry.progress}
+            onChange={(e) => change({ progress: e.target.valueAsNumber || 0 })}
+            className={FIELD}
+          />
+        </label>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button
+          disabled={isPending}
+          className="rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-paper disabled:opacity-60"
+        >
+          {saved ? "Save changes" : "Add to my list"}
+        </button>
+        {saved && (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() =>
+              run(() => removeFromList(animeId), "Removed from your list.")
+            }
+            className="py-2 text-sm underline hover:text-accent disabled:opacity-60"
+          >
+            Remove from list
+          </button>
+        )}
+        <p role="status" className="text-sm">
+          {message}
+        </p>
+      </div>
+    </form>
+  );
+}

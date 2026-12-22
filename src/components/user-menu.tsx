@@ -15,8 +15,13 @@ export async function UserMenu() {
     );
   }
   return (
-    <Link href="/account" aria-label="Your account" className="rounded-full">
-      <Avatar name={user.name} image={user.image} size={36} />
-    </Link>
+    <div className="flex items-center gap-4">
+      <Link href="/list" className="text-sm font-semibold hover:text-accent">
+        My list
+      </Link>
+      <Link href="/account" aria-label="Your account" className="rounded-full">
+        <Avatar name={user.name} image={user.image} size={36} />
+      </Link>
+    </div>
   );
 }

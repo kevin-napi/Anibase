@@ -125,6 +125,35 @@ export async function getAnime(id: number): Promise<AnimeDetail | null> {
   return data?.Media ?? null;
 }
 
+/** AniList's largest page, so the most ids getAnimeByIds takes at once. */
+export const MAX_IDS = 50;
+
+/** Fetches up to MAX_IDS anime in one request, keyed by id. */
+export async function getAnimeByIds(
+  ids: number[],
+): Promise<Map<number, AnimeSummary>> {
+  if (ids.length === 0) return new Map();
+  // Sorted, so reordering a list doesn't cost another request.
+  const anime = await cachedAnimeByIds(ids.toSorted((a, b) => a - b));
+  return new Map(anime.map((item) => [item.id, item]));
+}
+
+async function cachedAnimeByIds(ids: number[]): Promise<AnimeSummary[]> {
+  "use cache";
+  cacheLife("hours");
+
+  const data = await query<{ Page: { media: AnimeSummary[] } }>(
+    `query ($ids: [Int], $perPage: Int) {
+      Page(perPage: $perPage) {
+        media(id_in: $ids, type: ANIME, isAdult: false) { ${SUMMARY_FIELDS} }
+      }
+    }`,
+    { ids, perPage: MAX_IDS },
+  );
+  if (!data) throw new Error("AniList returned no anime");
+  return data.Page.media;
+}
+
 const SORT_ORDERS: Record<SearchFilters["sort"], string> = {
   popular: "POPULARITY_DESC",
   score: "SCORE_DESC",

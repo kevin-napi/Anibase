@@ -28,3 +28,10 @@ export function authErrorMessage(code: string): string {
       return "Something went wrong. Please try again.";
   }
 }
+
+/** Where to go after signing in. Only our own pages, never another site. */
+export function safeReturnPath(value: unknown): string {
+  return typeof value === "string" && /^\/(anime\/\d+|list)$/.test(value)
+    ? value
+    : "/";
+}
