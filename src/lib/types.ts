@@ -1,7 +1,8 @@
 export type Season = "WINTER" | "SPRING" | "SUMMER" | "FALL";
 
+export const MEDIA_KINDS = ["anime", "manga"] as const;
 /** Also the first part of its URLs: /anime/1, /manga/1. */
-export type MediaKind = "anime" | "manga";
+export type MediaKind = (typeof MEDIA_KINDS)[number];
 
 export type Title = { romaji: string | null; english: string | null };
 export type Cover = { extraLarge: string | null; color: string | null };
@@ -14,6 +15,7 @@ export type AnimeSummary = {
   description: string | null;
   format: string | null;
   episodes: number | null;
+  chapters: number | null;
   season: Season | null;
   seasonYear: number | null;
   averageScore: number | null;
@@ -28,7 +30,6 @@ export type AnimePreview = AnimeSummary &
 
 /** An anime or manga page. Fields that only fit the other kind are empty. */
 export type MediaDetail = AnimeSummary & {
-  chapters: number | null;
   volumes: number | null;
   staff: { edges: { role: string; node: { name: { full: string } } }[] };
   siteUrl: string;

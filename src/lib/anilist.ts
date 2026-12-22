@@ -33,6 +33,7 @@ const SUMMARY_FIELDS = `
   description(asHtml: false)
   format
   episodes
+  chapters
   season
   seasonYear
   averageScore
@@ -156,7 +157,6 @@ export async function getMedia(
       Media(id: $id, type: $type, isAdult: false) {
         ${SUMMARY_FIELDS}
         siteUrl
-        chapters
         volumes
         staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }
         status
@@ -188,32 +188,42 @@ export async function getMedia(
 
 export const getAnime = (id: number) => getMedia("anime", id);
 
-/** AniList's largest page, so the most ids getAnimeByIds takes at once. */
+/** AniList's largest page, so the most ids getMediaByIds takes at once. */
 export const MAX_IDS = 50;
 
-/** Fetches up to MAX_IDS anime in one request, keyed by id. */
+type AnyMedia = AnimeSummary & { type: "ANIME" | "MANGA" };
+
+/** Fetches up to MAX_IDS anime and manga in one request, keyed by id. */
+export async function getMediaByIds(
+  ids: number[],
+): Promise<Map<number, AnyMedia>> {
+  if (ids.length === 0) return new Map();
+  // Sorted, so reordering a list doesn't cost another request.
+  const media = await cachedMediaByIds(ids.toSorted((a, b) => a - b));
+  return new Map(media.map((item) => [item.id, item]));
+}
+
+/** The same, but leaves out manga. */
 export async function getAnimeByIds(
   ids: number[],
 ): Promise<Map<number, AnimeSummary>> {
-  if (ids.length === 0) return new Map();
-  // Sorted, so reordering a list doesn't cost another request.
-  const anime = await cachedAnimeByIds(ids.toSorted((a, b) => a - b));
-  return new Map(anime.map((item) => [item.id, item]));
+  const media = await getMediaByIds(ids);
+  return new Map([...media].filter(([, { type }]) => type === "ANIME"));
 }
 
-async function cachedAnimeByIds(ids: number[]): Promise<AnimeSummary[]> {
+async function cachedMediaByIds(ids: number[]): Promise<AnyMedia[]> {
   "use cache: remote";
   cacheLife("hours");
 
-  const data = await query<{ Page: { media: AnimeSummary[] } }>(
+  const data = await query<{ Page: { media: AnyMedia[] } }>(
     `query ($ids: [Int], $perPage: Int) {
       Page(perPage: $perPage) {
-        media(id_in: $ids, type: ANIME, isAdult: false) { ${SUMMARY_FIELDS} }
+        media(id_in: $ids, isAdult: false) { type ${SUMMARY_FIELDS} }
       }
     }`,
     { ids, perPage: MAX_IDS },
   );
-  if (!data) throw new Error("AniList returned no anime");
+  if (!data) throw new Error("AniList returned no media");
   return data.Page.media;
 }
 
@@ -224,7 +234,7 @@ const AMONG_SORTS = {
 };
 
 /**
- * Searches or sorts among the given anime, however many there are, and returns
+ * Searches or sorts among the given media, however many there are, and returns
  * one page of up to MAX_IDS. Pass the ids in a steady order: they're cached on.
  */
 export async function findAmong(
@@ -242,7 +252,7 @@ export async function findAmong(
   const data = await query<{ Page: { media: AnimeSummary[] } }>(
     `query ($ids: [Int], $q: String, $sort: [MediaSort], $page: Int, $perPage: Int) {
       Page(page: $page, perPage: $perPage) {
-        media(id_in: $ids, search: $q, sort: $sort, type: ANIME, isAdult: false) { ${SUMMARY_FIELDS} }
+        media(id_in: $ids, search: $q, sort: $sort, isAdult: false) { ${SUMMARY_FIELDS} }
       }
     }`,
     // The id settles ties, so pages can't overlap.
@@ -258,21 +268,30 @@ export async function findAmong(
   return data.Page.media;
 }
 
-/** Finds up to MAX_IDS anime by their MyAnimeList ids, keyed by those. */
-export async function getAnimeByMalIds(
+type MalMatch = {
+  id: number;
+  idMal: number;
+  episodes: number | null;
+  chapters: number | null;
+};
+
+/**
+ * Finds up to MAX_IDS anime or manga by their MyAnimeList ids, keyed by those.
+ * MyAnimeList numbers the two separately.
+ */
+export async function getMediaByMalIds(
+  kind: MediaKind,
   malIds: number[],
-): Promise<Map<number, { id: number; episodes: number | null }>> {
-  const data = await query<{
-    Page: { media: { id: number; idMal: number; episodes: number | null }[] };
-  }>(
-    `query ($ids: [Int], $perPage: Int) {
+): Promise<Map<number, MalMatch>> {
+  const data = await query<{ Page: { media: MalMatch[] } }>(
+    `query ($ids: [Int], $type: MediaType, $perPage: Int) {
       Page(perPage: $perPage) {
-        media(idMal_in: $ids, type: ANIME, isAdult: false) { id idMal episodes }
+        media(idMal_in: $ids, type: $type, isAdult: false) { id idMal episodes chapters }
       }
     }`,
-    { ids: malIds, perPage: MAX_IDS },
+    { ids: malIds, type: kind.toUpperCase(), perPage: MAX_IDS },
   );
-  if (!data) throw new Error("AniList returned no anime");
+  if (!data) throw new Error("AniList returned no media");
   return new Map(data.Page.media.map((item) => [item.idMal, item]));
 }
 
@@ -286,6 +305,7 @@ export type UserListEntry = {
   media: {
     id: number;
     episodes: number | null;
+    chapters: number | null;
     isAdult: boolean;
     title: Title;
   };
@@ -295,8 +315,9 @@ export type UserListEntry = {
 const LIST_CHUNK = 500;
 const MAX_CHUNKS = 10;
 
-/** Someone's public anime list, or null if there's no such list to see. */
+/** Someone's public anime or manga list, or null if there's no such list to see. */
 export async function getUserList(
+  kind: MediaKind,
   userName: string,
 ): Promise<UserListEntry[] | null> {
   const entries = new Map<number, UserListEntry>();
@@ -307,8 +328,8 @@ export async function getUserList(
         lists: { entries: UserListEntry[] }[];
       } | null;
     }>(
-      `query ($userName: String, $chunk: Int, $perChunk: Int) {
-        MediaListCollection(userName: $userName, type: ANIME, chunk: $chunk, perChunk: $perChunk) {
+      `query ($userName: String, $type: MediaType, $chunk: Int, $perChunk: Int) {
+        MediaListCollection(userName: $userName, type: $type, chunk: $chunk, perChunk: $perChunk) {
           hasNextChunk
           lists {
             entries {
@@ -316,12 +337,12 @@ export async function getUserList(
               score(format: POINT_10)
               progress
               updatedAt
-              media { id episodes isAdult title { romaji english } }
+              media { id episodes chapters isAdult title { romaji english } }
             }
           }
         }
       }`,
-      { userName, chunk, perChunk: LIST_CHUNK },
+      { userName, type: kind.toUpperCase(), chunk, perChunk: LIST_CHUNK },
     ).catch((error) => {
       if (error instanceof AniListError && /private/i.test(error.message)) {
         return null;
@@ -330,7 +351,7 @@ export async function getUserList(
     });
     if (!data?.MediaListCollection) return null;
     const { lists, hasNextChunk } = data.MediaListCollection;
-    // An anime on someone's custom lists shows up once for each.
+    // Something on someone's custom lists shows up once for each.
     for (const entry of lists.flatMap((list) => list.entries)) {
       entries.set(entry.media.id, entry);
     }

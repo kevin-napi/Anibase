@@ -7,23 +7,26 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import { undoWatchedEpisode } from "@/lib/list-actions";
+import { UNITS } from "@/lib/list";
+import { undoFinish } from "@/lib/list-actions";
+import type { MediaKind } from "@/lib/types";
 
 type Tear = {
-  animeId: number;
+  kind: MediaKind;
+  mediaId: number;
   title: string;
-  episode: number;
+  progress: number;
   completed: boolean;
 };
 
 const TearContext = createContext<(tear: Tear) => void>(() => {});
 
-/** Call with an episode that was just marked watched, to offer an undo. */
+/** Call with an episode or chapter that was just finished, to offer an undo. */
 export const useOfferUndo = () => useContext(TearContext);
 
 /**
- * Shows an undo bar for episodes torn off inside it. It's separate from the
- * tickets because the last episode moves its ticket to another tab.
+ * Shows an undo bar for stubs torn off inside it. It's separate from the
+ * tickets because finishing a series moves its ticket to another tab.
  */
 export function UndoTear({ children }: { children: ReactNode }) {
   // Newest last, so several tears can be undone one after another.
@@ -37,9 +40,9 @@ export function UndoTear({ children }: { children: ReactNode }) {
     setError("");
   }
 
-  function undo({ animeId, episode }: Tear) {
+  function undo({ mediaId, progress }: Tear) {
     startTransition(async () => {
-      const result = await undoWatchedEpisode(animeId, episode).catch(() => ({
+      const result = await undoFinish(mediaId, progress).catch(() => ({
         error: "We couldn't reach Anibase. Check your connection.",
       }));
       setError(result.error ?? "");
@@ -49,7 +52,8 @@ export function UndoTear({ children }: { children: ReactNode }) {
 
   let message = "";
   if (last) {
-    message = `${last.title}: episode ${last.episode} watched`;
+    const { unit, done } = UNITS[last.kind];
+    message = `${last.title}: ${unit} ${last.progress} ${done}`;
     if (last.completed) message += ", moved to Completed";
   }
 

@@ -8,10 +8,16 @@ import { SubmitSelect } from "@/components/submit-select";
 import { CutImage, ROW_STUB } from "@/components/ticket";
 import { UndoTear } from "@/components/undo-tear";
 import { accentStyle } from "@/lib/accent";
-import { findAmong, getAnimeByIds, MAX_IDS } from "@/lib/anilist";
+import { findAmong, getMediaByIds, MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
-import { displayTitle } from "@/lib/format";
-import { LIST_STATUSES, STATUS_LABELS, type ListStatus } from "@/lib/list";
+import { displayTitle, humanize } from "@/lib/format";
+import {
+  LIST_STATUSES,
+  mediaLength,
+  STATUS_LABELS,
+  UNITS,
+  type ListStatus,
+} from "@/lib/list";
 import {
   getListCounts,
   getListIds,
@@ -26,7 +32,7 @@ import {
   SORT_LABELS,
   type ListView,
 } from "@/lib/list-view";
-import type { AnimeSummary } from "@/lib/types";
+import { MEDIA_KINDS, type AnimeSummary, type MediaKind } from "@/lib/types";
 
 export const metadata: Metadata = { title: "My list" };
 
@@ -49,7 +55,8 @@ export default function ListPage({ searchParams }: PageProps<"/list">) {
 }
 
 const SECTIONS = [...LIST_STATUSES, "all"] as const;
-const SECTION_LABELS = { ...STATUS_LABELS, all: "All" };
+const sectionLabel = (kind: MediaKind, section: ListView["status"]) =>
+  section === "all" ? "All" : STATUS_LABELS[kind][section];
 
 /** Null when AniList isn't responding. */
 async function orNull<T>(request: Promise<T>): Promise<T | null> {
@@ -76,7 +83,7 @@ const byId = (anime: AnimeSummary[]) =>
 
 /** Puts rows in the order AniList returned the anime. */
 function inOrder(rows: ListRow[], anime: AnimeSummary[]): ListRow[] {
-  const found = new Map(rows.map((row) => [row.animeId, row]));
+  const found = new Map(rows.map((row) => [row.mediaId, row]));
   return anime.flatMap(({ id }) => found.get(id) ?? []);
 }
 
@@ -87,13 +94,13 @@ async function loadList(userId: string, view: ListView): Promise<Loaded> {
 
   if (view.q) {
     const matches = await orNull(
-      getListIds(userId, "all").then((ids) =>
+      getListIds(userId, { kind: view.kind, status: "all" }).then((ids) =>
         findAmong(ids, { q: view.q, sort: aniListSort ?? "match", page: 1 }),
       ),
     );
     const ids = matches?.map((item) => item.id) ?? [];
     const [counts, rows] = await Promise.all([
-      getListCounts(userId, ids),
+      getListCounts(userId, view.kind, ids),
       getListPage(userId, { ...view, page: 1 }, MAX_IDS, ids),
     ]);
     return {
@@ -105,7 +112,7 @@ async function loadList(userId: string, view: ListView): Promise<Loaded> {
     };
   }
 
-  const counts = await getListCounts(userId);
+  const counts = await getListCounts(userId, view.kind);
   const lastPage = Math.max(
     1,
     Math.ceil(countSection(counts, view.status) / MAX_IDS),
@@ -113,7 +120,7 @@ async function loadList(userId: string, view: ListView): Promise<Loaded> {
   const page = Math.min(view.page, lastPage);
 
   if (aniListSort) {
-    const ids = await getListIds(userId, view.status);
+    const ids = await getListIds(userId, view);
     const anime = await orNull(
       findAmong(ids, { q: "", sort: aniListSort, page }),
     );
@@ -138,7 +145,7 @@ async function loadList(userId: string, view: ListView): Promise<Loaded> {
   // The list itself still works without AniList, just with no titles or covers.
   const anime = aniListSort
     ? null
-    : await orNull(getAnimeByIds(rows.map((row) => row.animeId)));
+    : await orNull(getMediaByIds(rows.map((row) => row.mediaId)));
   return { counts, page, lastPage, rows, anime };
 }
 
@@ -161,11 +168,30 @@ async function List({
 
   return (
     <>
+      <nav aria-label="Kind of list" className="mt-5 flex gap-2">
+        {MEDIA_KINDS.map((kind) => (
+          <Link
+            key={kind}
+            href={listHref({
+              ...view,
+              kind,
+              status: "watching",
+              q: "",
+              page: 1,
+            })}
+            aria-current={kind === view.kind ? "page" : undefined}
+            className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink aria-[current]:border-accent aria-[current]:bg-accent aria-[current]:text-ink"
+          >
+            {humanize(kind)}
+          </Link>
+        ))}
+      </nav>
+
       {/* Keyed so the fields follow when a link changes the view. */}
       <Form
         key={listHref(view)}
         action="/list"
-        className="mt-6 flex flex-wrap gap-3"
+        className="mt-4 flex flex-wrap gap-3"
       >
         <input
           type="search"
@@ -196,6 +222,9 @@ async function List({
           name={view.q ? "status" : "from"}
           value={view.status}
         />
+        {view.kind === "manga" && (
+          <input type="hidden" name="kind" value="manga" />
+        )}
       </Form>
 
       <nav
@@ -209,7 +238,7 @@ async function List({
             aria-current={section === view.status ? "page" : undefined}
             className="-mb-px border-b-2 border-transparent py-2 text-muted hover:text-fg aria-[current]:border-accent aria-[current]:font-semibold aria-[current]:text-fg"
           >
-            {SECTION_LABELS[section]} {countSection(counts, section)}
+            {sectionLabel(view.kind, section)} {countSection(counts, section)}
           </Link>
         ))}
       </nav>
@@ -225,10 +254,11 @@ async function List({
         <ul className="mt-6 grid grid-cols-1 gap-x-5 gap-y-2.5 lg:grid-cols-2">
           {rows.map((row) => (
             <Row
-              key={row.animeId}
+              key={row.mediaId}
+              kind={view.kind}
               row={row}
-              anime={anime?.get(row.animeId)}
-              isMissing={anime !== null && !anime.has(row.animeId)}
+              anime={anime?.get(row.mediaId)}
+              isMissing={anime !== null && !anime.has(row.mediaId)}
               showStatus={view.status === "all"}
             />
           ))}
@@ -252,7 +282,13 @@ function Empty({ view }: { view: ListView }) {
     <p className="mt-8">
       {view.q ? `Nothing here matches "${view.q}". ` : "Nothing here yet. "}
       <Link
-        href={view.q ? listHref({ ...view, status: "all", q: "" }) : "/search"}
+        href={
+          view.q
+            ? listHref({ ...view, status: "all", q: "" })
+            : view.kind === "anime"
+              ? "/search"
+              : "/manga"
+        }
         className="underline hover:text-accent-ink"
       >
         {view.q ? "See the whole list" : "Find something to add"}
@@ -295,19 +331,24 @@ function Pages({
 }
 
 function Row({
-  row: { animeId, status, score, progress },
+  kind,
+  row: { mediaId, status, score, progress },
   anime,
   isMissing,
   showStatus,
 }: {
+  kind: MediaKind;
   row: ListRow;
   anime: AnimeSummary | undefined;
   isMissing: boolean;
   showStatus: boolean;
 }) {
-  const episodes = anime?.episodes;
-  const title = anime ? displayTitle(anime.title) : `Anime ${animeId}`;
-  const isWatching = status === "watching" && progress < (episodes ?? Infinity);
+  const length = anime && mediaLength(kind, anime);
+  const { unit, done } = UNITS[kind];
+  const title = anime
+    ? displayTitle(anime.title)
+    : `${humanize(kind)} ${mediaId}`;
+  const isOngoing = status === "watching" && progress < (length ?? Infinity);
 
   let stub = (
     <div className={`${ROW_STUB} pointer-events-none`}>
@@ -326,7 +367,8 @@ function Row({
   if (isMissing) {
     stub = (
       <StubButton
-        animeId={animeId}
+        kind={kind}
+        mediaId={mediaId}
         title={title}
         action="remove"
         label={`Remove ${title}`}
@@ -334,15 +376,16 @@ function Row({
         Remove
       </StubButton>
     );
-  } else if (isWatching) {
+  } else if (isOngoing) {
     stub = (
       <StubButton
-        animeId={animeId}
+        kind={kind}
+        mediaId={mediaId}
         title={title}
-        action="watched"
-        label={`Episode ${progress + 1}: tear off when watched`}
+        action="next"
+        label={`${humanize(unit)} ${progress + 1}: tear off when ${done}`}
       >
-        Episode
+        {humanize(unit)}
         <span className="font-display text-xl leading-none font-extrabold">
           {progress + 1}
         </span>
@@ -367,7 +410,7 @@ function Row({
             <p className="truncate">{title} is no longer available</p>
           ) : (
             <Link
-              href={`/anime/${animeId}`}
+              href={`/${kind}/${mediaId}`}
               title={title}
               className="block truncate font-display font-bold group-hover:text-accent-ink after:absolute after:inset-0"
             >
@@ -375,20 +418,20 @@ function Row({
             </Link>
           )}
           <p className="truncate text-sm text-muted">
-            {showStatus && `${STATUS_LABELS[status]}, `}
-            {isWatching &&
+            {showStatus && `${STATUS_LABELS[kind][status]}, `}
+            {isOngoing &&
               score &&
               `${showStatus ? "rated" : "Rated"} ${score}, `}
             {progress}
-            {episodes ? ` of ${episodes}` : ""}{" "}
-            {(episodes ?? progress) === 1 ? "episode" : "episodes"}
+            {length ? ` of ${length}` : ""} {unit}
+            {(length ?? progress) === 1 ? "" : "s"}
           </p>
         </div>
-        {episodes && progress > 0 && progress < episodes && (
+        {length && progress > 0 && progress < length && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-line">
             <div
               className="h-full bg-accent transition-[width] duration-300"
-              style={{ width: `${(progress / episodes) * 100}%` }}
+              style={{ width: `${(progress / length) * 100}%` }}
             />
           </div>
         )}

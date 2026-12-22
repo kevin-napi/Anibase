@@ -133,11 +133,9 @@ async function MediaDetails({ kind, params }: Props) {
 
         <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-[220px_1fr]">
           <div className="min-w-0 md:order-last">
-            {kind === "anime" && (
-              <Suspense fallback={<div className="mb-8 h-44" />}>
-                <ListPanel animeId={anime.id} episodes={anime.episodes} />
-              </Suspense>
-            )}
+            <Suspense fallback={<div className="mb-8 h-44" />}>
+              <ListPanel kind={kind} media={anime} />
+            </Suspense>
             <p className="max-w-prose leading-relaxed whitespace-pre-line">
               {plainDescription(anime.description) || "No synopsis yet."}
             </p>

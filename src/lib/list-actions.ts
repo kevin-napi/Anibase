@@ -1,10 +1,17 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { getAnime } from "./anilist";
+import { getMedia } from "./anilist";
 import { getCurrentUser } from "./auth";
-import { isAnimeId, normalizeEntry, type ListEntry } from "./list";
-import { addEpisode, deleteEntry, saveEntry, undoEpisode } from "./list-data";
+import {
+  isMediaId,
+  isMediaKind,
+  mediaLength,
+  normalizeEntry,
+  type ListEntry,
+} from "./list";
+import { addProgress, deleteEntry, saveEntry, undoProgress } from "./list-data";
+import type { MediaKind } from "./types";
 
 export type ListResult = { entry: ListEntry | null } | { error: string };
 
@@ -12,17 +19,18 @@ const SIGNED_OUT = { error: "You've been signed out. Sign in and try again." };
 const FAILED = { error: "That didn't save. Please try again." };
 
 export async function saveToList(
-  animeId: number,
+  kind: MediaKind,
+  mediaId: number,
   input: ListEntry,
 ): Promise<ListResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
-  if (!isAnimeId(animeId)) return FAILED;
+  if (!isMediaKind(kind) || !isMediaId(mediaId)) return FAILED;
   try {
-    const anime = await getAnime(animeId);
-    const entry = anime && normalizeEntry(input, anime.episodes);
+    const media = await getMedia(kind, mediaId);
+    const entry = media && normalizeEntry(input, mediaLength(kind, media));
     if (!entry) return FAILED;
-    await saveEntry(user.id, animeId, entry);
+    await saveEntry(user.id, kind, mediaId, entry);
     refresh();
     return { entry };
   } catch (error) {
@@ -31,12 +39,12 @@ export async function saveToList(
   }
 }
 
-export async function removeFromList(animeId: number): Promise<ListResult> {
+export async function removeFromList(mediaId: number): Promise<ListResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
-  if (!isAnimeId(animeId)) return FAILED;
+  if (!isMediaId(mediaId)) return FAILED;
   try {
-    await deleteEntry(user.id, animeId);
+    await deleteEntry(user.id, mediaId);
     refresh();
     return { entry: null };
   } catch (error) {
@@ -45,39 +53,43 @@ export async function removeFromList(animeId: number): Promise<ListResult> {
   }
 }
 
-export async function watchedNextEpisode(animeId: number): Promise<ListResult> {
+/** Counts one more episode as watched or chapter as read. */
+export async function finishNext(
+  kind: MediaKind,
+  mediaId: number,
+): Promise<ListResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
-  if (!isAnimeId(animeId)) return FAILED;
+  if (!isMediaKind(kind) || !isMediaId(mediaId)) return FAILED;
   try {
-    const anime = await getAnime(animeId);
-    if (!anime) return FAILED;
-    const entry = await addEpisode(user.id, animeId, anime.episodes);
+    const media = await getMedia(kind, mediaId);
+    if (!media) return FAILED;
+    const entry = await addProgress(user.id, mediaId, mediaLength(kind, media));
     refresh();
     return { entry };
   } catch (error) {
-    console.error("Could not add an episode", error);
+    console.error("Could not add progress", error);
     return FAILED;
   }
 }
 
-export async function undoWatchedEpisode(
-  animeId: number,
-  episode: number,
+export async function undoFinish(
+  mediaId: number,
+  progress: number,
 ): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
-  if (!isAnimeId(animeId) || !Number.isInteger(episode) || episode < 1) {
+  if (!isMediaId(mediaId) || !Number.isInteger(progress) || progress < 1) {
     return FAILED;
   }
   try {
-    const undone = await undoEpisode(user.id, animeId, episode);
+    const undone = await undoProgress(user.id, mediaId, progress);
     refresh();
     return undone
       ? {}
-      : { error: "This show has changed since, so it can't be undone here." };
+      : { error: "This has changed since, so it can't be undone here." };
   } catch (error) {
-    console.error("Could not undo an episode", error);
+    console.error("Could not undo progress", error);
     return FAILED;
   }
 }

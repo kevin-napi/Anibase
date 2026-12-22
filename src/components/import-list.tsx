@@ -22,7 +22,9 @@ import {
   importMalBatch,
   type Found,
 } from "@/lib/import-actions";
+import { humanize } from "@/lib/format";
 import { STATUS_LABELS } from "@/lib/list";
+import { MEDIA_KINDS, type MediaKind } from "@/lib/types";
 import { StubLines, TEAR_STUB, TICKET, TicketBody } from "./ticket";
 
 const PRIMARY =
@@ -55,7 +57,13 @@ async function readFile(file: File): Promise<string> {
     : file.text();
 }
 
-export function ImportList({ hasList }: { hasList: boolean }) {
+export function ImportList({
+  kind: initialKind,
+  hasList,
+}: {
+  kind: MediaKind;
+  hasList: Record<MediaKind, boolean>;
+}) {
   const router = useRouter();
   const [ready, setReady] = useState<Ready | null>(null);
   const [replace, setReplace] = useState(false);
@@ -67,10 +75,13 @@ export function ImportList({ hasList }: { hasList: boolean }) {
 
   function findUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name"));
+    const form = new FormData(event.currentTarget);
+    const kind = form.get("kind") === "manga" ? "manga" : "anime";
     setMessage("");
     startTransition(async () => {
-      const found = await findAniListUser(name).catch(() => OFFLINE);
+      const found = await findAniListUser(kind, String(form.get("name"))).catch(
+        () => OFFLINE,
+      );
       if ("error" in found) setMessage(found.error);
       else setReady({ ...found, from: "AniList", entries: null });
     });
@@ -82,29 +93,32 @@ export function ImportList({ hasList }: { hasList: boolean }) {
     if (!file) return;
     setMessage("");
     startTransition(async () => {
-      const entries = parseMalExport(await readFile(file).catch(() => ""));
+      const list = parseMalExport(await readFile(file).catch(() => ""));
       input.value = ""; // So the same file can be picked again.
-      if (!entries) {
+      if (!list) {
         setMessage(
-          "That isn't an anime list from MyAnimeList. Export your anime list there, then pick the file it gives you.",
+          "That isn't a list from MyAnimeList. Export your anime or manga list there, then pick the file it gives you.",
         );
         return;
       }
       setReady({
+        kind: list.kind,
         name: file.name,
-        counts: countStatuses(entries),
+        counts: countStatuses(list.entries),
         from: "MyAnimeList",
-        entries,
+        entries: list.entries,
       });
     });
   }
 
-  async function importFile(entries: MalEntry[]) {
+  async function importFile(kind: MediaKind, entries: MalEntry[]) {
     const sum: ImportResult = { added: 0, updated: 0, kept: 0, missing: [] };
     let tries = 0;
     for (let i = 0; i < entries.length; ) {
       const batch = entries.slice(i, i + BATCH_SIZE);
-      const saved = await importMalBatch(batch, replace).catch(() => OFFLINE);
+      const saved = await importMalBatch(kind, batch, replace).catch(
+        () => OFFLINE,
+      );
       if ("error" in saved) return saved;
       if ("retryIn" in saved) {
         if (++tries === MAX_TRIES) {
@@ -130,13 +144,13 @@ export function ImportList({ hasList }: { hasList: boolean }) {
     return sum;
   }
 
-  function run({ name, entries }: Ready) {
+  function run({ kind, name, entries }: Ready) {
     setDone(0);
     setMessage("");
     startTransition(async () => {
       const finished = entries
-        ? await importFile(entries)
-        : await importFromAniList(name, replace).catch(() => OFFLINE);
+        ? await importFile(kind, entries)
+        : await importFromAniList(kind, name, replace).catch(() => OFFLINE);
       if ("error" in finished) {
         setMessage(finished.error);
       } else {
@@ -154,14 +168,22 @@ export function ImportList({ hasList }: { hasList: boolean }) {
 
   let content: ReactNode;
   if (result) {
-    content = <Finished result={result} onAgain={startOver} />;
+    content = (
+      <Finished
+        kind={ready?.kind ?? "anime"}
+        result={result}
+        onAgain={startOver}
+      />
+    );
   } else if (ready) {
     content = (
       <>
         <div className={`${TICKET} sm:min-h-44`}>
           <TicketBody>
             <div className="min-w-0 flex-1 p-6">
-              <p className="text-sm text-muted">{ready.from}</p>
+              <p className="text-sm text-muted">
+                {humanize(ready.kind)} list from {ready.from}
+              </p>
               <h2 className="truncate font-display text-2xl font-extrabold">
                 {ready.name}
               </h2>
@@ -169,14 +191,16 @@ export function ImportList({ hasList }: { hasList: boolean }) {
                 {ready.counts.map(({ status, count }) => (
                   <li key={status}>
                     <span className="font-semibold">{count}</span>{" "}
-                    <span className="text-muted">{STATUS_LABELS[status]}</span>
+                    <span className="text-muted">
+                      {STATUS_LABELS[ready.kind][status]}
+                    </span>
                   </li>
                 ))}
               </ul>
             </div>
           </TicketBody>
           <button
-            aria-label={`Import ${total} anime`}
+            aria-label={`Import ${total} ${ready.kind}`}
             disabled={isPending}
             onClick={() => run(ready)}
             className={`${TEAR_STUB} sm:w-44`}
@@ -195,10 +219,10 @@ export function ImportList({ hasList }: { hasList: boolean }) {
           <Progress done={ready.entries ? done : null} total={total} />
         ) : (
           <>
-            {hasList && (
+            {hasList[ready.kind] && (
               <fieldset className="mt-6 grid gap-2">
                 <legend className="mb-2 font-semibold">
-                  If an anime is already on your Anibase list
+                  If something is already on your Anibase list
                 </legend>
                 <Choice checked={!replace} onPick={() => setReplace(false)}>
                   Leave it as it is
@@ -223,7 +247,21 @@ export function ImportList({ hasList }: { hasList: boolean }) {
           <p className="mt-2 text-muted">
             Your list there has to be public. There&apos;s no need to log in.
           </p>
-          <label className="mt-6 text-sm text-muted md:mt-auto md:pt-6">
+          <label className="mt-6 text-sm text-muted">
+            List
+            <select
+              name="kind"
+              defaultValue={initialKind}
+              className="mt-1 block w-full rounded-md border border-line bg-page px-3 py-2 text-base text-fg"
+            >
+              {MEDIA_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {humanize(kind)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mt-4 text-sm text-muted">
             AniList username
             <input
               name="name"
@@ -255,7 +293,7 @@ export function ImportList({ hasList }: { hasList: boolean }) {
               </a>{" "}
               and sign in there.
             </li>
-            <li>Choose Anime List, then export it.</li>
+            <li>Choose Anime List or Manga List, then export it.</li>
             <li>Pick the file it gives you here. No need to unzip it.</li>
           </ol>
           <label
@@ -328,9 +366,11 @@ function Progress({ done, total }: { done: number | null; total: number }) {
 }
 
 function Finished({
+  kind,
   result: { added, updated, kept, missing },
   onAgain,
 }: {
+  kind: MediaKind;
   result: ImportResult;
   onAgain: () => void;
 }) {
@@ -341,7 +381,7 @@ function Finished({
   return (
     <div role="status">
       <h2 className="font-display text-3xl font-extrabold">
-        {added} anime added to your list
+        {added} {kind} added to your list
       </h2>
       {lines.map((line) => (
         <p key={String(line)} className="mt-2">
@@ -349,7 +389,10 @@ function Finished({
         </p>
       ))}
       <div className="mt-6 flex flex-wrap gap-3">
-        <Link href="/list?status=completed" className={PRIMARY}>
+        <Link
+          href={`/list?status=all${kind === "manga" ? "&kind=manga" : ""}`}
+          className={PRIMARY}
+        >
           See my list
         </Link>
         <button onClick={onAgain} className={SECONDARY}>

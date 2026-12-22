@@ -9,7 +9,7 @@ import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
 import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
-import { getAnimeByIds } from "@/lib/anilist";
+import { getMediaByIds } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
 import { STATUS_LABELS } from "@/lib/list";
 import { getCollectionCounts, getCollectionPage } from "@/lib/loot-data";
@@ -19,6 +19,7 @@ import {
   getProfileByHandle,
   getRecentEntries,
   pictureUrl,
+  type ListStats,
 } from "@/lib/profile-data";
 
 type Props = PageProps<"/u/[handle]">;
@@ -73,9 +74,9 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
     showList ? getRecentEntries(userId, RECENT) : [],
     showCollection ? getCollectionCounts(userId) : null,
   ]);
-  const ids = [...new Set([...favorites, ...recent.map((e) => e.animeId)])];
+  const ids = [...new Set([...favorites, ...recent.map((e) => e.mediaId)])];
   const [anime, picture, cards] = await Promise.all([
-    orElse(getAnimeByIds(ids), new Map()),
+    orElse(getMediaByIds(ids), new Map()),
     orElse(pictureUrl(profile.picture, profile.loginImage), null),
     showCollection ? orElse(getCollectionPage(userId, 1), []) : [],
   ]);
@@ -126,11 +127,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
           <TicketStub
             stub={
               stats
-                ? {
-                    top: "Watched",
-                    main: stats.episodes.toLocaleString("en-US"),
-                    bottom: stats.episodes === 1 ? "episode" : "episodes",
-                  }
+                ? progressStub(stats)
                 : { top: "Anibase", main: "Fan", bottom: "" }
             }
             className="lg:w-44"
@@ -141,7 +138,19 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
           <dl className="mt-8 flex flex-wrap gap-x-12 gap-y-4">
             {stats && (
               <>
-                <Stat label="Anime completed" value={stats.completed} />
+                <Stat label="Anime completed" value={stats.animeCompleted} />
+                {stats.chapters > 0 && (
+                  <>
+                    <Stat
+                      label="Manga completed"
+                      value={stats.mangaCompleted}
+                    />
+                    <Stat
+                      label="Chapters read"
+                      value={stats.chapters.toLocaleString("en-US")}
+                    />
+                  </>
+                )}
                 <Stat
                   label="Average rating"
                   value={stats.averageScore?.toFixed(1) ?? "None yet"}
@@ -182,16 +191,23 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
               <p className="text-muted">Nothing on their list yet.</p>
             ) : (
               <div className={CARD_GRID}>
-                {recent.flatMap(({ animeId, status, score }) => {
-                  const item = anime.get(animeId);
+                {recent.flatMap(({ kind, mediaId, status, score }) => {
+                  const item = anime.get(mediaId);
                   if (!item) return [];
                   const meta = [
-                    STATUS_LABELS[status],
+                    STATUS_LABELS[kind][status],
                     score && `rated ${score}`,
                   ]
                     .filter(Boolean)
                     .join(", ");
-                  return <AnimeCard key={animeId} anime={item} meta={meta} />;
+                  return (
+                    <AnimeCard
+                      key={mediaId}
+                      kind={kind}
+                      anime={item}
+                      meta={meta}
+                    />
+                  );
                 })}
               </div>
             )}
@@ -219,6 +235,18 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
       </div>
     </article>
   );
+}
+
+/** Episodes, or chapters for someone who only reads. */
+function progressStub({ episodes, chapters }: ListStats) {
+  const reads = episodes === 0 && chapters > 0;
+  const total = reads ? chapters : episodes;
+  const unit = reads ? "chapter" : "episode";
+  return {
+    top: reads ? "Read" : "Watched",
+    main: total.toLocaleString("en-US"),
+    bottom: total === 1 ? unit : `${unit}s`,
+  };
 }
 
 function Stat({ label, value }: { label: string; value: string | number }) {

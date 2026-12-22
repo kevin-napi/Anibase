@@ -36,6 +36,13 @@
       "when": 1797916682802,
       "tag": "0004_trades",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797924680458,
+      "tag": "0005_manga_lists",
+      "breakpoints": true
     }
   ]
 }

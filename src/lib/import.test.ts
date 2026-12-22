@@ -25,7 +25,9 @@ const file = (body: string) =>
   `<?xml version="1.0" encoding="UTF-8" ?>\n<myanimelist><myinfo><user_name>x</user_name></myinfo>${body}</myanimelist>`;
 
 test("a MyAnimeList export is read", () => {
-  assert.deepEqual(parseMalExport(file(anime(5, "Watching"))), [
+  const list = parseMalExport(file(anime(5, "Watching")));
+  assert.equal(list?.kind, "anime");
+  assert.deepEqual(list?.entries, [
     {
       malId: 5,
       title: "Show <5> & friends",
@@ -35,6 +37,30 @@ test("a MyAnimeList export is read", () => {
       updatedAt: Date.parse("2020-01-02"),
     },
   ]);
+});
+
+test("so is a manga one", () => {
+  const xml = file(`<manga>
+    <manga_mangadb_id>13</manga_mangadb_id>
+    <manga_title><![CDATA[One Piece]]></manga_title>
+    <my_read_volumes>3</my_read_volumes>
+    <my_read_chapters>27</my_read_chapters>
+    <my_score>9</my_score>
+    <my_status>Plan to Read</my_status>
+  </manga>`);
+  assert.deepEqual(parseMalExport(xml), {
+    kind: "manga",
+    entries: [
+      {
+        malId: 13,
+        title: "One Piece",
+        status: "planning",
+        score: 9,
+        progress: 27,
+        updatedAt: 0,
+      },
+    ],
+  });
 });
 
 test("every status is understood, and unusable entries are left out", () => {
@@ -49,9 +75,9 @@ test("every status is understood, and unusable entries are left out", () => {
   ];
   const body = statuses.map((status, i) => anime(i + 1, status)).join("");
   assert.deepEqual(
-    parseMalExport(file(`${body}<!-- ${anime(50, "Watching")} -->`))?.map(
-      (entry) => entry.status,
-    ),
+    parseMalExport(
+      file(`${body}<!-- ${anime(50, "Watching")} -->`),
+    )?.entries.map((entry) => entry.status),
     ["completed", "paused", "paused", "dropped", "planning", "paused"],
   );
 });
@@ -60,18 +86,18 @@ test("a score of 0 means not rated, and half-known dates still count", () => {
   const xml = file(anime(1, "Completed"))
     .replace("<my_score>8", "<my_score>0")
     .replace("0000-00-00", "2019-05-00");
-  const [entry] = parseMalExport(xml) ?? [];
+  const [entry] = parseMalExport(xml)?.entries ?? [];
   assert.equal(entry.score, null);
   assert.equal(entry.updatedAt, Date.parse("2019-05-01"));
 });
 
 test("other files are turned down", () => {
   assert.equal(parseMalExport("hello"), null);
-  assert.equal(parseMalExport(file("<manga></manga>")), null);
+  assert.equal(parseMalExport(file("")), null);
 });
 
 test("batches from the browser are checked", () => {
-  const entry = parseMalExport(file(anime(5, "Watching")))![0];
+  const entry = parseMalExport(file(anime(5, "Watching")))!.entries[0];
   assert.ok(parseBatch([entry]));
   for (const bad of [
     null,

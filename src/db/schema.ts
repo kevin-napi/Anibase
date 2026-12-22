@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { LIST_STATUSES } from "../lib/list";
 import { RARITIES } from "../lib/loot";
+import { MEDIA_KINDS } from "../lib/types";
 
 // The first four tables follow Better Auth's core schema. Property names must match its
 // field names; after upgrading Better Auth, check them against its docs.
@@ -92,8 +93,10 @@ export const verification = pgTable(
 
 export const listStatus = pgEnum("list_status", LIST_STATUSES);
 
+export const mediaKind = pgEnum("media_kind", MEDIA_KINDS);
+
 /**
- * One anime on someone's list. Only the AniList id is stored; titles and covers
+ * One anime or manga on someone's list. Only the AniList id is stored; titles and covers
  * are fetched when shown, because AniList forbids copying its catalogue.
  */
 export const listEntry = pgTable(
@@ -102,21 +105,24 @@ export const listEntry = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    animeId: integer("anime_id").notNull(),
+    /** AniList numbers anime and manga together, so an id is only ever one. */
+    mediaId: integer("anime_id").notNull(),
+    kind: mediaKind("kind").notNull().default("anime"),
     status: listStatus("status").notNull(),
     score: smallint("score"),
+    /** Episodes watched or chapters read. */
     progress: integer("progress").notNull().default(0),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
   (table) => [
-    primaryKey({ columns: [table.userId, table.animeId] }),
+    primaryKey({ columns: [table.userId, table.mediaId] }),
     index("list_entry_user_status_idx").on(
       table.userId,
       table.status,
       table.updatedAt,
     ),
-    index("list_entry_anime_id_idx").on(table.animeId),
+    index("list_entry_anime_id_idx").on(table.mediaId),
     check("list_entry_score_check", sql`${table.score} between 1 and 10`),
     check("list_entry_progress_check", sql`${table.progress} >= 0`),
   ],

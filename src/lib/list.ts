@@ -1,3 +1,5 @@
+import { MEDIA_KINDS, type MediaKind } from "./types.ts";
+
 export const LIST_STATUSES = [
   "watching",
   "completed",
@@ -7,7 +9,7 @@ export const LIST_STATUSES = [
 ] as const;
 export type ListStatus = (typeof LIST_STATUSES)[number];
 
-export const STATUS_LABELS: Record<ListStatus, string> = {
+const ANIME_LABELS: Record<ListStatus, string> = {
   watching: "Watching",
   completed: "Completed",
   planning: "Plan to watch",
@@ -15,15 +17,39 @@ export const STATUS_LABELS: Record<ListStatus, string> = {
   dropped: "Dropped",
 };
 
+/** Manga shares the statuses of anime, under names that fit reading. */
+export const STATUS_LABELS: Record<MediaKind, Record<ListStatus, string>> = {
+  anime: ANIME_LABELS,
+  manga: { ...ANIME_LABELS, watching: "Reading", planning: "Plan to read" },
+};
+
+/** What progress counts: "3 episodes watched", "3 chapters read". */
+export const UNITS: Record<MediaKind, { unit: string; done: string }> = {
+  anime: { unit: "episode", done: "watched" },
+  manga: { unit: "chapter", done: "read" },
+};
+
+export function isMediaKind(value: unknown): value is MediaKind {
+  return MEDIA_KINDS.some((kind) => kind === value);
+}
+
+/** Its episodes or chapters, or null while that isn't known. */
+export function mediaLength(
+  kind: MediaKind,
+  media: { episodes: number | null; chapters: number | null },
+): number | null {
+  return kind === "anime" ? media.episodes : media.chapters;
+}
+
 export const MAX_SCORE = 10;
-/** Above the longest-running anime; only used when the total is unknown. */
+/** Above the longest-running series; only used when the total is unknown. */
 const MAX_PROGRESS = 10_000;
 
 export type ListEntry = {
   status: ListStatus;
   /** 1 to 10, or null when not rated. */
   score: number | null;
-  /** Episodes watched. */
+  /** Episodes watched or chapters read. */
   progress: number;
 };
 
@@ -31,17 +57,17 @@ export function isListStatus(value: unknown): value is ListStatus {
   return LIST_STATUSES.some((status) => status === value);
 }
 
-export function isAnimeId(value: unknown): value is number {
+export function isMediaId(value: unknown): value is number {
   return Number.isInteger(value) && Number(value) > 0 && Number(value) < 1e9;
 }
 
 /**
- * Validates an entry sent by the browser. Progress is capped at the episode
- * count, and completing a show counts every episode as watched.
+ * Validates an entry sent by the browser. Progress is capped at the length,
+ * and completing a series counts all of it.
  */
 export function normalizeEntry(
   input: unknown,
-  episodes: number | null,
+  length: number | null,
 ): ListEntry | null {
   if (typeof input !== "object" || input === null) return null;
   const { status, score, progress } = input as Record<string, unknown>;
@@ -62,8 +88,8 @@ export function normalizeEntry(
     status,
     score: score as number | null,
     progress:
-      status === "completed" && episodes
-        ? episodes
-        : Math.min(Number(progress), episodes ?? MAX_PROGRESS),
+      status === "completed" && length
+        ? length
+        : Math.min(Number(progress), length ?? MAX_PROGRESS),
   };
 }

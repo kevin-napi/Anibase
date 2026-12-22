@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isAnimeId, normalizeEntry } from "./list.ts";
+import { isMediaId, normalizeEntry } from "./list.ts";
 
 const entry = { status: "watching", score: 8, progress: 3 };
 
@@ -40,6 +40,6 @@ test("invalid entries are rejected", () => {
 });
 
 test("anime ids must be positive integers", () => {
-  assert.ok(isAnimeId(21));
-  for (const bad of [0, -1, 1.5, "21", 1e9]) assert.ok(!isAnimeId(bad));
+  assert.ok(isMediaId(21));
+  for (const bad of [0, -1, 1.5, "21", 1e9]) assert.ok(!isMediaId(bad));
 });

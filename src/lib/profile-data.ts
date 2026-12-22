@@ -10,6 +10,7 @@ import {
   type Picture,
   type Profile,
 } from "./profile";
+import type { MediaKind } from "./types";
 
 function requireDb() {
   const db = getDb();
@@ -114,24 +115,35 @@ export async function ownsCharacter(userId: string, characterId: number) {
 
 export type ListStats = {
   episodes: number;
-  completed: number;
+  chapters: number;
+  animeCompleted: number;
+  mangaCompleted: number;
   averageScore: number | null;
 };
 
 export async function getListStats(userId: string): Promise<ListStats> {
+  const progress = (kind: MediaKind) =>
+    sum(
+      sql`case when ${listEntry.kind} = ${kind} then ${listEntry.progress} end`,
+    ).mapWith(Number);
+  const completed = (kind: MediaKind) =>
+    count(
+      sql`case when ${listEntry.kind} = ${kind} and ${listEntry.status} = 'completed' then 1 end`,
+    );
   const [row] = await requireDb()
     .select({
-      episodes: sum(listEntry.progress).mapWith(Number),
-      completed: count(
-        sql`case when ${listEntry.status} = 'completed' then 1 end`,
-      ),
+      episodes: progress("anime"),
+      chapters: progress("manga"),
+      animeCompleted: completed("anime"),
+      mangaCompleted: completed("manga"),
       averageScore: sql<string | null>`avg(${listEntry.score})`,
     })
     .from(listEntry)
     .where(eq(listEntry.userId, userId));
   return {
+    ...row,
     episodes: row.episodes ?? 0,
-    completed: row.completed,
+    chapters: row.chapters ?? 0,
     averageScore: row.averageScore === null ? null : Number(row.averageScore),
   };
 }
@@ -140,16 +152,17 @@ export async function getListStats(userId: string): Promise<ListStats> {
 export async function getRecentEntries(
   userId: string,
   limit: number,
-): Promise<(ListEntry & { animeId: number })[]> {
+): Promise<(ListEntry & { kind: MediaKind; mediaId: number })[]> {
   return requireDb()
     .select({
-      animeId: listEntry.animeId,
+      kind: listEntry.kind,
+      mediaId: listEntry.mediaId,
       status: listEntry.status,
       score: listEntry.score,
       progress: listEntry.progress,
     })
     .from(listEntry)
     .where(eq(listEntry.userId, userId))
-    .orderBy(desc(listEntry.updatedAt), listEntry.animeId)
+    .orderBy(desc(listEntry.updatedAt), listEntry.mediaId)
     .limit(limit);
 }

@@ -1,13 +1,14 @@
 /** Reads lists exported from MyAnimeList, and what the browser sends of them. */
 import {
-  isAnimeId,
+  isMediaId,
   LIST_STATUSES,
   MAX_SCORE,
   type ListEntry,
   type ListStatus,
 } from "./list.ts";
+import type { MediaKind } from "./types.ts";
 
-/** One request to AniList looks up this many anime at most. */
+/** One request to AniList looks up this many titles at most. */
 export const BATCH_SIZE = 50;
 
 export type MalEntry = ListEntry & {
@@ -17,7 +18,7 @@ export type MalEntry = ListEntry & {
   updatedAt: number;
 };
 
-/** What happened to some imported anime. */
+/** What happened to some imported entries. */
 export type ImportResult = {
   added: number;
   updated: number;
@@ -30,10 +31,12 @@ export type ImportResult = {
 // Old exports use numbers. There never was a 5.
 const MAL_STATUSES: Record<string, ListStatus> = {
   watching: "watching",
+  reading: "watching",
   completed: "completed",
   onhold: "paused",
   dropped: "dropped",
   plantowatch: "planning",
+  plantoread: "planning",
   "1": "watching",
   "2": "completed",
   "3": "paused",
@@ -54,27 +57,45 @@ function readDate(value: string): number {
   return Date.parse(value.replaceAll("-00", "-01")) || 0;
 }
 
-/** Null when it isn't an anime list from MyAnimeList. */
-export function parseMalExport(xml: string): MalEntry[] | null {
+const MAL_TAGS = {
+  anime: {
+    id: "series_animedb_id",
+    title: "series_title",
+    progress: "my_watched_episodes",
+  },
+  manga: {
+    id: "manga_mangadb_id",
+    title: "manga_title",
+    progress: "my_read_chapters",
+  },
+};
+
+export type MalList = { kind: MediaKind; entries: MalEntry[] };
+
+/** Null when it isn't a list from MyAnimeList, or an empty one. */
+export function parseMalExport(xml: string): MalList | null {
   if (!xml.includes("<myanimelist>")) return null;
-  const blocks = xml
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .matchAll(/<anime>([\s\S]*?)<\/anime>/g);
+  const list = xml.replace(/<!--[\s\S]*?-->/g, "");
+  const kind = list.includes("<manga>") ? "manga" : "anime";
+  const tags = MAL_TAGS[kind];
+  const blocks = list.matchAll(
+    new RegExp(`<${kind}>([\\s\\S]*?)</${kind}>`, "g"),
+  );
   const entries = new Map<number, MalEntry>();
   for (const [, block] of blocks) {
-    const malId = Number(readTag(block, "series_animedb_id"));
+    const malId = Number(readTag(block, tags.id));
     const status =
       MAL_STATUSES[
         readTag(block, "my_status")
           .toLowerCase()
           .replace(/[^a-z0-9]/g, "")
       ];
-    if (!isAnimeId(malId) || !status) continue;
+    if (!isMediaId(malId) || !status) continue;
     const score = Number(readTag(block, "my_score"));
-    const progress = Number(readTag(block, "my_watched_episodes"));
+    const progress = Number(readTag(block, tags.progress));
     entries.set(malId, {
       malId,
-      title: readTag(block, "series_title") || `Anime ${malId}`,
+      title: readTag(block, tags.title) || `Number ${malId}`,
       status,
       score:
         Number.isInteger(score) && score >= 1 && score <= MAX_SCORE
@@ -86,7 +107,7 @@ export function parseMalExport(xml: string): MalEntry[] | null {
         readDate(readTag(block, "my_start_date")),
     });
   }
-  return entries.size > 0 ? [...entries.values()] : null;
+  return entries.size > 0 ? { kind, entries: [...entries.values()] } : null;
 }
 
 /**
@@ -101,7 +122,7 @@ export function parseBatch(value: unknown): MalEntry[] | null {
     (entry) =>
       typeof entry === "object" &&
       entry !== null &&
-      isAnimeId(entry.malId) &&
+      isMediaId(entry.malId) &&
       typeof entry.title === "string" &&
       Number.isInteger(entry.updatedAt),
   );
@@ -115,7 +136,7 @@ export function importedDate(time: number, now = Date.now()): Date {
 
 const ANILIST_STATUSES: Record<string, ListStatus> = {
   CURRENT: "watching",
-  // Someone rewatching has seen it all before.
+  // Someone rewatching or rereading has finished it before.
   REPEATING: "completed",
   COMPLETED: "completed",
   PLANNING: "planning",

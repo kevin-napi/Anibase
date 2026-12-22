@@ -4,6 +4,7 @@ import { listHref, pageNumbers, parseListView } from "./list-view.ts";
 
 test("a list opens on what's being watched, a search on everything", () => {
   assert.deepEqual(parseListView({}), {
+    kind: "anime",
     status: "watching",
     sort: "updated",
     q: "",
@@ -23,13 +24,14 @@ test("the section a form came from only counts without a search", () => {
 
 test("made-up values fall back", () => {
   assert.deepEqual(
-    parseListView({ status: "x", sort: "x", q: ["a"], page: "-3" }),
+    parseListView({ kind: "x", status: "x", sort: "x", q: ["a"], page: "-3" }),
     parseListView({}),
   );
 });
 
 test("an address leads back to the same view", () => {
   const view = parseListView({
+    kind: "manga",
     status: "all",
     sort: "title",
     q: "a&b",

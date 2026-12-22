@@ -1,4 +1,4 @@
-import { isAnimeId } from "./list.ts";
+import { isMediaId } from "./list.ts";
 
 export const MAX_FAVORITES = 5;
 export const MAX_BIO = 300;
@@ -45,7 +45,7 @@ export function parseHandle(value: unknown): string | null {
 export function parsePicture(value: unknown): Picture {
   if (value === "login") return { from: "login" };
   const id = Number(/^character:(\d+)$/.exec(String(value))?.[1]);
-  return isAnimeId(id) ? { from: "character", id } : { from: "initial" };
+  return isMediaId(id) ? { from: "character", id } : { from: "initial" };
 }
 
 export function pictureValue(picture: Picture): string {
@@ -83,7 +83,7 @@ export function parseProfile(form: FormData): Profile | { error: string } {
     return { error: `Keep your description to ${MAX_BIO} characters.` };
   }
   const favorites = [...new Set(form.getAll("favorite").map(Number))].filter(
-    isAnimeId,
+    isMediaId,
   );
   return {
     handle,

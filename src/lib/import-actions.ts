@@ -2,7 +2,7 @@
 
 import {
   AniListError,
-  getAnimeByMalIds,
+  getMediaByMalIds,
   getUserList,
   type UserListEntry,
 } from "./anilist";
@@ -16,8 +16,9 @@ import {
   parseBatch,
   type ImportResult,
 } from "./import";
-import { normalizeEntry } from "./list";
+import { isMediaKind, mediaLength, normalizeEntry } from "./list";
 import { saveImported, type ImportedRow } from "./list-data";
+import type { MediaKind } from "./types";
 
 type Failure = { error: string };
 
@@ -29,7 +30,7 @@ const FAILED = {
 const BUSY = { error: "AniList is busy right now. Try again in a minute." };
 const NO_LIST = {
   error:
-    "We couldn't find a public anime list for that name. Check the spelling, and that the AniList profile isn't private.",
+    "We couldn't find a public list for that name. Check the spelling, and that the AniList profile isn't private.",
 };
 
 function explain(error: unknown): Failure {
@@ -39,17 +40,17 @@ function explain(error: unknown): Failure {
 }
 
 /** Entries that can be imported, and the titles of the ones that can't. */
-function readUserList(list: UserListEntry[]) {
+function readUserList(kind: MediaKind, list: UserListEntry[]) {
   const rows: ImportedRow[] = [];
   const missing: string[] = [];
   for (const { media, updatedAt, ...item } of list) {
-    const entry = normalizeEntry(fromAniList(item), media.episodes);
+    const entry = normalizeEntry(fromAniList(item), mediaLength(kind, media));
     if (media.isAdult || !entry) {
       missing.push(displayTitle(media.title));
       continue;
     }
     rows.push({
-      animeId: media.id,
+      mediaId: media.id,
       entry,
       updatedAt: importedDate((updatedAt ?? 0) * 1000),
     });
@@ -58,41 +59,46 @@ function readUserList(list: UserListEntry[]) {
 }
 
 export type Found = {
+  kind: MediaKind;
   name: string;
   counts: ReturnType<typeof countStatuses>;
 };
 
-export async function findAniListUser(input: string): Promise<Found | Failure> {
+export async function findAniListUser(
+  kind: MediaKind,
+  input: string,
+): Promise<Found | Failure> {
   if (!(await getCurrentUser())) return SIGNED_OUT;
   const name = parseAniListName(input);
-  if (!name) return NO_LIST;
+  if (!name || !isMediaKind(kind)) return NO_LIST;
   try {
-    const list = await getUserList(name);
+    const list = await getUserList(kind, name);
     if (!list) return NO_LIST;
-    const { rows } = readUserList(list);
+    const { rows } = readUserList(kind, list);
     if (rows.length === 0) {
-      return { error: "That AniList profile has no anime on its list yet." };
+      return { error: `That AniList profile has no ${kind} on its list yet.` };
     }
-    return { name, counts: countStatuses(rows.map((row) => row.entry)) };
+    return { kind, name, counts: countStatuses(rows.map((row) => row.entry)) };
   } catch (error) {
     return explain(error);
   }
 }
 
 export async function importFromAniList(
+  kind: MediaKind,
   input: string,
   replace: boolean,
 ): Promise<ImportResult | Failure> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   const name = parseAniListName(input);
-  if (!name) return NO_LIST;
+  if (!name || !isMediaKind(kind)) return NO_LIST;
   try {
-    const list = await getUserList(name);
+    const list = await getUserList(kind, name);
     if (!list) return NO_LIST;
-    const { rows, missing } = readUserList(list);
+    const { rows, missing } = readUserList(kind, list);
     return {
-      ...(await saveImported(user.id, rows, replace === true)),
+      ...(await saveImported(user.id, kind, rows, replace === true)),
       missing,
     };
   } catch (error) {
@@ -102,32 +108,36 @@ export async function importFromAniList(
 
 /** Takes up to BATCH_SIZE entries, or says how many seconds to wait first. */
 export async function importMalBatch(
+  kind: MediaKind,
   input: unknown,
   replace: boolean,
 ): Promise<ImportResult | { retryIn: number } | Failure> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   const batch = parseBatch(input);
-  if (!batch) return FAILED;
+  if (!batch || !isMediaKind(kind)) return FAILED;
   try {
-    const anime = await getAnimeByMalIds(batch.map((entry) => entry.malId));
+    const found = await getMediaByMalIds(
+      kind,
+      batch.map((entry) => entry.malId),
+    );
     const rows: ImportedRow[] = [];
     const missing: string[] = [];
     for (const item of batch) {
-      const match = anime.get(item.malId);
-      const entry = match && normalizeEntry(item, match.episodes);
+      const match = found.get(item.malId);
+      const entry = match && normalizeEntry(item, mediaLength(kind, match));
       if (!entry) {
         missing.push(item.title);
         continue;
       }
       rows.push({
-        animeId: match.id,
+        mediaId: match.id,
         entry,
         updatedAt: importedDate(item.updatedAt),
       });
     }
     return {
-      ...(await saveImported(user.id, rows, replace === true)),
+      ...(await saveImported(user.id, kind, rows, replace === true)),
       missing,
     };
   } catch (error) {

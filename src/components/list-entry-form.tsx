@@ -5,6 +5,7 @@ import {
   LIST_STATUSES,
   MAX_SCORE,
   STATUS_LABELS,
+  UNITS,
   type ListEntry,
   type ListStatus,
 } from "@/lib/list";
@@ -13,10 +14,13 @@ import {
   saveToList,
   type ListResult,
 } from "@/lib/list-actions";
+import type { MediaKind } from "@/lib/types";
 
 type Props = {
-  animeId: number;
-  episodes: number | null;
+  kind: MediaKind;
+  mediaId: number;
+  /** Its episodes or chapters. */
+  length: number | null;
   saved: ListEntry | null;
 };
 
@@ -24,7 +28,8 @@ const NEW_ENTRY: ListEntry = { status: "planning", score: null, progress: 0 };
 const FIELD =
   "mt-1 block w-full rounded-md border border-line bg-page px-3 py-2 text-base text-fg";
 
-export function ListEntryForm({ animeId, episodes, saved }: Props) {
+export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
+  const { unit, done } = UNITS[kind];
   const [entry, setEntry] = useState(saved ?? NEW_ENTRY);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -35,8 +40,8 @@ export function ListEntryForm({ animeId, episodes, saved }: Props) {
   }
 
   function changeStatus(status: ListStatus) {
-    const finished = status === "completed" && episodes;
-    change({ status, ...(finished && { progress: episodes }) });
+    const finished = status === "completed" && length;
+    change({ status, ...(finished && { progress: length }) });
   }
 
   function run(action: () => Promise<ListResult>, success: string) {
@@ -55,7 +60,7 @@ export function ListEntryForm({ animeId, episodes, saved }: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    run(() => saveToList(animeId, entry), "Saved to your list.");
+    run(() => saveToList(kind, mediaId, entry), "Saved to your list.");
   }
 
   return (
@@ -70,7 +75,7 @@ export function ListEntryForm({ animeId, episodes, saved }: Props) {
           >
             {LIST_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {STATUS_LABELS[status]}
+                {STATUS_LABELS[kind][status]}
               </option>
             ))}
           </select>
@@ -91,12 +96,13 @@ export function ListEntryForm({ animeId, episodes, saved }: Props) {
           </select>
         </label>
         <label className="text-sm text-muted">
-          Episodes watched{episodes ? ` (of ${episodes})` : ""}
+          <span className="capitalize">{unit}s</span> {done}
+          {length ? ` (of ${length})` : ""}
           <input
             type="number"
             inputMode="numeric"
             min={0}
-            max={episodes ?? undefined}
+            max={length ?? undefined}
             value={entry.progress}
             onChange={(e) => change({ progress: e.target.valueAsNumber || 0 })}
             className={FIELD}
@@ -115,7 +121,7 @@ export function ListEntryForm({ animeId, episodes, saved }: Props) {
             type="button"
             disabled={isPending}
             onClick={() =>
-              run(() => removeFromList(animeId), "Removed from your list.")
+              run(() => removeFromList(mediaId), "Removed from your list.")
             }
             className="py-2 text-sm underline hover:text-accent-ink disabled:opacity-60"
           >

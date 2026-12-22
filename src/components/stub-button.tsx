@@ -1,14 +1,19 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { removeFromList, watchedNextEpisode } from "@/lib/list-actions";
+import { finishNext, removeFromList } from "@/lib/list-actions";
+import type { MediaKind } from "@/lib/types";
 import { ROW_STUB } from "./ticket";
 import { useOfferUndo } from "./undo-tear";
 
-const ACTIONS = { watched: watchedNextEpisode, remove: removeFromList };
+const ACTIONS = {
+  next: finishNext,
+  remove: (_kind: MediaKind, mediaId: number) => removeFromList(mediaId),
+};
 
 type Props = {
-  animeId: number;
+  kind: MediaKind;
+  mediaId: number;
   title: string;
   action: keyof typeof ACTIONS;
   label: string;
@@ -16,14 +21,21 @@ type Props = {
 };
 
 /** A row's stub that is torn off to run an action. */
-export function StubButton({ animeId, title, action, label, children }: Props) {
+export function StubButton({
+  kind,
+  mediaId,
+  title,
+  action,
+  label,
+  children,
+}: Props) {
   const offerUndo = useOfferUndo();
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
 
   function run() {
     startTransition(async () => {
-      const result = await ACTIONS[action](animeId).catch(() => ({
+      const result = await ACTIONS[action](kind, mediaId).catch(() => ({
         error: "We couldn't reach Anibase. Check your connection.",
       }));
       if ("error" in result) {
@@ -31,12 +43,13 @@ export function StubButton({ animeId, title, action, label, children }: Props) {
         return;
       }
       setError("");
-      if (action === "watched" && result.entry) {
+      if (action === "next" && result.entry) {
         const { progress, status } = result.entry;
         offerUndo({
-          animeId,
+          kind,
+          mediaId,
           title,
-          episode: progress,
+          progress,
           completed: status === "completed",
         });
       }

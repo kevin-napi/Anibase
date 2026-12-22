@@ -7,24 +7,38 @@ import { getListCounts } from "@/lib/list-data";
 
 export const metadata: Metadata = { title: "Import a list" };
 
-export default function ImportPage() {
+type Props = PageProps<"/list/import">;
+
+export default function ImportPage({ searchParams }: Props) {
   return (
     <div className="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
       <h1 className="font-display text-4xl font-extrabold">Import a list</h1>
       <p className="mt-3 max-w-prose">
-        Bring your anime over from another site, with every status, rating and
-        episode count.
+        Bring your anime and manga over from another site, with every status,
+        rating, and episode or chapter count.
       </p>
       <Suspense>
-        <Import />
+        <Import searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Import() {
+async function Import({ searchParams }: Pick<Props, "searchParams">) {
+  const { kind } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in?next=/list/import");
-  const counts = await getListCounts(user.id);
-  return <ImportList hasList={Object.keys(counts).length > 0} />;
+  const [anime, manga] = await Promise.all([
+    getListCounts(user.id, "anime"),
+    getListCounts(user.id, "manga"),
+  ]);
+  return (
+    <ImportList
+      kind={kind === "manga" ? "manga" : "anime"}
+      hasList={{
+        anime: Object.keys(anime).length > 0,
+        manga: Object.keys(manga).length > 0,
+      }}
+    />
+  );
 }

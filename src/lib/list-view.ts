@@ -1,4 +1,5 @@
 import { isListStatus, type ListStatus } from "./list.ts";
+import type { MediaKind } from "./types.ts";
 
 export const LIST_SORTS = [
   "updated",
@@ -14,11 +15,12 @@ export const SORT_LABELS: Record<ListSort, string> = {
   title: "Title, A to Z",
   highest: "My rating, highest first",
   lowest: "My rating, lowest first",
-  newest: "Newest anime",
+  newest: "Newest releases",
 };
 
 /** What part of a list to show, as kept in the address of the page. */
 export type ListView = {
+  kind: MediaKind;
   status: ListStatus | "all";
   sort: ListSort;
   q: string;
@@ -32,6 +34,7 @@ type Params = Record<string, string | string[] | undefined>;
  * because a new search looks through the whole list.
  */
 export function parseListView({
+  kind,
   status,
   from,
   sort,
@@ -41,6 +44,7 @@ export function parseListView({
   const search = typeof q === "string" ? q.trim().slice(0, 100) : "";
   const section = status ?? (search ? "all" : from);
   return {
+    kind: kind === "manga" ? "manga" : "anime",
     status: section === "all" || isListStatus(section) ? section : "watching",
     sort: LIST_SORTS.find((option) => option === sort) ?? "updated",
     q: search,
@@ -48,8 +52,9 @@ export function parseListView({
   };
 }
 
-export function listHref({ status, sort, q, page }: ListView): string {
+export function listHref({ kind, status, sort, q, page }: ListView): string {
   const params = new URLSearchParams({ status });
+  if (kind === "manga") params.set("kind", kind);
   if (sort !== "updated") params.set("sort", sort);
   if (q) params.set("q", q);
   if (page > 1) params.set("page", String(page));

@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { listEntry } from "@/db/schema";
 import type { ListEntry, ListStatus } from "./list";
 import type { ListSort, ListView } from "./list-view";
+import type { MediaKind } from "./types";
 
 // Callers must pass the id of the signed-in user, never one from the browser.
 
@@ -19,36 +20,37 @@ const ENTRY_FIELDS = {
   progress: listEntry.progress,
 };
 
-const isEntry = (userId: string, animeId: number) =>
-  and(eq(listEntry.userId, userId), eq(listEntry.animeId, animeId));
+const isEntry = (userId: string, mediaId: number) =>
+  and(eq(listEntry.userId, userId), eq(listEntry.mediaId, mediaId));
 
 export async function getEntry(
   userId: string,
-  animeId: number,
+  mediaId: number,
 ): Promise<ListEntry | null> {
   const rows = await requireDb()
     .select(ENTRY_FIELDS)
     .from(listEntry)
-    .where(isEntry(userId, animeId));
+    .where(isEntry(userId, mediaId));
   return rows[0] ?? null;
 }
 
 export async function saveEntry(
   userId: string,
-  animeId: number,
+  kind: MediaKind,
+  mediaId: number,
   entry: ListEntry,
 ) {
   await requireDb()
     .insert(listEntry)
-    .values({ userId, animeId, ...entry })
+    .values({ userId, kind, mediaId, ...entry })
     .onConflictDoUpdate({
-      target: [listEntry.userId, listEntry.animeId],
+      target: [listEntry.userId, listEntry.mediaId],
       set: { ...entry, updatedAt: new Date() },
     });
 }
 
 export type ImportedRow = {
-  animeId: number;
+  mediaId: number;
   entry: ListEntry;
   updatedAt: Date;
 };
@@ -56,9 +58,10 @@ export type ImportedRow = {
 /** Keeps each statement well under Postgres's limit on parameters. */
 const ROWS_PER_INSERT = 1000;
 
-/** Adds many anime at once. Ones already on the list only change on replace. */
+/** Adds many anime or manga at once. Ones already on the list only change on replace. */
 export async function saveImported(
   userId: string,
+  kind: MediaKind,
   imported: ImportedRow[],
   replace: boolean,
 ): Promise<{ added: number; updated: number; kept: number }> {
@@ -70,9 +73,10 @@ export async function saveImported(
       .values(
         imported
           .slice(i, i + ROWS_PER_INSERT)
-          .map(({ animeId, entry, updatedAt }) => ({
+          .map(({ mediaId, entry, updatedAt }) => ({
             userId,
-            animeId,
+            kind,
+            mediaId,
             ...entry,
             updatedAt,
           })),
@@ -80,7 +84,7 @@ export async function saveImported(
     const saved = await (
       replace
         ? insert.onConflictDoUpdate({
-            target: [listEntry.userId, listEntry.animeId],
+            target: [listEntry.userId, listEntry.mediaId],
             set: {
               status: sql`excluded.status`,
               score: sql`excluded.score`,
@@ -99,18 +103,18 @@ export async function saveImported(
   return { added, updated, kept: imported.length - added - updated };
 }
 
-export async function deleteEntry(userId: string, animeId: number) {
-  await requireDb().delete(listEntry).where(isEntry(userId, animeId));
+export async function deleteEntry(userId: string, mediaId: number) {
+  await requireDb().delete(listEntry).where(isEntry(userId, mediaId));
 }
 
 /**
- * Adds one watched episode; the last one completes the show. Returns the new
- * entry, or null if there was nothing left to watch.
+ * Adds one episode or chapter; the last one completes the series. Returns the
+ * new entry, or null if there was nothing left.
  */
-export async function addEpisode(
+export async function addProgress(
   userId: string,
-  animeId: number,
-  episodes: number | null,
+  mediaId: number,
+  length: number | null,
 ): Promise<ListEntry | null> {
   // Done in SQL so quick repeated clicks each count, and never pass the total.
   const next = sql`${listEntry.progress} + 1`;
@@ -118,16 +122,16 @@ export async function addEpisode(
     .update(listEntry)
     .set({
       progress: next,
-      status: episodes
-        ? sql`case when ${next} >= ${episodes} then 'completed'::list_status else ${listEntry.status} end`
+      status: length
+        ? sql`case when ${next} >= ${length} then 'completed'::list_status else ${listEntry.status} end`
         : undefined,
       updatedAt: new Date(),
     })
     .where(
       and(
-        isEntry(userId, animeId),
+        isEntry(userId, mediaId),
         eq(listEntry.status, "watching"),
-        episodes ? sql`${listEntry.progress} < ${episodes}` : undefined,
+        length ? sql`${listEntry.progress} < ${length}` : undefined,
       ),
     )
     .returning(ENTRY_FIELDS);
@@ -135,36 +139,37 @@ export async function addEpisode(
 }
 
 /**
- * Reverses addEpisode. Returns false, changing nothing, if the entry has moved
- * on since that episode was added.
+ * Reverses addProgress. Returns false, changing nothing, if the entry has moved
+ * on since.
  */
-export async function undoEpisode(
+export async function undoProgress(
   userId: string,
-  animeId: number,
-  episode: number,
+  mediaId: number,
+  progress: number,
 ): Promise<boolean> {
   const rows = await requireDb()
     .update(listEntry)
     .set({
-      progress: episode - 1,
+      progress: progress - 1,
       status: "watching",
       updatedAt: new Date(),
     })
     .where(
       and(
-        isEntry(userId, animeId),
-        eq(listEntry.progress, episode),
+        isEntry(userId, mediaId),
+        eq(listEntry.progress, progress),
         inArray(listEntry.status, ["watching", "completed"]),
       ),
     )
-    .returning({ animeId: listEntry.animeId });
+    .returning({ mediaId: listEntry.mediaId });
   return rows.length > 0;
 }
 
-/** Counts the whole list, or only the given anime on it. */
+/** Counts a whole list, or only the given media on it. */
 export async function getListCounts(
   userId: string,
-  animeIds?: number[],
+  kind: MediaKind,
+  mediaIds?: number[],
 ): Promise<Partial<Record<ListStatus, number>>> {
   const rows = await requireDb()
     .select({ status: listEntry.status, count: count() })
@@ -172,65 +177,65 @@ export async function getListCounts(
     .where(
       and(
         eq(listEntry.userId, userId),
-        animeIds && inArray(listEntry.animeId, animeIds),
+        eq(listEntry.kind, kind),
+        mediaIds && inArray(listEntry.mediaId, mediaIds),
       ),
     )
     .groupBy(listEntry.status);
   return Object.fromEntries(rows.map((row) => [row.status, row.count]));
 }
 
-const inSection = (userId: string, status: ListView["status"]) =>
+type Section = Pick<ListView, "kind" | "status">;
+
+const inSection = (userId: string, { kind, status }: Section) =>
   and(
     eq(listEntry.userId, userId),
+    eq(listEntry.kind, kind),
     status === "all" ? undefined : eq(listEntry.status, status),
   );
 
-/** The ids of every anime with a status, lowest first. */
+/** The ids of everything in a section, lowest first. */
 export async function getListIds(
   userId: string,
-  status: ListView["status"],
+  section: Section,
 ): Promise<number[]> {
   const rows = await requireDb()
-    .select({ animeId: listEntry.animeId })
+    .select({ mediaId: listEntry.mediaId })
     .from(listEntry)
-    .where(inSection(userId, status))
-    .orderBy(listEntry.animeId);
-  return rows.map((row) => row.animeId);
+    .where(inSection(userId, section))
+    .orderBy(listEntry.mediaId);
+  return rows.map((row) => row.mediaId);
 }
 
-export type ListRow = ListEntry & { animeId: number };
+export type ListRow = ListEntry & { mediaId: number };
 
 /**
- * One page of a list, or of only the given anime on it. Titles and dates aren't
+ * One page of a list, or of only the given media on it. Titles and dates aren't
  * stored here, so those sorts come out as most recently updated first.
  */
 export async function getListPage(
   userId: string,
-  {
-    status,
-    sort,
-    page,
-  }: { status: ListView["status"]; sort: ListSort; page: number },
+  { sort, page, ...section }: Section & { sort: ListSort; page: number },
   pageSize: number,
-  animeIds?: number[],
+  mediaIds?: number[],
 ): Promise<ListRow[]> {
   const byRating = {
     highest: sql`${listEntry.score} desc nulls last`,
     lowest: sql`${listEntry.score} asc nulls last`,
   };
   return requireDb()
-    .select({ animeId: listEntry.animeId, ...ENTRY_FIELDS })
+    .select({ mediaId: listEntry.mediaId, ...ENTRY_FIELDS })
     .from(listEntry)
     .where(
       and(
-        inSection(userId, status),
-        animeIds && inArray(listEntry.animeId, animeIds),
+        inSection(userId, section),
+        mediaIds && inArray(listEntry.mediaId, mediaIds),
       ),
     )
     .orderBy(
       ...(sort === "highest" || sort === "lowest" ? [byRating[sort]] : []),
       desc(listEntry.updatedAt),
-      listEntry.animeId,
+      listEntry.mediaId,
     )
     .limit(pageSize)
     .offset((page - 1) * pageSize);
@@ -238,12 +243,12 @@ export async function getListPage(
 
 /** The average rating from Anibase users, or null when nobody has rated it. */
 export async function getCommunityScore(
-  animeId: number,
+  mediaId: number,
 ): Promise<{ average: number; ratings: number } | null> {
   const [row] = await requireDb()
     .select({ average: avg(listEntry.score), ratings: count(listEntry.score) })
     .from(listEntry)
-    .where(eq(listEntry.animeId, animeId));
+    .where(eq(listEntry.mediaId, mediaId));
   return row.average === null
     ? null
     : { average: Number(row.average), ratings: row.ratings };
