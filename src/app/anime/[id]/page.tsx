@@ -54,7 +54,9 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
 
   return (
     <article>
-      <div className="relative h-48 bg-panel sm:h-80">
+      <div
+        className={`relative bg-panel ${anime.bannerImage ? "h-48 sm:h-80" : "h-32"}`}
+      >
         {anime.bannerImage && (
           <Image
             src={anime.bannerImage}
@@ -68,23 +70,20 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
       </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid gap-x-10 gap-y-8 md:grid-cols-[220px_1fr]">
-          <div>
-            <div className="relative -mt-24 aspect-[2/3] w-36 overflow-hidden rounded-md bg-panel md:w-full">
-              {anime.coverImage.extraLarge && (
-                <Image
-                  src={anime.coverImage.extraLarge}
-                  alt={`${title} cover art`}
-                  fill
-                  sizes="220px"
-                  className="object-cover"
-                />
-              )}
-            </div>
-            <Facts anime={anime} />
+        <div className="grid gap-x-10 gap-y-8 md:grid-cols-[220px_1fr] md:grid-rows-[auto_1fr]">
+          <div className="relative -mt-24 aspect-[2/3] w-36 overflow-hidden rounded-md bg-panel md:w-full">
+            {anime.coverImage.extraLarge && (
+              <Image
+                src={anime.coverImage.extraLarge}
+                alt={`${title} cover art`}
+                fill
+                sizes="220px"
+                className="object-cover"
+              />
+            )}
           </div>
 
-          <div className="md:pt-8">
+          <div className="md:col-start-2 md:row-span-2 md:row-start-1 md:pt-8">
             <h1 className="font-display text-4xl font-extrabold text-balance sm:text-5xl">
               {title}
             </h1>
@@ -111,6 +110,8 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
               </a>
             </div>
           </div>
+
+          <Facts anime={anime} />
         </div>
 
         <Characters edges={anime.characters.edges} />
@@ -156,7 +157,7 @@ function Facts({ anime }: { anime: AnimeDetail }) {
     ["On lists", anime.popularity?.toLocaleString("en-US")],
   ];
   return (
-    <dl className="mt-6 grid grid-cols-2 gap-4 text-sm md:grid-cols-1">
+    <dl className="grid grid-cols-2 content-start gap-4 text-sm md:col-start-1 md:grid-cols-1">
       {facts.map(
         ([label, value]) =>
           value && (

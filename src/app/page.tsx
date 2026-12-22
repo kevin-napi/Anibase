@@ -38,7 +38,12 @@ async function Home() {
     <>
       {featured && <Hero anime={featured} />}
       <div className="mx-auto max-w-7xl space-y-14 px-4 pt-12 sm:px-6">
-        <Section id="trending" title="Trending now" anime={trending} meta={scoreMeta} />
+        <Section
+          id="trending"
+          title="Trending now"
+          anime={trending}
+          meta={scoreMeta}
+        />
         <Section
           id="airing"
           title="Airing this season"
@@ -87,7 +92,7 @@ function Hero({ anime }: { anime: AnimeSummary }) {
       )}
       <div className="absolute inset-0 -z-10 bg-linear-to-t from-ink via-ink/85 to-ink/50" />
       <div className="mx-auto max-w-7xl px-4 pt-32 pb-10 sm:px-6 sm:pt-48">
-        <p className="font-semibold text-accent">Most talked about today</p>
+        <p className="font-semibold text-accent">Top trending anime</p>
         <h1 className="mt-2 max-w-3xl font-display text-4xl font-extrabold text-balance sm:text-6xl">
           {displayTitle(anime.title)}
         </h1>

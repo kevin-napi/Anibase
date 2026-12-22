@@ -4,7 +4,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
-    remotePatterns: [new URL("https://s4.anilist.co/file/anilistcdn/**")],
+    // AniList's CDN already serves sized images, and re-encoding every poster
+    // would burn through a host's image optimization quota.
+    unoptimized: true,
   },
   turbopack: {
     rules: {
