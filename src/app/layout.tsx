@@ -42,19 +42,19 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col font-sans">
         <header className="relative z-10 bg-sky text-fg">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 px-4 py-4 sm:gap-x-6 sm:px-6 lg:gap-x-5 xl:gap-x-6">
             <Link
               href="/"
               className="flex items-center gap-1.5 font-display text-xl font-extrabold sm:gap-2 sm:text-2xl"
             >
               <Logo className="h-7 shrink-0 sm:h-9" />
               {/* There is no room for the name next to it on small phones. */}
-              <span className="max-[389px]:sr-only">Anibase</span>
+              <span className="max-[390px]:sr-only">Anibase</span>
             </Link>
             <Form
               action="/search"
               role="search"
-              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-28 xl:w-64"
+              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-32 xl:w-64"
             >
               <input
                 type="search"

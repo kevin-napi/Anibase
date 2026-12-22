@@ -135,9 +135,10 @@ describe("bans and blocks", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await deleteAccount("ann");
     await signUp("ann2", "google-1");
     await bans.saveBan("ann2", forDays(1));
+    await disconnect("ann2", "google-1");
     await connect("ann2", "discord-1");
     assert.equal(await reason("ann2"), "For good");
-    // Both bans' logins are kept.
+    // The shorter ban's logins are kept too.
     await deleteAccount("ann2");
     await signUp("ann3", "google-1");
     assert.equal(await reason("ann3"), "For good");
@@ -188,6 +189,20 @@ describe("bans and blocks", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].user_id, "ann2");
     assert.equal(rows[0].logins.length, 2);
+  });
+
+  test("logins added at the same moment are all remembered", async () => {
+    await signUp("ann", "discord-1");
+    await bans.saveBan("ann", forDays(1));
+    const logins = Array.from({ length: 8 }, (_, index) => `google-${index}`);
+    await Promise.all([
+      ...logins.map((login) => connect("ann", login)),
+      bans.saveBan("ann", forGood),
+    ]);
+    const { rows } = await pool.query("select reason, logins from ban");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].reason, "For good");
+    assert.equal(rows[0].logins.length, 1 + logins.length);
   });
 
   test("a block ends a friendship and stops requests both ways", async () => {
