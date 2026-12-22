@@ -68,8 +68,9 @@ the odds, once the daily box is open. Production builds leave them out.
 ### Images in posts
 
 Browsers shrink pictures before uploading them, and they are kept in the
-database, up to 500 MB in all (`MAX_TOTAL_BYTES` in `src/lib/image-data.ts`).
-Move them to object storage if the forum outgrows that.
+database, up to 50 MB per person and 500 MB in all (see
+`src/lib/image-data.ts`). Move them to object storage if the forum outgrows
+that.
 
 ### Two databases
 
