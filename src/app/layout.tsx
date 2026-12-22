@@ -45,15 +45,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
             <Link
               href="/"
-              className="flex items-center gap-1.5 font-display text-xl font-extrabold min-[380px]:text-2xl sm:gap-2"
+              className="flex items-center gap-1.5 font-display text-xl font-extrabold sm:gap-2 sm:text-2xl"
             >
               <Logo className="h-7 shrink-0 sm:h-9" />
-              Anibase
+              {/* There is no room for the name next to it on small phones. */}
+              <span className="max-[389px]:sr-only">Anibase</span>
             </Link>
             <Form
               action="/search"
               role="search"
-              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-36 xl:w-64"
+              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-28 xl:w-64"
             >
               <input
                 type="search"
