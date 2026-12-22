@@ -58,7 +58,6 @@ Ideas for later, in no order:
 - A Discord bot that works with the website
 - Posts from X shown on the site
 - An announcements page
-- A logo
 
 ### Testing boxes
 
@@ -87,6 +86,16 @@ someone one, add their user id to the `moderator` table of that database.
 Bans outlast deleted accounts by keeping a code of the logins made with
 `BETTER_AUTH_SECRET`, so changing that secret lets people who delete their
 account come back.
+
+### Tests
+
+`npm test` runs the tests. The ones for bans and blocks need a Postgres server
+and are skipped without one. Point them at any that lets you create databases;
+they make their own and delete it again:
+
+```bash
+TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres npm test
+```
 
 ### Going live
 

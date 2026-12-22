@@ -313,6 +313,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                 return (
                   <ReviewTicket
                     key={mediaId}
+                    isBlocked={friendship === "blocked"}
                     review={review}
                     length={item ? mediaLength(kind, item) : null}
                     footer={

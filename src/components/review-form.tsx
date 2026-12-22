@@ -12,9 +12,20 @@ import type { MediaKind } from "@/lib/types";
 const PRIMARY =
   "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60";
 
-type Props = { kind: MediaKind; mediaId: number; saved: ReviewInput | null };
+type Props = {
+  kind: MediaKind;
+  mediaId: number;
+  saved: ReviewInput | null;
+  /** For someone who's banned. */
+  canOnlyDelete?: boolean;
+};
 
-export function ReviewForm({ kind, mediaId, saved }: Props) {
+export function ReviewForm({
+  kind,
+  mediaId,
+  saved,
+  canOnlyDelete = false,
+}: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [body, setBody] = useState(saved?.body ?? "");
   const [hasSpoilers, setHasSpoilers] = useState(saved?.hasSpoilers ?? false);
@@ -118,6 +129,10 @@ export function ReviewForm({ kind, mediaId, saved }: Props) {
             )}
           </div>
         </form>
+      ) : canOnlyDelete ? (
+        <button disabled={isPending} onClick={remove} className={PRIMARY}>
+          Delete your review
+        </button>
       ) : (
         <button
           onClick={() => {

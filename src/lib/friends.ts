@@ -4,6 +4,20 @@ export const MIN_WATCHED = 5;
 /** How two people know each other, as the first one sees it. */
 export type Friendship = "none" | "sent" | "received" | "friends" | "blocked";
 
+export const FRIEND_ACTIONS = [
+  "request",
+  "accept",
+  "remove",
+  "block",
+  "unblock",
+] as const;
+export type FriendAction = (typeof FRIEND_ACTIONS)[number];
+
+/** Strict, as an array like ["request"] would pass for its text elsewhere. */
+export const isFriendAction = (value: unknown): value is FriendAction =>
+  typeof value === "string" &&
+  (FRIEND_ACTIONS as readonly string[]).includes(value);
+
 /** What two people have watched. */
 export type Overlap = {
   yours: number;

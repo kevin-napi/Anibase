@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import pg from "pg";
+
+const SERVER = process.env.TEST_DATABASE_URL;
+const NAME = `anibase_test_${randomBytes(6).toString("hex")}`;
+const DAY = 24 * 60 * 60 * 1000;
+
+describe("bans and blocks", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
+  let admin: pg.Client;
+  let pool: pg.Pool;
+  let bans: typeof import("./ban-data");
+  let friends: typeof import("./friend-data");
+
+  before(async () => {
+    admin = new pg.Client(SERVER);
+    await admin.connect();
+    await admin.query(`create database ${NAME}`);
+    const url = new URL(SERVER!);
+    url.pathname = `/${NAME}`;
+    process.env.DATABASE_URL = url.href;
+    process.env.BETTER_AUTH_SECRET = "only for tests";
+    pool = new pg.Pool({ connectionString: url.href });
+    await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+    bans = await import("./ban-data");
+    friends = await import("./friend-data");
+  });
+
+  after(async () => {
+    const { getDb } = await import("../db/index");
+    await (getDb()?.$client as pg.Pool | undefined)?.end();
+    await pool?.end();
+    await admin.query(`drop database if exists ${NAME}`);
+    await admin.end();
+  });
+
+  beforeEach(() => pool.query('truncate "user", ban cascade'));
+
+  /** Adds a login without telling the ban code, as when that fails. */
+  async function addLogin(userId: string, login: string) {
+    await pool.query(
+      `insert into account (id, user_id, provider_id, account_id, updated_at)
+       values ($1, $2, $3, $3, now())`,
+      [randomBytes(8).toString("hex"), userId, login],
+    );
+  }
+
+  async function connect(userId: string, login: string) {
+    await addLogin(userId, login);
+    await bans.followBan(userId);
+  }
+
+  const disconnect = (userId: string, login: string) =>
+    pool.query("delete from account where user_id = $1 and provider_id = $2", [
+      userId,
+      login,
+    ]);
+
+  const addUser = (id: string) =>
+    pool.query(
+      `insert into "user" (id, name, email, email_verified, updated_at)
+       values ($1, $1, $1 || '@test.invalid', true, now())`,
+      [id],
+    );
+
+  async function signUp(id: string, ...logins: string[]) {
+    await addUser(id);
+    for (const login of logins) await connect(id, login);
+  }
+
+  const deleteAccount = (id: string) =>
+    pool.query('delete from "user" where id = $1', [id]);
+
+  const forGood = { reason: "For good", until: null };
+  const forDays = (days: number) => ({
+    reason: `${days} days`,
+    until: new Date(Date.now() + days * DAY),
+  });
+  const reason = async (id: string) => (await bans.getBan(id))?.reason;
+
+  test("a ban holds until it's over or lifted, for that person only", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    await bans.saveBan("ann", forDays(1));
+    assert.equal(await reason("ann"), "1 days");
+    assert.equal(await reason("bob"), undefined);
+    await bans.saveBan("ann", forDays(-1));
+    assert.equal(await reason("ann"), undefined);
+    await bans.saveBan("ann", forGood);
+    await bans.deleteBan("ann");
+    assert.equal(await reason("ann"), undefined);
+  });
+
+  test("deleting the account and coming back doesn't help", async () => {
+    await signUp("ann", "discord-1", "google-1");
+    await bans.saveBan("ann", forGood);
+    await deleteAccount("ann");
+    await signUp("ann2", "discord-1");
+    await signUp("ann3", "google-1");
+    assert.equal(await reason("ann2"), "For good");
+    assert.equal(await reason("ann3"), "For good");
+  });
+
+  test("moving a login to a new account doesn't help", async () => {
+    await signUp("ann", "discord-1", "google-1");
+    await bans.saveBan("ann", forGood);
+    await disconnect("ann", "google-1");
+    await signUp("ann2", "google-1");
+    assert.equal(await reason("ann2"), "For good");
+    assert.equal(await reason("ann"), "For good");
+    // Nor does a login that the second account adds.
+    await connect("ann2", "discord-3");
+    await deleteAccount("ann2");
+    await signUp("ann4", "discord-3");
+    assert.equal(await reason("ann4"), "For good");
+  });
+
+  test("a login that's connected and taken off again is remembered", async () => {
+    await signUp("ann", "discord-1");
+    await bans.saveBan("ann", forDays(7));
+    await connect("ann", "google-1");
+    await disconnect("ann", "discord-1");
+    await bans.saveBan("ann", forGood);
+    await deleteAccount("ann");
+    await signUp("ann2", "discord-1");
+    assert.equal(await reason("ann2"), "For good");
+  });
+
+  test("the longest of several bans counts", async () => {
+    await signUp("ann", "discord-1");
+    await bans.saveBan("ann", forGood);
+    await deleteAccount("ann");
+    await signUp("ann2", "google-1");
+    await bans.saveBan("ann2", forDays(1));
+    await connect("ann2", "discord-1");
+    assert.equal(await reason("ann2"), "For good");
+    // Both bans' logins are kept.
+    await deleteAccount("ann2");
+    await signUp("ann3", "google-1");
+    assert.equal(await reason("ann3"), "For good");
+  });
+
+  test("a ban holds even if the check at sign-up failed", async () => {
+    await signUp("ann", "discord-1");
+    await bans.saveBan("ann", forGood);
+    await deleteAccount("ann");
+    await addUser("ann2");
+    await addLogin("ann2", "discord-1");
+    assert.equal(await reason("ann2"), "For good");
+  });
+
+  test("lifting or shortening a ban works from any of their accounts", async () => {
+    await signUp("ann", "discord-1", "google-1");
+    await bans.saveBan("ann", forGood);
+    await disconnect("ann", "google-1");
+    await signUp("ann2", "google-1");
+    await bans.saveBan("ann2", forDays(1));
+    assert.equal(await reason("ann"), "1 days");
+    await bans.deleteBan("ann2");
+    assert.equal(await reason("ann"), undefined);
+    assert.equal(await reason("ann2"), undefined);
+  });
+
+  test("finished bans are forgotten once the account is gone", async () => {
+    await signUp("ann", "discord-1");
+    await bans.saveBan("ann", forDays(-1));
+    await deleteAccount("ann");
+    await signUp("bob", "discord-2");
+    const { rows } = await pool.query("select id from ban");
+    assert.equal(rows.length, 0);
+  });
+
+  test("many checks at once keep one ban with every login", async () => {
+    await signUp("ann", "discord-1");
+    await bans.saveBan("ann", forGood);
+    await deleteAccount("ann");
+    await addUser("ann2");
+    await addLogin("ann2", "discord-1");
+    await addLogin("ann2", "google-1");
+    const all = await Promise.all(
+      Array.from({ length: 10 }, () => reason("ann2")),
+    );
+    assert.ok(all.every((text) => text === "For good"));
+    const { rows } = await pool.query("select user_id, logins from ban");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].user_id, "ann2");
+    assert.equal(rows[0].logins.length, 2);
+  });
+
+  test("a block ends a friendship and stops requests both ways", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    await friends.requestFriend("ann", "bob");
+    await friends.acceptFriend("bob", "ann");
+    assert.equal(await friends.getFriendship("ann", "bob"), "friends");
+    await friends.blockPerson("ann", "bob");
+    assert.equal(await friends.getFriendship("ann", "bob"), "blocked");
+    assert.equal(await friends.getFriendship("bob", "ann"), "none");
+    assert.equal(await friends.requestFriend("bob", "ann"), false);
+    assert.equal(await friends.requestFriend("ann", "bob"), false);
+    await friends.unblockPerson("bob", "ann"); // Not theirs to undo.
+    assert.equal(await friends.requestFriend("bob", "ann"), false);
+    await friends.unblockPerson("ann", "bob");
+    assert.equal(await friends.requestFriend("bob", "ann"), true);
+  });
+});

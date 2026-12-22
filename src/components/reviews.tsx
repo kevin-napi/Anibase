@@ -106,7 +106,17 @@ export async function Reviews({ kind, media, searchParams }: Props) {
         Reviews{total > 0 && ` (${total})`}
       </h2>
       {prompt ? (
-        <p className="mb-6">{prompt}</p>
+        <>
+          <p className="mb-6">{prompt}</p>
+          {ban && own && !own.isRemoved && (
+            <ReviewForm
+              kind={kind}
+              mediaId={media.id}
+              saved={own}
+              canOnlyDelete
+            />
+          )}
+        </>
       ) : (
         <ReviewForm kind={kind} mediaId={media.id} saved={own} />
       )}

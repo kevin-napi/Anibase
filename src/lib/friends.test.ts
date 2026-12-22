@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { similarity, verdict } from "./friends.ts";
+import { isFriendAction, similarity, verdict } from "./friends.ts";
 
 test("similarity goes from nothing shared to the same list", () => {
   const at = (
@@ -37,4 +37,11 @@ test("every percentage has a verdict", () => {
   for (let percent = 0; percent <= 100; percent++) assert.ok(verdict(percent));
   assert.equal(verdict(0), "Nothing in common yet");
   assert.equal(verdict(100), "Taste twins");
+});
+
+test("only real friend actions pass, and only as text", () => {
+  assert.ok(isFriendAction("request"));
+  for (const value of [["request"], ["accept"], "toString", "", null, {}]) {
+    assert.equal(isFriendAction(value), false);
+  }
 });

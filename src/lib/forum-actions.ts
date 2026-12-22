@@ -190,6 +190,7 @@ export async function closePoll(
 ): Promise<ForumResult> {
   return run(async (user) => {
     if (!isRowId(topicId)) return BAD_REQUEST;
+    await refuseBanned(user);
     await setPollClosed(user.id, topicId, isClosed === true);
   });
 }

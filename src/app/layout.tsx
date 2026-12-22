@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Logo } from "@/components/logo";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import Form from "next/form";
 import Link from "next/link";
@@ -44,8 +45,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
             <Link
               href="/"
-              className="font-display text-xl font-extrabold min-[380px]:text-2xl"
+              className="flex items-center gap-1.5 font-display text-xl font-extrabold min-[380px]:text-2xl sm:gap-2"
             >
+              <Logo className="h-7 shrink-0 sm:h-9" />
               Anibase
             </Link>
             <Form

@@ -7,6 +7,7 @@ import { Avatar } from "@/components/avatar";
 import { FriendButtons } from "@/components/friend-buttons";
 import { SimilarityBar } from "@/components/similarity-bar";
 import { getCurrentUser } from "@/lib/auth";
+import { UnblockButton } from "@/components/unblock-button";
 import {
   getBlocked,
   getContacts,
@@ -164,22 +165,16 @@ async function Friends({
                 className="flex min-h-16 items-center justify-between gap-4 py-3"
               >
                 {handle && name ? (
-                  <>
-                    <Link
-                      href={`/u/${handle}`}
-                      className="min-w-0 font-semibold wrap-anywhere hover:text-accent-ink"
-                    >
-                      {name}
-                    </Link>
-                    <FriendButtons
-                      handle={handle}
-                      name={name}
-                      friendship="blocked"
-                    />
-                  </>
+                  <Link
+                    href={`/u/${handle}`}
+                    className="min-w-0 font-semibold wrap-anywhere hover:text-accent-ink"
+                  >
+                    {name}
+                  </Link>
                 ) : (
                   <span className="text-muted">{NO_PROFILE}</span>
                 )}
+                <UnblockButton userId={userId} />
               </li>
             ))}
           </ul>

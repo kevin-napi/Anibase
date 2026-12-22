@@ -1,6 +1,17 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { and, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  arrayOverlaps,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { getDb } from "@/db";
 import { account, ban, moderator, profile, user } from "@/db/schema";
 import type { Ban } from "./ban";
@@ -13,13 +24,101 @@ function requireDb() {
 
 const isActive = () => or(isNull(ban.until), gt(ban.until, new Date()));
 
-/** Someone's ban, unless it's over. */
-export async function getBan(userId: string): Promise<Ban | null> {
-  const [row] = await requireDb()
-    .select({ reason: ban.reason, until: ban.until })
+/**
+ * Stands for a login without saying whose it is, so a ban can outlast a deleted
+ * account and still not keep any personal data.
+ */
+function loginKey(providerId: string, accountId: string) {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw new Error("BETTER_AUTH_SECRET is not set");
+  return createHmac("sha256", secret)
+    .update(`ban ${providerId} ${accountId}`)
+    .digest("base64url");
+}
+
+type Db = ReturnType<typeof requireDb>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * The person's logins, and every ban on them or on any of those logins, even
+ * one from another account, longest first.
+ */
+async function findBans(db: Db | Tx, userId: string) {
+  const accounts = await db
+    .select({ providerId: account.providerId, accountId: account.accountId })
+    .from(account)
+    .where(eq(account.userId, userId));
+  const logins = accounts.map((row) => loginKey(row.providerId, row.accountId));
+  const isTheirs = or(
+    eq(ban.userId, userId),
+    logins.length > 0 ? arrayOverlaps(ban.logins, logins) : undefined,
+  );
+  const bans = await db
+    .select()
     .from(ban)
-    .where(and(eq(ban.userId, userId), isActive()));
-  return row ?? null;
+    .where(isTheirs)
+    .orderBy(sql`${ban.until} desc nulls first`, ban.id);
+  return { logins, bans };
+}
+
+/** One change to bans at a time, so none works from what's out of date. */
+function changeBans<T>(change: (tx: Tx) => Promise<T>): Promise<T> {
+  return requireDb().transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('ban', 0))`,
+    );
+    return change(tx);
+  });
+}
+
+const isOver = ({ until }: { until: Date | null }) =>
+  until !== null && until <= new Date();
+
+/**
+ * Remembers every login someone uses during a ban, and ties a ban from a
+ * deleted account to their new one.
+ */
+async function updateBan(userId: string) {
+  await changeBans(async (tx) => {
+    const { logins, bans } = await findBans(tx, userId);
+    const current = bans.find((row) => !isOver(row));
+    if (!current) return;
+    let known = [...current.logins, ...logins];
+    let owner = current.userId;
+    if (!owner) {
+      // Nobody has two bans of their own, so the shorter one makes way.
+      const [own] = await tx
+        .delete(ban)
+        .where(eq(ban.userId, userId))
+        .returning({ logins: ban.logins });
+      known = [...known, ...(own?.logins ?? [])];
+      owner = userId;
+    }
+    await tx
+      .update(ban)
+      .set({ userId: owner, logins: [...new Set(known)] })
+      .where(eq(ban.id, current.id));
+  });
+}
+
+/**
+ * Someone's ban, unless it's over. Every check looks at all their logins, so a
+ * new account doesn't help, nor does moving a login to one.
+ */
+export async function getBan(userId: string): Promise<Ban | null> {
+  const { logins, bans } = await findBans(requireDb(), userId);
+  const current = bans.find((row) => !isOver(row));
+  if (!current) return null;
+  if (
+    current.userId === null ||
+    logins.some((login) => !current.logins.includes(login))
+  ) {
+    // They're banned either way, and the next check tries this again.
+    await updateBan(userId).catch((error) =>
+      console.error("Could not update a ban", error),
+    );
+  }
+  return { reason: current.reason, until: current.until };
 }
 
 export type BannedPerson = Ban & {
@@ -63,69 +162,52 @@ export async function getPerson(userId: string) {
 }
 
 /**
- * Stands for a login without saying whose it is, so a ban can outlast a deleted
- * account and still not keep any personal data.
+ * Bans someone, or replaces their bans, without forgetting any login those knew
+ * of. Callers check for a moderator first.
  */
-const loginKey = (providerId: string, accountId: string) =>
-  createHmac("sha256", process.env.BETTER_AUTH_SECRET ?? "")
-    .update(`ban ${providerId} ${accountId}`)
-    .digest("base64url");
-
-/** Bans someone, or replaces their ban. Callers check for a moderator first. */
 export async function saveBan(userId: string, { reason, until }: Ban) {
-  const db = requireDb();
-  const accounts = await db
-    .select({ providerId: account.providerId, accountId: account.accountId })
-    .from(account)
-    .where(eq(account.userId, userId));
-  const values = {
-    reason,
-    until,
-    logins: accounts.map((row) => loginKey(row.providerId, row.accountId)),
-    createdAt: new Date(),
-  };
-  await db
-    .insert(ban)
-    .values({ userId, ...values })
-    .onConflictDoUpdate({ target: ban.userId, set: values });
+  await changeBans(async (tx) => {
+    const { logins, bans } = await findBans(tx, userId);
+    const known = bans.flatMap((row) => row.logins);
+    await removeBans(tx, bans);
+    await tx.insert(ban).values({
+      userId,
+      reason,
+      until,
+      logins: [...new Set([...known, ...logins])],
+    });
+  });
 }
 
+/** Lifts every ban that applies to someone. */
 export async function deleteBan(userId: string) {
-  await requireDb().delete(ban).where(eq(ban.userId, userId));
+  await changeBans(async (tx) => {
+    await removeBans(tx, (await findBans(tx, userId)).bans);
+  });
+}
+
+async function removeBans(tx: Tx, bans: { id: number }[]) {
+  if (bans.length === 0) return;
+  await tx.delete(ban).where(
+    inArray(
+      ban.id,
+      bans.map(({ id }) => id),
+    ),
+  );
 }
 
 /**
- * Called for every login that's added. Someone who deletes their account and
- * signs up again is still banned, and logins added during a ban count too.
+ * Called for every login that's added, so that a ban knows of it even if it's
+ * taken off again. Never keeps anyone from signing in.
  */
-export async function followBan(
-  userId: string,
-  providerId: string,
-  accountId: string,
-) {
-  const db = requireDb();
-  const key = loginKey(providerId, accountId);
-  // What's over needn't be remembered.
-  await db
-    .delete(ban)
-    .where(and(isNull(ban.userId), lte(ban.until, new Date())));
-  const added = await db
-    .update(ban)
-    .set({ logins: sql`array_append(${ban.logins}, ${key})` })
-    .where(and(eq(ban.userId, userId), isActive()))
-    .returning({ id: ban.id });
-  if (added.length > 0) return;
-  // A finished ban would be in the way of the one that follows.
-  await db
-    .delete(ban)
-    .where(and(eq(ban.userId, userId), lte(ban.until, new Date())));
-  const [old] = await db
-    .select({ id: ban.id })
-    .from(ban)
-    .where(
-      and(isNull(ban.userId), sql`${key} = any(${ban.logins})`, isActive()),
-    )
-    .orderBy(sql`${ban.until} desc nulls first`)
-    .limit(1);
-  if (old) await db.update(ban).set({ userId }).where(eq(ban.id, old.id));
+export async function followBan(userId: string) {
+  try {
+    // What's over needn't be remembered once the account is gone.
+    await requireDb()
+      .delete(ban)
+      .where(and(isNull(ban.userId), lte(ban.until, new Date())));
+    await getBan(userId);
+  } catch (error) {
+    console.error("Could not look for a ban", error);
+  }
 }

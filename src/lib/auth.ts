@@ -74,8 +74,7 @@ function createAuth(db: Database, secret: string, baseURL: string) {
       account: {
         create: {
           before: withoutTokens,
-          after: ({ userId, providerId, accountId }) =>
-            followBan(userId, providerId, accountId),
+          after: ({ userId }) => followBan(userId),
         },
         update: { before: withoutTokens },
       },

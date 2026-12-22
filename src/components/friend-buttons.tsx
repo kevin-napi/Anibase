@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { changeFriend, type FriendAction } from "@/lib/friend-actions";
-import type { Friendship } from "@/lib/friends";
+import { changeFriend } from "@/lib/friend-actions";
+import type { FriendAction, Friendship } from "@/lib/friends";
 
 const PRIMARY =
   "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60";
@@ -34,7 +34,7 @@ export function BlockButton({
   const [isPending, startTransition] = useTransition();
 
   function run() {
-    const question = `Block ${name}? Their posts and reviews will be covered up for you, and you won't get requests or notifications from them. They aren't told.`;
+    const question = `Block ${name}? Their posts and reviews will be covered up for you, and you won't get requests or notifications from them. They aren't told, but they can't add you.`;
     if (!window.confirm(question)) return;
     startTransition(async () => {
       const result = await changeFriend("block", handle).catch(() => ({
