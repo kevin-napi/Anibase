@@ -2,7 +2,7 @@
 
 import { getCurrentUser } from "./auth";
 import { boxDay, parseTrade, type LootCard, type TradeCard } from "./loot";
-import { getTradeChoices, openBox, tradeCards } from "./loot-data";
+import { getTradeChoices, openBox, openTestBox, tradeCards } from "./loot-data";
 
 const SIGNED_OUT = "You've been signed out. Sign in and try again.";
 
@@ -20,6 +20,23 @@ export async function openDailyBox(): Promise<
     return {
       error:
         "Your box wouldn't open. You haven't lost it; try again in a minute.",
+    };
+  }
+}
+
+/** Refuses outside development. */
+export async function openFreeTestBox(): Promise<
+  { cards: LootCard[] } | { error: string }
+> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT };
+  try {
+    return { cards: await openTestBox(user.id, boxDay(new Date())) };
+  } catch (error) {
+    console.error("Could not open a test box", error);
+    return {
+      error:
+        "That box wouldn't open. After a few in a row AniList needs a minute.",
     };
   }
 }

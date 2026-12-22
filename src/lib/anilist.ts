@@ -40,6 +40,17 @@ const SUMMARY_FIELDS = `
   nextAiringEpisode { airingAt episode }
 `;
 
+export class AniListError extends Error {
+  constructor(
+    readonly status: number,
+    /** In seconds. */
+    readonly retryAfter: number,
+    reason: string,
+  ) {
+    super(`AniList responded with ${status}: ${reason}`);
+  }
+}
+
 async function query<T>(
   body: string,
   variables: Record<string, unknown>,
@@ -53,7 +64,8 @@ async function query<T>(
   if (res.status === 404) return null;
   if (!res.ok) {
     const reason = (await res.text()).slice(0, 300);
-    throw new Error(`AniList responded with ${res.status}: ${reason}`);
+    const retryAfter = Number(res.headers.get("retry-after")) || 60;
+    throw new AniListError(res.status, retryAfter, reason);
   }
   const json: { data: T | null; errors?: { message: string }[] } =
     await res.json();
@@ -203,6 +215,87 @@ async function cachedAnimeByIds(ids: number[]): Promise<AnimeSummary[]> {
   );
   if (!data) throw new Error("AniList returned no anime");
   return data.Page.media;
+}
+
+/** Finds up to MAX_IDS anime by their MyAnimeList ids, keyed by those. */
+export async function getAnimeByMalIds(
+  malIds: number[],
+): Promise<Map<number, { id: number; episodes: number | null }>> {
+  const data = await query<{
+    Page: { media: { id: number; idMal: number; episodes: number | null }[] };
+  }>(
+    `query ($ids: [Int], $perPage: Int) {
+      Page(perPage: $perPage) {
+        media(idMal_in: $ids, type: ANIME, isAdult: false) { id idMal episodes }
+      }
+    }`,
+    { ids: malIds, perPage: MAX_IDS },
+  );
+  if (!data) throw new Error("AniList returned no anime");
+  return new Map(data.Page.media.map((item) => [item.idMal, item]));
+}
+
+export type UserListEntry = {
+  status: string | null;
+  /** Out of 10, or 0 when not rated. */
+  score: number | null;
+  progress: number | null;
+  /** In Unix seconds. */
+  updatedAt: number | null;
+  media: {
+    id: number;
+    episodes: number | null;
+    isAdult: boolean;
+    title: Title;
+  };
+};
+
+/** AniList's largest chunk of a list, and how many of those we'll read. */
+const LIST_CHUNK = 500;
+const MAX_CHUNKS = 10;
+
+/** Someone's public anime list, or null if there's no such list to see. */
+export async function getUserList(
+  userName: string,
+): Promise<UserListEntry[] | null> {
+  const entries = new Map<number, UserListEntry>();
+  for (let chunk = 1; chunk <= MAX_CHUNKS; chunk++) {
+    const data = await query<{
+      MediaListCollection: {
+        hasNextChunk: boolean;
+        lists: { entries: UserListEntry[] }[];
+      } | null;
+    }>(
+      `query ($userName: String, $chunk: Int, $perChunk: Int) {
+        MediaListCollection(userName: $userName, type: ANIME, chunk: $chunk, perChunk: $perChunk) {
+          hasNextChunk
+          lists {
+            entries {
+              status
+              score(format: POINT_10)
+              progress
+              updatedAt
+              media { id episodes isAdult title { romaji english } }
+            }
+          }
+        }
+      }`,
+      { userName, chunk, perChunk: LIST_CHUNK },
+    ).catch((error) => {
+      if (error instanceof AniListError && /private/i.test(error.message)) {
+        return null;
+      }
+      throw error;
+    });
+    if (!data?.MediaListCollection) return null;
+    const { lists, hasNextChunk } = data.MediaListCollection;
+    // An anime on someone's custom lists shows up once for each.
+    for (const entry of lists.flatMap((list) => list.entries)) {
+      entries.set(entry.media.id, entry);
+    }
+    if (!hasNextChunk) break;
+  }
+  return [...entries.values()];
 }
 
 const SORT_ORDERS: Record<SearchFilters["sort"], string> = {

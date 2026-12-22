@@ -46,6 +46,58 @@ export async function saveEntry(
     });
 }
 
+export type ImportedRow = {
+  animeId: number;
+  entry: ListEntry;
+  updatedAt: Date;
+};
+
+/** Keeps each statement well under Postgres's limit on parameters. */
+const ROWS_PER_INSERT = 1000;
+
+/** Adds many anime at once. Ones already on the list only change on replace. */
+export async function saveImported(
+  userId: string,
+  imported: ImportedRow[],
+  replace: boolean,
+): Promise<{ added: number; updated: number; kept: number }> {
+  let added = 0;
+  let updated = 0;
+  for (let i = 0; i < imported.length; i += ROWS_PER_INSERT) {
+    const insert = requireDb()
+      .insert(listEntry)
+      .values(
+        imported
+          .slice(i, i + ROWS_PER_INSERT)
+          .map(({ animeId, entry, updatedAt }) => ({
+            userId,
+            animeId,
+            ...entry,
+            updatedAt,
+          })),
+      );
+    const saved = await (
+      replace
+        ? insert.onConflictDoUpdate({
+            target: [listEntry.userId, listEntry.animeId],
+            set: {
+              status: sql`excluded.status`,
+              score: sql`excluded.score`,
+              progress: sql`excluded.progress`,
+              updatedAt: sql`excluded.updated_at`,
+            },
+          })
+        : insert.onConflictDoNothing()
+    )
+      // Postgres leaves xmax at 0 on rows that weren't there before.
+      .returning({ isNew: sql<boolean>`xmax = 0` });
+    const fresh = saved.filter((row) => row.isNew).length;
+    added += fresh;
+    updated += saved.length - fresh;
+  }
+  return { added, updated, kept: imported.length - added - updated };
+}
+
 export async function deleteEntry(userId: string, animeId: number) {
   await requireDb().delete(listEntry).where(isEntry(userId, animeId));
 }

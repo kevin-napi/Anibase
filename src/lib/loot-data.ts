@@ -148,6 +148,32 @@ export async function openBox(
   return saved ? cards : ((await getBox(userId, day)) ?? []);
 }
 
+/** Only under `npm run dev`: a production build always says false. */
+export const canOpenTestBoxes = process.env.NODE_ENV === "development";
+
+/** Opens an extra box for free, to try out the odds. */
+export async function openTestBox(
+  userId: string,
+  day: string,
+): Promise<LootCard[]> {
+  if (!canOpenTestBoxes) throw new Error("Test boxes are for development only");
+  const cards = await drawCards(BOX_SIZE);
+  await requireDb().transaction((tx) => addExtraBox(tx, userId, day, cards));
+  return cards;
+}
+
+/** Every card someone ever pulled, traded away or not. */
+export async function getPullCounts(
+  userId: string,
+): Promise<Partial<Record<Rarity, number>>> {
+  const rows = await requireDb()
+    .select({ rarity: lootCharacter.rarity, count: count() })
+    .from(lootCharacter)
+    .where(eq(lootCharacter.userId, userId))
+    .groupBy(lootCharacter.rarity);
+  return Object.fromEntries(rows.map((row) => [row.rarity, row.count]));
+}
+
 /** How many different characters someone owns of each rarity. */
 export async function getCollectionCounts(
   userId: string,
@@ -260,6 +286,46 @@ export async function getTradeChoices(userId: string): Promise<TradeCard[]> {
   }));
 }
 
+type Transaction = Parameters<
+  Parameters<ReturnType<typeof requireDb>["transaction"]>[0]
+>[0];
+
+/** Boxes on the same day take turns, so their slots and cards can't clash. */
+async function lockDay(tx: Transaction, userId: string, day: string) {
+  await tx
+    .select({ day: lootBox.day })
+    .from(lootBox)
+    .where(and(eq(lootBox.userId, userId), eq(lootBox.day, day)))
+    .for("update");
+}
+
+/** Saves a box on top of the ones from a day whose daily box is open. */
+async function addExtraBox(
+  tx: Transaction,
+  userId: string,
+  day: string,
+  cards: LootCard[],
+) {
+  await lockDay(tx, userId, day);
+  const [last] = await tx
+    .select({
+      slot: max(lootCharacter.slot),
+      trade: max(lootCharacter.trade),
+    })
+    .from(lootCharacter)
+    .where(and(eq(lootCharacter.userId, userId), eq(lootCharacter.day, day)));
+  await tx.insert(lootCharacter).values(
+    cards.map(({ id, rarity }, index) => ({
+      userId,
+      day,
+      slot: (last.slot ?? -1) + 1 + index,
+      characterId: id,
+      rarity,
+      trade: (last.trade ?? 0) + 1,
+    })),
+  );
+}
+
 export type Trade =
   | { cards: LootCard[] }
   | { refused: "unavailable" | "box unopened" };
@@ -290,12 +356,7 @@ export async function tradeCards(
 
   const cards = await drawCards(TRADE_BOX_SIZE);
   const trade = requireDb().transaction(async (tx) => {
-    // Trades on the same day take turns, so slots and cards can't clash.
-    await tx
-      .select({ day: lootBox.day })
-      .from(lootBox)
-      .where(and(eq(lootBox.userId, userId), eq(lootBox.day, today)))
-      .for("update");
+    await lockDay(tx, userId, today);
     const given = await tx
       .update(lootCharacter)
       .set({ tradedAt: new Date() })
@@ -312,25 +373,7 @@ export async function tradeCards(
       .returning({ slot: lootCharacter.slot });
     // Another tab traded some of these first, so give the rest back.
     if (given.length !== TRADE_SIZE) tx.rollback();
-    const [last] = await tx
-      .select({
-        slot: max(lootCharacter.slot),
-        trade: max(lootCharacter.trade),
-      })
-      .from(lootCharacter)
-      .where(
-        and(eq(lootCharacter.userId, userId), eq(lootCharacter.day, today)),
-      );
-    await tx.insert(lootCharacter).values(
-      cards.map(({ id, rarity }, index) => ({
-        userId,
-        day: today,
-        slot: (last.slot ?? -1) + 1 + index,
-        characterId: id,
-        rarity,
-        trade: (last.trade ?? 0) + 1,
-      })),
-    );
+    await addExtraBox(tx, userId, today, cards);
     return { cards };
   });
   return trade.catch((error) => {

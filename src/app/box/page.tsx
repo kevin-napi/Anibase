@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { CharacterCard, rarityStyle } from "@/components/character-card";
 import { DailyBox } from "@/components/daily-box";
 import { StreakStrip } from "@/components/streak";
+import { TestBoxes } from "@/components/test-boxes";
 import { TradeIn } from "@/components/trade-in";
 import { MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
@@ -17,10 +18,12 @@ import {
   type Rarity,
 } from "@/lib/loot";
 import {
+  canOpenTestBoxes,
   countTradeable,
   getBox,
   getCollectionCounts,
   getCollectionPage,
+  getPullCounts,
   getStreak,
   hasOpenedBox,
 } from "@/lib/loot-data";
@@ -93,6 +96,10 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
       </div>
 
       {isOpened && <TradeIn key={user.id} available={tradeable} />}
+
+      {canOpenTestBoxes && isOpened && (
+        <TestBoxes pulls={await getPullCounts(user.id)} />
+      )}
 
       <section className="mt-14">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">

@@ -25,7 +25,12 @@ export const metadata: Metadata = { title: "My list" };
 export default function ListPage({ searchParams }: PageProps<"/list">) {
   return (
     <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
-      <h1 className="font-display text-4xl font-extrabold">My list</h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h1 className="font-display text-4xl font-extrabold">My list</h1>
+        <Link href="/list/import" className="underline hover:text-accent-ink">
+          Import a list
+        </Link>
+      </div>
       <UndoTear>
         <Suspense>
           <List searchParams={searchParams} />

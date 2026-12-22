@@ -31,7 +31,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 
 1. **Browse:** home page and anime detail pages (done)
 2. **Find:** search and filters (done)
-3. **Accounts:** Discord and Google login and watchlists with ratings (done)
+3. **Accounts:** Discord and Google login and watchlists with ratings, which can
+   be imported from AniList and MyAnimeList (done)
 4. **Lootboxes:** a daily box of collectable characters, rarer the more popular
    they are, with a double box every 7th day and trade-ins: 10 cards for a new
    box. The lineup lists the popular characters, hidden until you find them
@@ -42,6 +43,11 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
    favorite anime, and show off your list and character collection (done)
 8. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
+
+### Testing boxes
+
+Under `npm run dev`, the daily box page also has free test boxes and a check of
+the odds, once the daily box is open. Production builds leave them out.
 
 ### Two databases
 
