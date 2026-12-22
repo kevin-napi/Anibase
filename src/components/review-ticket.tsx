@@ -16,10 +16,11 @@ type Props = {
   length: number | null;
   /** Who wrote it, or what it's about. */
   children: ReactNode;
+  footer?: ReactNode;
 };
 
 /** One review, with its writer's rating on the stub. */
-export function ReviewTicket({ review, length, children }: Props) {
+export function ReviewTicket({ review, length, children, footer }: Props) {
   const { kind, entry, body, hasSpoilers, createdAt, updatedAt } = review;
   const wasEdited = updatedAt.getTime() > createdAt.getTime();
   const meta = [
@@ -35,6 +36,7 @@ export function ReviewTicket({ review, length, children }: Props) {
             {meta.filter(Boolean).join(". ")}
           </p>
           <ReviewText body={body} hasSpoilers={hasSpoilers} />
+          {footer}
         </div>
       </TicketBody>
       <TicketStub

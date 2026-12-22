@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry, profile, review, user } from "@/db/schema";
 import type { ListEntry } from "./list";
@@ -25,7 +25,7 @@ export type Review = ReviewInput & {
   entry: ListEntry | null;
 };
 
-const REVIEW_FIELDS = {
+export const REVIEW_FIELDS = {
   mediaId: review.mediaId,
   kind: review.kind,
   body: review.body,
@@ -39,7 +39,8 @@ const REVIEW_FIELDS = {
   },
 };
 
-const ownEntry = and(
+/** Joins a review to its writer's own list entry. */
+export const ownEntry = and(
   eq(listEntry.userId, review.userId),
   eq(listEntry.mediaId, review.mediaId),
 );
@@ -69,7 +70,7 @@ export async function getReviews(
     .innerJoin(profile, eq(profile.userId, review.userId))
     .innerJoin(user, eq(user.id, review.userId))
     .leftJoin(listEntry, ownEntry)
-    .where(eq(review.mediaId, mediaId))
+    .where(and(eq(review.mediaId, mediaId), isNull(review.removedAt)))
     .orderBy(desc(review.createdAt), review.userId)
     .limit(pageSize)
     .offset((page - 1) * pageSize);
@@ -81,7 +82,7 @@ export async function countReviews(mediaId: number): Promise<number> {
     .select({ count: count() })
     .from(review)
     .innerJoin(profile, eq(profile.userId, review.userId))
-    .where(eq(review.mediaId, mediaId));
+    .where(and(eq(review.mediaId, mediaId), isNull(review.removedAt)));
   return row.count;
 }
 
@@ -94,40 +95,51 @@ export async function getReviewsBy(
     .select(REVIEW_FIELDS)
     .from(review)
     .leftJoin(listEntry, ownEntry)
-    .where(eq(review.userId, userId))
+    .where(and(eq(review.userId, userId), isNull(review.removedAt)))
     .orderBy(desc(review.createdAt), review.mediaId)
     .limit(limit);
 }
 
-const isReview = (userId: string, mediaId: number) =>
+export const isReview = (userId: string, mediaId: number) =>
   and(eq(review.userId, userId), eq(review.mediaId, mediaId));
 
 export async function getOwnReview(
   userId: string,
   mediaId: number,
-): Promise<ReviewInput | null> {
+): Promise<(ReviewInput & { isRemoved: boolean }) | null> {
   const [row] = await requireDb()
-    .select({ body: review.body, hasSpoilers: review.hasSpoilers })
+    .select({
+      body: review.body,
+      hasSpoilers: review.hasSpoilers,
+      isRemoved: isNotNull(review.removedAt).mapWith(Boolean),
+    })
     .from(review)
     .where(isReview(userId, mediaId));
   return row ?? null;
 }
 
+/** Returns false, changing nothing, if a moderator removed it. */
 export async function saveReview(
   userId: string,
   kind: MediaKind,
   mediaId: number,
   input: ReviewInput,
-) {
-  await requireDb()
+): Promise<boolean> {
+  const rows = await requireDb()
     .insert(review)
     .values({ userId, kind, mediaId, ...input })
     .onConflictDoUpdate({
       target: [review.userId, review.mediaId],
       set: { ...input, updatedAt: new Date() },
-    });
+      setWhere: isNull(review.removedAt),
+    })
+    .returning({ mediaId: review.mediaId });
+  return rows.length > 0;
 }
 
+/** Leaves removed reviews, or their writers could post them again. */
 export async function deleteReview(userId: string, mediaId: number) {
-  await requireDb().delete(review).where(isReview(userId, mediaId));
+  await requireDb()
+    .delete(review)
+    .where(and(isReview(userId, mediaId), isNull(review.removedAt)));
 }

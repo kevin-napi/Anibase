@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
+import { ReportReview } from "@/components/report-review";
 import { ReviewTicket } from "@/components/review-ticket";
 import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
@@ -238,6 +239,17 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     key={mediaId}
                     review={review}
                     length={item ? mediaLength(kind, item) : null}
+                    footer={
+                      viewer?.id !== userId && (
+                        <ReportReview
+                          handle={profile.handle}
+                          mediaId={mediaId}
+                          signInHref={
+                            viewer ? null : `/sign-in?next=/${kind}/${mediaId}`
+                          }
+                        />
+                      )
+                    }
                   >
                     <h3 className="font-display text-lg leading-tight font-bold">
                       <Link

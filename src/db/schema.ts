@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { LIST_STATUSES } from "../lib/list";
 import { RARITIES } from "../lib/loot";
+import { REPORT_REASONS } from "../lib/review";
 import { MEDIA_KINDS } from "../lib/types";
 
 // The first four tables follow Better Auth's core schema. Property names must match its
@@ -198,6 +199,8 @@ export const review = pgTable(
     kind: mediaKind("kind").notNull(),
     body: text("body").notNull(),
     hasSpoilers: boolean("has_spoilers").notNull().default(false),
+    /** Set by a moderator. Kept hidden, so it can't be posted again. */
+    removedAt: timestamptz("removed_at"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
@@ -206,3 +209,36 @@ export const review = pgTable(
     index("review_media_idx").on(table.mediaId, table.createdAt),
   ],
 );
+
+export const reportReason = pgEnum("report_reason", REPORT_REASONS);
+
+/** Someone asking for a review to be looked at. One each per review. */
+export const reviewReport = pgTable(
+  "review_report",
+  {
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Who wrote the review. */
+    userId: text("user_id").notNull(),
+    mediaId: integer("media_id").notNull(),
+    reason: reportReason("reason").notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    /** Set once a moderator has decided. */
+    resolvedAt: timestamptz("resolved_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.mediaId, table.reporterId] }),
+    foreignKey({
+      columns: [table.userId, table.mediaId],
+      foreignColumns: [review.userId, review.mediaId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** People who can act on reports. Rows are only ever added by hand. */
+export const moderator = pgTable("moderator", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+});

@@ -13,6 +13,7 @@ import {
   signOut,
 } from "@/lib/auth-actions";
 import { getOwnProfile } from "@/lib/profile-data";
+import { countOpenReports } from "@/lib/report-data";
 import { PROVIDER_LABELS, PROVIDERS } from "@/lib/providers";
 
 export const metadata: Metadata = { title: "Your account" };
@@ -39,7 +40,10 @@ async function Account({
   const auth = getAuth();
   if (!user || !auth) redirect("/sign-in");
 
-  const profile = await getOwnProfile(user.id);
+  const [profile, reports] = await Promise.all([
+    getOwnProfile(user.id),
+    countOpenReports(user.id),
+  ]);
   const accounts = await auth.api.listUserAccounts({
     headers: await headers(),
   });
@@ -81,6 +85,20 @@ async function Account({
           {profile ? "Edit profile" : "Create your profile"}
         </Link>
       </div>
+
+      {reports !== null && (
+        <>
+          <h2 className="mt-12 font-display text-2xl font-bold">Moderation</h2>
+          <p className="mt-2 text-muted">
+            {reports === 0
+              ? "No reported reviews to look at."
+              : `${reports} reported ${reports === 1 ? "review" : "reviews"} to look at.`}
+          </p>
+          <Link href="/moderation" className={`mt-4 inline-block ${BUTTON}`}>
+            Open moderation
+          </Link>
+        </>
+      )}
 
       <h2 className="mt-12 font-display text-2xl font-bold">
         Connected logins

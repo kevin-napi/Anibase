@@ -42,7 +42,7 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 7. **Public profiles:** change your picture and description, pick your top 5
    favorite anime, and show off your list and character collection (done)
 8. **Reviews:** one per person for each anime or manga, signed with their
-   public profile (done)
+   public profile; others can report them to moderators (done)
 9. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
@@ -56,6 +56,11 @@ the odds, once the daily box is open. Production builds leave them out.
 Neon has two branches: `production` for the live site and `development`, with
 the same tables but none of its data, for `.env.local`. When the tables change,
 run `npm run db:migrate` against both, `development` first.
+
+### Moderators
+
+Moderators settle reported reviews at `/moderation`. To make someone one, add
+their user id to the `moderator` table of that database.
 
 ### Going live
 

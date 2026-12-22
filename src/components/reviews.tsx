@@ -9,6 +9,7 @@ import { canReview } from "@/lib/review";
 import { countReviews, getOwnReview, getReviews } from "@/lib/review-data";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 import { Avatar } from "./avatar";
+import { ReportReview } from "./report-review";
 import { ReviewForm } from "./review-form";
 import { ReviewTicket } from "./review-ticket";
 
@@ -57,7 +58,10 @@ export async function Reviews({ kind, media, searchParams }: Props) {
     `/${kind}/${media.id}?reviews=${number}#reviews`;
 
   let prompt;
-  if (!user) {
+  if (own?.isRemoved) {
+    prompt =
+      "A moderator removed your review, so you can't post another one here.";
+  } else if (!user) {
     prompt = (
       <Link
         href={`/sign-in?next=/${kind}/${media.id}`}
@@ -102,6 +106,17 @@ export async function Reviews({ kind, media, searchParams }: Props) {
               key={review.handle}
               review={review}
               length={mediaLength(kind, media)}
+              footer={
+                review.handle !== profile?.handle && (
+                  <ReportReview
+                    handle={review.handle}
+                    mediaId={media.id}
+                    signInHref={
+                      user ? null : `/sign-in?next=/${kind}/${media.id}`
+                    }
+                  />
+                )
+              }
             >
               <Link
                 href={`/u/${review.handle}`}

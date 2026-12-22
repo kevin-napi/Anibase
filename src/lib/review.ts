@@ -5,6 +5,20 @@ import type { MediaKind } from "./types.ts";
 export const MIN_REVIEW = 50;
 export const MAX_REVIEW = 5000;
 
+export const REPORT_REASONS = ["spoilers", "abuse", "spam", "other"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export const REASON_LABELS: Record<ReportReason, string> = {
+  spoilers: "Spoilers without a warning",
+  abuse: "Harassment or hate",
+  spam: "Spam or advertising",
+  other: "Something else",
+};
+
+export function isReportReason(value: unknown): value is ReportReason {
+  return REPORT_REASONS.some((reason) => reason === value);
+}
+
 export type ReviewInput = { body: string; hasSpoilers: boolean };
 
 /** Checks a submitted review. */

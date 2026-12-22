@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { boxDay } from "@/lib/loot";
 import { hasOpenedBox } from "@/lib/loot-data";
 import { getOwnProfile, pictureUrl } from "@/lib/profile-data";
+import { countOpenReports } from "@/lib/report-data";
 import { Avatar } from "./avatar";
 
 /** The menu is on every page, so a failing part shouldn't take it down. */
@@ -27,11 +28,12 @@ export async function UserMenu() {
       </Link>
     );
   }
-  const [isBoxReady, profile] = await Promise.all([
+  const [isBoxReady, profile, reports] = await Promise.all([
     hasOpenedBox(user.id, boxDay(new Date()))
       .then((opened) => !opened)
       .catch(orFallback(false)),
     getOwnProfile(user.id).catch(orFallback(null)),
+    countOpenReports(user.id).catch(orFallback(null)),
   ]);
   // The picture people chose for their profile is theirs here too.
   const image = profile
@@ -54,8 +56,15 @@ export async function UserMenu() {
       <Link href="/list" className="text-sm font-semibold hover:underline">
         My list
       </Link>
-      <Link href="/account" aria-label="Your account" className="rounded-full">
+      <Link
+        href="/account"
+        aria-label={reports ? "Your account, new reports" : "Your account"}
+        className="relative rounded-full"
+      >
         <Avatar name={profile?.name ?? user.name} image={image} size={36} />
+        {reports ? (
+          <span className="absolute top-0 right-0 size-2.5 rounded-full border border-ink bg-sun" />
+        ) : null}
       </Link>
     </div>
   );
