@@ -73,3 +73,15 @@ test("timeAgo", () => {
   assert.equal(at("2026-12-19T12:00:00Z"), "3 days ago");
   assert.equal(at("2026-12-01T12:00:00Z"), "Dec 1, 2026");
 });
+
+test("titles and posts need something to see", () => {
+  for (const blank of [
+    "\u200d\u200d\u200d",
+    "\u3164\u3164\u3164",
+    "\u2800 ".repeat(3),
+  ]) {
+    assert.equal(typeof parseTitle(blank), "object");
+    assert.ok("error" in parsePost({ body: blank, images: [] }));
+  }
+  assert.equal(parseTitle("👨‍👩‍👧 !?"), "👨‍👩‍👧 !?");
+});

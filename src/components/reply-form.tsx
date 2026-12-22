@@ -39,7 +39,7 @@ export function QuoteButton({
 
 export function ReplyForm({ topicId }: { topicId: number }) {
   const [body, setBody] = useState("");
-  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [quotes, setQuotes] = useState<number[]>([]);
   const [images, setImages] = useState<DraftImage[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -51,7 +51,7 @@ export function ReplyForm({ topicId }: { topicId: number }) {
       setBody((current) =>
         current.trim() ? `${current.trimEnd()}\n\n${detail.text}` : detail.text,
       );
-      setQuotes((current) => [...current, detail]);
+      setQuotes((current) => [...current, detail.postId]);
       textRef.current?.focus();
     }
     window.addEventListener(QUOTE, quote);
@@ -60,17 +60,14 @@ export function ReplyForm({ topicId }: { topicId: number }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    // Quotes that were taken out again don't count. Their first line is enough.
-    const kept = quotes.filter(({ text }) =>
-      body.includes(text.split("\n")[0]),
-    );
-    const quotedIds = [...new Set(kept.map(({ postId }) => postId))];
+    // Ones that were taken out again are ignored on the server.
+    const quotedIds = [...new Set(quotes)];
     run(
       () =>
         reply(
           topicId,
           { body, images: images.map(({ id }) => id) },
-          quotedIds.slice(0, MAX_QUOTES),
+          quotedIds.slice(-MAX_QUOTES),
         ),
       () => {
         setBody("");

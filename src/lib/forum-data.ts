@@ -12,6 +12,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  max,
   min,
   ne,
   notInArray,
@@ -26,17 +27,20 @@ import {
   pollOption,
   pollVote,
   post,
+  postLog,
   postReport,
   profile,
   topic,
   user,
 } from "@/db/schema";
 import {
+  NO_PROFILE,
   POSTS_PER_PAGE,
   TOPICS_PER_PAGE,
   type PollInput,
   type PostInput,
 } from "./forum";
+import { quoteHeading } from "./post-text";
 import { parsePicture, type Picture } from "./profile";
 import type { ReportReason } from "./review";
 
@@ -295,30 +299,55 @@ const MINUTE = 60_000;
 const MAX_TOPICS_PER_HOUR = 5;
 const MAX_POSTS_PER_10_MINUTES = 15;
 
-/** Slows down floods. Null when this person may post. */
-export async function postingLimit(
-  userId: string,
-  isTopic: boolean,
-): Promise<string | null> {
-  const since = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
-  const [row] = await requireDb()
-    .select({
-      topics: count(sql`case when ${post.isOpening} then 1 end`),
-      recent: count(sql`case when ${gt(post.createdAt, since(10))} then 1 end`),
-    })
-    .from(post)
-    .where(and(eq(post.userId, userId), gt(post.createdAt, since(60))));
-  if (isTopic && row.topics >= MAX_TOPICS_PER_HOUR) {
-    return `You can start ${MAX_TOPICS_PER_HOUR} topics an hour. Try again later.`;
-  }
-  if (row.recent >= MAX_POSTS_PER_10_MINUTES) {
-    return "You're posting very fast. Try again in a few minutes.";
-  }
-  return null;
-}
-
 /** Thrown inside a transaction to undo it and show why. */
 export class PostError extends Error {}
+
+/** Makes this person's other requests of the same kind wait for this one. */
+const lockUser = (tx: Tx, userId: string) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
+
+/** Slows down floods. */
+async function checkPace(tx: Tx, userId: string, isTopic: boolean) {
+  await lockUser(tx, userId);
+  const since = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
+  await tx
+    .delete(postLog)
+    .where(and(eq(postLog.userId, userId), lt(postLog.createdAt, since(60))));
+  const [row] = await tx
+    .select({
+      topics: count(sql`case when ${postLog.isTopic} then 1 end`),
+      recent: count(
+        sql`case when ${gt(postLog.createdAt, since(10))} then 1 end`,
+      ),
+    })
+    .from(postLog)
+    .where(eq(postLog.userId, userId));
+  if (isTopic && row.topics >= MAX_TOPICS_PER_HOUR) {
+    throw new PostError(
+      `You can start ${MAX_TOPICS_PER_HOUR} topics an hour. Try again later.`,
+    );
+  }
+  if (row.recent >= MAX_POSTS_PER_10_MINUTES) {
+    throw new PostError(
+      "You're posting very fast. Try again in a few minutes.",
+    );
+  }
+  await tx.insert(postLog).values({ userId, isTopic });
+}
+
+/** Moves a topic back to where its newest visible post puts it. */
+async function refreshLastPost(tx: Tx, topicId: number) {
+  const [newest] = await tx
+    .select({ at: max(post.createdAt) })
+    .from(post)
+    .where(and(eq(post.topicId, topicId), isNull(post.removedAt)));
+  if (newest.at) {
+    await tx
+      .update(topic)
+      .set({ lastPostAt: newest.at })
+      .where(eq(topic.id, topicId));
+  }
+}
 
 /** Gives a post exactly these pictures, in this order. */
 async function attachImages(
@@ -372,6 +401,7 @@ export async function insertTopic(
   pollInput: PollInput | null,
 ): Promise<number> {
   return requireDb().transaction(async (tx) => {
+    await checkPace(tx, userId, true);
     const [{ topicId }] = await tx
       .insert(topic)
       .values({ userId, board, title })
@@ -394,6 +424,7 @@ export async function insertReply(
   quotedIds: number[],
 ): Promise<number> {
   return requireDb().transaction(async (tx) => {
+    await checkPace(tx, userId, false);
     const open = await tx
       .update(topic)
       .set({ lastPostAt: new Date() })
@@ -415,8 +446,9 @@ export async function insertReply(
     await attachImages(tx, userId, postId, images);
 
     const quoted = await tx
-      .selectDistinct({ userId: post.userId })
+      .select({ userId: post.userId, name: profile.name })
       .from(post)
+      .leftJoin(profile, eq(profile.userId, post.userId))
       .where(
         and(
           eq(post.topicId, topicId),
@@ -427,7 +459,10 @@ export async function insertReply(
     const people = new Map<string, boolean>(); // To whether they're quoted.
     const [{ starterId }] = open;
     if (starterId) people.set(starterId, false);
-    for (const person of quoted) people.set(person.userId, true);
+    for (const { userId: id, name } of quoted) {
+      // The browser says which posts were quoted; the reply has to agree.
+      if (body.includes(quoteHeading(name ?? NO_PROFILE))) people.set(id, true);
+    }
     people.delete(userId);
     if (people.size > 0) {
       await tx
@@ -485,6 +520,7 @@ export async function deletePost(
     if (!target) throw new PostError(NOT_EDITABLE);
     if (!target.isOpening) {
       await tx.delete(post).where(eq(post.id, postId));
+      await refreshLastPost(tx, target.topicId);
       return false;
     }
     // Locks out replies until this is done.
@@ -771,10 +807,31 @@ export async function decidePost(
           .set({ removedAt })
           .where(eq(topic.id, changed.topicId));
       }
+      if (changed) await refreshLastPost(tx, changed.topicId);
     }
     await tx
       .update(postReport)
       .set({ resolvedAt: new Date() })
       .where(and(eq(postReport.postId, postId), isNull(postReport.resolvedAt)));
   });
+}
+
+/**
+ * Topics whose starter deleted their account have no opening post left, so
+ * moderators remove these themselves.
+ */
+export async function setTopicRemoved(topicId: number, isRemoved: boolean) {
+  await requireDb()
+    .update(topic)
+    .set({ removedAt: isRemoved ? new Date() : null })
+    .where(and(eq(topic.id, topicId), isNull(topic.userId)));
+}
+
+export async function getRemovedTopics(limit: number) {
+  return requireDb()
+    .select({ id: topic.id, title: topic.title })
+    .from(topic)
+    .where(and(isNotNull(topic.removedAt), isNull(topic.userId)))
+    .orderBy(desc(topic.removedAt))
+    .limit(limit);
 }

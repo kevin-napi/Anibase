@@ -56,3 +56,22 @@ test("quoting drops older quotes and never opens a spoiler", () => {
   assert.ok(long.trimEnd().endsWith("…||"));
   assert.equal(long.split("||").length, 3);
 });
+
+test("links keep brackets that belong to them", () => {
+  const href = (body: string) => {
+    const link = parsePostText(body)[0].children.find(
+      (node) => node.type === "link",
+    );
+    return link?.type === "link" && link.href;
+  };
+  const wiki = "https://en.wikipedia.org/wiki/Bleach_(manga)";
+  assert.equal(href(wiki), wiki);
+  assert.equal(href(`(see ${wiki}).`), wiki);
+  assert.equal(href("(https://example.com/a)!"), "https://example.com/a");
+});
+
+test("a link that is all dots doesn't take long", () => {
+  const start = performance.now();
+  parsePostText(`http://a${".".repeat(9_900)}a`.repeat(20));
+  assert.ok(performance.now() - start < 200);
+});

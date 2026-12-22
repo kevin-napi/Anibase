@@ -8,8 +8,16 @@ import { PostText } from "@/components/post-text";
 import { ReviewTicket } from "@/components/review-ticket";
 import { getMediaByIds } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
-import { decideOnPost, type PostDecision } from "@/lib/forum-actions";
-import { getModeratedPosts, type ModeratedPost } from "@/lib/forum-data";
+import {
+  decideOnPost,
+  switchTopic,
+  type PostDecision,
+} from "@/lib/forum-actions";
+import {
+  getModeratedPosts,
+  getRemovedTopics,
+  type ModeratedPost,
+} from "@/lib/forum-data";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength } from "@/lib/list";
 import { decideOnReview } from "@/lib/report-actions";
@@ -52,12 +60,14 @@ async function Moderation() {
   // Looks like any missing page to everyone else.
   if (!user || !(await isModerator(user.id))) notFound();
 
-  const [reported, removed, posts, removedPosts] = await Promise.all([
-    getReportedReviews(REPORTED),
-    getRemovedReviews(REMOVED),
-    getModeratedPosts("reported", REPORTED),
-    getModeratedPosts("removed", REMOVED),
-  ]);
+  const [reported, removed, posts, removedPosts, removedTopics] =
+    await Promise.all([
+      getReportedReviews(REPORTED),
+      getRemovedReviews(REMOVED),
+      getModeratedPosts("reported", REPORTED),
+      getModeratedPosts("removed", REMOVED),
+      getRemovedTopics(REMOVED),
+    ]);
   const ids = [...reported, ...removed].map((review) => review.mediaId);
   // Reports still work without AniList, just with no titles.
   const media = await getMediaByIds([...new Set(ids)]).catch((error) => {
@@ -112,6 +122,31 @@ async function Moderation() {
             />
           ))}
         </ul>
+      )}
+
+      {removedTopics.length > 0 && (
+        <section className="mt-14">
+          <h2 className="font-display text-2xl font-bold">Removed topics</h2>
+          <p className="mt-2 text-muted">
+            Whoever started these has deleted their account.
+          </p>
+          <ul className="mt-5 space-y-5">
+            {removedTopics.map(({ id, title }) => (
+              <li
+                key={id}
+                className="rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)]"
+              >
+                <h3 className="mb-4 font-display text-lg leading-tight font-bold wrap-anywhere">
+                  {title}
+                </h3>
+                <DecisionButtons
+                  decide={switchTopic.bind(null, id)}
+                  choices={[{ decision: "restore", label: "Put it back" }]}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {removedPosts.length > 0 && (

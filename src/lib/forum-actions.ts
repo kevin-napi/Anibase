@@ -22,11 +22,11 @@ import {
   insertReply,
   insertTopic,
   PostError,
-  postingLimit,
   reportPost,
   saveVote,
   setPollClosed,
   setTopicFlags,
+  setTopicRemoved,
   updatePost,
 } from "./forum-data";
 import { saveImage } from "./image-data";
@@ -60,14 +60,10 @@ async function run(
 }
 
 /** Posts are signed with a public profile. */
-async function whyNotPost(
-  user: CurrentUser,
-  isTopic: boolean,
-): Promise<string | null> {
+async function requireProfile(user: CurrentUser) {
   if (!(await getOwnProfile(user.id))) {
-    return "Create your public profile first.";
+    throw new PostError("Create your public profile first.");
   }
-  return postingLimit(user.id, isTopic);
 }
 
 export async function startTopic(
@@ -86,8 +82,7 @@ export async function startTopic(
     if (board.isStaffOnly && !(await isModerator(user.id))) {
       return { error: "Only moderators start topics here." };
     }
-    const error = await whyNotPost(user, true);
-    if (error) return { error };
+    await requireProfile(user);
     const id = await insertTopic(user.id, board.id, title, post, poll);
     return { href: `/forum/topic/${id}` };
   });
@@ -104,8 +99,7 @@ export async function reply(
     }
     const post = parsePost(input);
     if ("error" in post) return post;
-    const error = await whyNotPost(user, false);
-    if (error) return { error };
+    await requireProfile(user);
     const id = await insertReply(user.id, topicId, post, quotedIds);
     const place = await findPost(id);
     return { href: postHref(topicId, id, place?.before ?? 0) };
@@ -218,7 +212,13 @@ export async function decideOnPost(
   });
 }
 
-export type TopicSwitch = "pin" | "unpin" | "lock" | "unlock";
+export type TopicSwitch =
+  | "pin"
+  | "unpin"
+  | "lock"
+  | "unlock"
+  | "remove"
+  | "restore";
 
 export async function switchTopic(
   topicId: number,
@@ -234,6 +234,9 @@ export async function switchTopic(
       case "lock":
       case "unlock":
         return setTopicFlags(topicId, { isLocked: action === "lock" });
+      case "remove":
+      case "restore":
+        return setTopicRemoved(topicId, action === "remove");
       default:
         return BAD_REQUEST;
     }

@@ -7,6 +7,18 @@ const nextConfig: NextConfig = {
     // Room for one uploaded picture: see MAX_IMAGE_BYTES in lib/image-file.ts.
     serverActions: { bodySizeLimit: "3mb" },
   },
+  headers: async () => [
+    {
+      // The images route sets its own.
+      source: "/((?!api/images/).*)",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        // No other site may show ours in a frame.
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+      ],
+    },
+  ],
   images: {
     // AniList's CDN already serves sized images, and re-encoding every poster
     // would burn through a host's image optimization quota.

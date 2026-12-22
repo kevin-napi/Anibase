@@ -17,6 +17,8 @@ export function authErrorMessage(code: string): string {
       return "Sign-in was cancelled.";
     case "email_not_found":
       return "That account has no email address. Add one there, then try again.";
+    case "email_not_verified":
+      return "Your email address there isn't verified yet. Verify it, then try again.";
     case "account_not_linked":
     case "unable_to_link_account":
       return "We couldn't connect that login. Check that its email address is verified, then try again. If you already have an Anibase account, sign in the way you did before.";

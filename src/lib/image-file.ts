@@ -75,6 +75,14 @@ function readJpeg(bytes: Uint8Array): ImageInfo | null {
   while (at + 9 < bytes.length && bytes[at] === 0xff) {
     const marker = bytes[at + 1];
     // The frame header: C0 to CF, apart from three that mean something else.
+    // Markers without a length, and padding, could hide the real frame header.
+    if (
+      marker <= 0x01 ||
+      (marker >= 0xd0 && marker <= 0xd9) ||
+      marker === 0xff
+    ) {
+      return null;
+    }
     const isFrame =
       marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
     if (isFrame) {

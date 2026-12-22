@@ -94,6 +94,9 @@ export const MAX_OPTIONS = 10;
 export const MAX_QUESTION = 200;
 export const MAX_OPTION = 100;
 
+/** Who a post is by when its writer has no public profile. */
+export const NO_PROFILE = "Someone without a profile";
+
 export type PostInput = { body: string; images: string[] };
 export type PollInput = { question: string; options: string[] };
 

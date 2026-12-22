@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notification, post, profile, topic } from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
@@ -32,7 +32,7 @@ export async function countUnread(userId: string): Promise<number> {
   return row.count;
 }
 
-/** The latest replies this person was told about, newest first. */
+/** Replies this person was told about: unread ones first, then newest first. */
 export async function getReplies(
   userId: string,
   limit: number,
@@ -55,7 +55,7 @@ export async function getReplies(
     .innerJoin(topic, eq(topic.id, post.topicId))
     .leftJoin(profile, eq(profile.userId, post.userId))
     .where(and(eq(notification.userId, userId), isVisible))
-    .orderBy(desc(post.id))
+    .orderBy(sql`${notification.readAt} is not null`, desc(post.id))
     .limit(limit);
   return rows.map(({ readAt, ...row }) => ({ ...row, isUnread: !readAt }));
 }

@@ -29,7 +29,7 @@ export type Notice = Pick<
 
 /**
  * Puts replies to the same topic in one line, so a busy topic doesn't bury the
- * rest. Quotes keep a line each. Expects and returns newest first.
+ * rest. Quotes keep a line each. Expects and keeps the order of getReplies.
  */
 export function groupReplies(replies: Reply[]): Notice[] {
   const groups = Map.groupBy(

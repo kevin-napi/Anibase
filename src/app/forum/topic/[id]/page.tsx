@@ -19,6 +19,7 @@ import { parseId } from "@/lib/format";
 import {
   findBoard,
   lastPageOf,
+  NO_PROFILE,
   pageFrom,
   POSTS_PER_PAGE,
   timeAgo,
@@ -137,6 +138,10 @@ async function TopicDetails({ params, searchParams }: Props) {
               isLocked
                 ? { decision: "unlock", label: "Reopen topic" }
                 : { decision: "lock", label: "Close topic" },
+              // Otherwise that's done at the opening post.
+              ...(topic.userId === null
+                ? [{ decision: "remove" as const, label: "Remove topic" }]
+                : []),
             ]}
           />
         </div>
@@ -226,7 +231,7 @@ function PostCard({
   const { id, author, body, images, isOpening, isRemoved } = post;
   const isOwn = post.userId === userId;
   const now = new Date();
-  const name = author?.name ?? "Someone without a profile";
+  const name = author?.name ?? NO_PROFILE;
   const content = (
     <>
       <PostText body={body} />

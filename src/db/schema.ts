@@ -317,6 +317,22 @@ export const post = pgTable(
   ],
 );
 
+/**
+ * When people posted in the last hour, to slow down floods. Separate from the
+ * posts, so deleting those doesn't make room for more.
+ */
+export const postLog = pgTable(
+  "post_log",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    isTopic: boolean("is_topic").notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("post_log_user_idx").on(table.userId, table.createdAt)],
+);
+
 export const postReport = pgTable(
   "post_report",
   {

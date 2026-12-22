@@ -11,6 +11,19 @@ export type Block = { type: "text" | "quote"; children: Inline[] };
 
 const MARKS = /\|\|([\s\S]+?)\|\||\*\*([\s\S]+?)\*\*|(https?:\/\/[^\s<>"|*]+)/g;
 
+const count = (text: string, char: string) => text.split(char).length - 1;
+
+/** Drops closing punctuation, but keeps a ")" that belongs to a "(". */
+function trimLink(url: string): string {
+  let unopened = count(url, ")") - count(url, "(");
+  let end = url.length;
+  while (end > 0 && ".,;:!?'])".includes(url[end - 1])) {
+    if (url[end - 1] === ")" && unopened-- <= 0) break;
+    end--;
+  }
+  return url.slice(0, end);
+}
+
 function parseInline(text: string): Inline[] {
   const nodes: Inline[] = [];
   let end = 0;
@@ -23,7 +36,7 @@ function parseInline(text: string): Inline[] {
     end = match.index + all.length;
     if (url) {
       // Punctuation after a link belongs to the sentence.
-      const href = url.replace(/[.,;:!?'\])]+$/, "");
+      const href = trimLink(url);
       end = match.index + href.length;
       if (URL.canParse(href)) nodes.push({ type: "link", href });
       else nodes.push({ type: "text", text: href });
@@ -55,6 +68,10 @@ export function parsePostText(body: string): Block[] {
 
 const MAX_QUOTE = 400;
 
+/** The first line of a quote, which says whose words follow. */
+export const quoteHeading = (name: string) =>
+  `> **${name.replaceAll("*", "")}** wrote:`;
+
 /** What the Quote button puts in a reply. Leaves out quotes in the original. */
 export function quotePost(name: string, body: string): string {
   const own = body
@@ -68,6 +85,6 @@ export function quotePost(name: string, body: string): string {
     // Cutting a spoiler in half would show it.
     if (text.split("||").length % 2 === 0) text += "||";
   }
-  const lines = [`**${name.replaceAll("*", "")}** wrote:`, ...text.split("\n")];
-  return `${lines.map((line) => `> ${line}`.trimEnd()).join("\n")}\n\n`;
+  const lines = text.split("\n").map((line) => `> ${line}`.trimEnd());
+  return `${[quoteHeading(name), ...lines].join("\n")}\n\n`;
 }

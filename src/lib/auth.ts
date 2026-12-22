@@ -1,6 +1,7 @@
 import "server-only";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { headers } from "next/headers";
 import { cache } from "react";
@@ -53,8 +54,22 @@ function createAuth(db: Database, secret: string, baseURL: string) {
     },
     // Pages can't refresh cookies while rendering, so sessions have a fixed life.
     session: { expiresIn: 30 * DAY, disableSessionRefresh: true },
+    // Pictures come from the login only: this endpoint would let people point
+    // theirs at any address, which everyone's browser would then load.
+    disabledPaths: ["/update-user"],
     user: { deleteUser: { enabled: true } },
     databaseHooks: {
+      user: {
+        // Otherwise anyone could take an address that isn't theirs and keep
+        // its owner from signing up.
+        create: {
+          before: async ({ emailVerified }) => {
+            if (!emailVerified) {
+              throw new APIError("FORBIDDEN", { code: "email_not_verified" });
+            }
+          },
+        },
+      },
       account: {
         create: { before: withoutTokens },
         update: { before: withoutTokens },

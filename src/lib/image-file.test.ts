@@ -50,3 +50,11 @@ test("refuses everything else", () => {
   assert.equal(readImage(new Uint8Array(3)), null);
   assert.equal(readImage(new Uint8Array(MAX_IMAGE_BYTES + 1)), null);
 });
+
+test("refuses JPEGs that hide their real size", () => {
+  const frame = "ffc0 0011 08 0064 0064";
+  assert.equal(readImage(file(`ffd8 ${frame}`))?.width, 100);
+  for (const marker of ["01", "d0", "d8", "ff"]) {
+    assert.equal(readImage(file(`ffd8 ff${marker} 0004 0000 ${frame}`)), null);
+  }
+});
