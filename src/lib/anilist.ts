@@ -20,6 +20,9 @@ import type {
 // The only module that talks to AniList. Pages depend on ./types, so the data
 // source can be swapped here. AniList's terms forbid mass collection: fetch on
 // demand and cache briefly, never copy the catalogue into our own database.
+//
+// Its request limit covers the whole site, so results go in the "remote" cache,
+// which every server of a host shares. Locally that's just memory.
 const API_URL = "https://graphql.anilist.co";
 
 const SUMMARY_FIELDS = `
@@ -71,7 +74,7 @@ export type HomeData = {
 
 /** Everything the home page shows, in a single API request. */
 export async function getHomeData(): Promise<HomeData> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   const now = new Date();
@@ -133,7 +136,7 @@ export async function getMedia(
   kind: MediaKind,
   id: number,
 ): Promise<MediaDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   const data = await query<{ Media: MediaDetail | null }>(
@@ -187,7 +190,7 @@ export async function getAnimeByIds(
 }
 
 async function cachedAnimeByIds(ids: number[]): Promise<AnimeSummary[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   const data = await query<{ Page: { media: AnimeSummary[] } }>(
@@ -223,7 +226,7 @@ async function cachedSearch(
   kind: MediaKind,
   filters: SearchFilters,
 ): Promise<SearchResults> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   const { q, genre, season, year, format, status, sort, page } = filters;
@@ -323,7 +326,7 @@ async function queryCharacters(
 
 /** One page of characters, most favourited first. */
 export async function getRankedCharacters(page: number): Promise<Candidate[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return queryCharacters({ page });
 }
@@ -342,7 +345,7 @@ export async function getCharactersByIds(
 }
 
 async function cachedCharactersByIds(ids: number[]): Promise<Candidate[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
   return queryCharacters({ ids });
 }
@@ -352,7 +355,7 @@ export async function getCharacterLimits(): Promise<{
   newestId: number;
   lastRankedFavourites: number;
 }> {
-  "use cache";
+  "use cache: remote";
   cacheLife("days");
 
   const data = await query<{
@@ -386,7 +389,7 @@ export async function searchCharacters(
   q: string | undefined,
   page: number,
 ): Promise<PeopleResults> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   const data = await query<{
@@ -419,7 +422,7 @@ export async function searchVoiceActors(
   q: string | undefined,
   page: number,
 ): Promise<PeopleResults> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   type StaffNode = {
@@ -469,7 +472,7 @@ export async function searchVoiceActors(
 export async function getCharacter(
   id: number,
 ): Promise<CharacterDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   type Edge = {
@@ -557,7 +560,7 @@ export async function getCharacter(
 export async function getVoiceActor(
   id: number,
 ): Promise<VoiceActorDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   const data = await query<{
@@ -601,7 +604,7 @@ const MAX_SCHEDULE_PAGES = 5;
 
 /** Episodes airing between two Unix times, earliest first. */
 export async function getSchedule(from: number, to: number): Promise<Airing[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("hours");
 
   type Schedule = {

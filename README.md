@@ -43,6 +43,14 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 8. **Design:** a paper cut-out sky and town in light blue; every color lives in
    `src/app/globals.css` (done)
 
+### Going live
+
+The site needs a host that runs Next.js and shares its `use cache: remote`
+storage between servers, such as Vercel. Set every variable from `.env.example`
+there, with `BETTER_AUTH_URL` as the live address and a new
+`BETTER_AUTH_SECRET`. Then add the live redirect URLs to the Discord and Google
+apps.
+
 ### Future notes
 
 - **Better character popularity.** Rankings and card rarities use AniList's
