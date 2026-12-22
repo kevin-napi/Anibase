@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Town } from "@/components/scenery";
 import { UserMenu } from "@/components/user-menu";
 import "./globals.css";
 
@@ -32,7 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${heading.variable} ${body.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans">
-        <header className="border-b border-line">
+        <header className="relative z-10 bg-sky text-ink">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
             <Link href="/" className="font-display text-2xl font-extrabold">
               Anibase
@@ -48,15 +49,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 maxLength={100}
                 aria-label="Search anime"
                 placeholder="Search anime"
-                className="w-full rounded-md border border-line bg-panel px-3 py-2 placeholder:text-muted"
+                className="w-full rounded-md bg-panel px-3 py-2 text-fg placeholder:text-muted"
               />
             </Form>
-            <nav className="order-last flex w-full justify-between gap-3 text-sm text-muted sm:justify-start sm:gap-6 lg:order-none lg:ml-auto lg:w-auto">
+            <nav className="order-last flex w-full justify-between gap-3 text-sm font-semibold sm:justify-start sm:gap-6 lg:order-none lg:ml-auto lg:w-auto">
               {NAV.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="py-1 hover:text-paper"
+                  className="py-1 decoration-2 underline-offset-4 hover:underline"
                 >
                   {item.label}
                 </Link>
@@ -70,14 +71,20 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <main className="flex-1">{children}</main>
-        <footer className="mt-16 border-t border-line">
-          <p className="mx-auto max-w-7xl px-4 py-6 text-sm text-muted sm:px-6">
-            Anime data from{" "}
-            <a className="underline hover:text-paper" href="https://anilist.co">
-              AniList
-            </a>
-            .
-          </p>
+        <footer className="mt-20">
+          <Town />
+          <div className="bg-town text-white">
+            <p className="mx-auto max-w-7xl px-4 pt-2 pb-8 text-sm sm:px-6">
+              Anime data from{" "}
+              <a
+                className="underline hover:no-underline"
+                href="https://anilist.co"
+              >
+                AniList
+              </a>
+              .
+            </p>
+          </div>
         </footer>
       </body>
     </html>

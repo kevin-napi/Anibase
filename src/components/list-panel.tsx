@@ -44,7 +44,7 @@ export async function ListPanel({ animeId, episodes }: Props) {
               </p>
               <Link
                 href={`/sign-in?next=/anime/${animeId}`}
-                className="inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-paper"
+                className="inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page"
               >
                 Sign in to rate and track this
               </Link>

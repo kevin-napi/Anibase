@@ -55,7 +55,7 @@ async function Week() {
           <Link
             key={season}
             href={searchHref({ season, year })}
-            className="underline hover:text-accent"
+            className="underline hover:text-accent-ink"
           >
             All {humanize(season).toLowerCase()} {year} anime
           </Link>

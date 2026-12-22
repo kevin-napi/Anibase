@@ -36,7 +36,10 @@ export function PersonTicket({ person, facts, children }: Props) {
           <p className="mt-4">{facts.filter(Boolean).join(", ")}</p>
           {children}
           <p className="mt-auto pt-6">
-            <a className="underline hover:text-accent" href={person.siteUrl}>
+            <a
+              className="underline hover:text-accent-ink"
+              href={person.siteUrl}
+            >
               View on AniList
             </a>
           </p>

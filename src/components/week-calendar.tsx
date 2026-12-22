@@ -33,7 +33,7 @@ export function WeekCalendar({ airings, now }: Props) {
       </p>
       <nav
         aria-label="Days"
-        className="sticky top-0 z-20 -mx-4 mt-6 flex gap-2 overflow-x-auto bg-ink px-4 py-3 sm:mx-0 sm:px-0"
+        className="sticky top-0 z-20 -mx-4 mt-6 flex gap-2 overflow-x-auto bg-page px-4 py-3 sm:mx-0 sm:px-0"
       >
         {week.map((day) => (
           <a
@@ -61,7 +61,7 @@ export function WeekCalendar({ airings, now }: Props) {
                 <li
                   key={`${airing.id} ${airing.episode}`}
                   style={accentStyle(airing.coverImage.color)}
-                  className="ticket-wide group relative flex h-28"
+                  className="ticket-wide paper-shadow group relative flex h-28"
                 >
                   <div className="ticket-body flex min-w-0 flex-1 overflow-hidden rounded-l-lg bg-panel">
                     <CutImage
@@ -71,7 +71,7 @@ export function WeekCalendar({ airings, now }: Props) {
                       className="w-20"
                     />
                     <div className="min-w-0 flex-1 self-center py-3 pr-3 pl-2">
-                      <h3 className="line-clamp-2 leading-snug font-semibold group-hover:text-accent">
+                      <h3 className="line-clamp-2 leading-snug font-semibold group-hover:text-accent-ink">
                         <Link
                           href={`/anime/${airing.id}`}
                           className="after:absolute after:inset-0"
@@ -85,7 +85,7 @@ export function WeekCalendar({ airings, now }: Props) {
                       </p>
                     </div>
                   </div>
-                  <div className="ticket-stub pointer-events-none grid w-24 shrink-0 place-items-center rounded-r-lg border-l-2 border-dashed border-ink bg-accent text-center text-ink">
+                  <div className="ticket-stub pointer-events-none grid w-24 shrink-0 place-items-center rounded-r-lg border-l-2 border-dashed border-ink/35 bg-accent text-center text-ink">
                     <time
                       dateTime={new Date(airing.airingAt * 1000).toISOString()}
                       className="font-display font-bold"

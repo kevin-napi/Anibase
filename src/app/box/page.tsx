@@ -97,7 +97,7 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
       <section className="mt-14">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <h2 className="font-display text-2xl font-bold">Your collection</h2>
-          <Link href="/lineup" className="underline hover:text-accent">
+          <Link href="/lineup" className="underline hover:text-accent-ink">
             See who you can get
           </Link>
         </div>
@@ -156,7 +156,7 @@ function Rarities({ counts }: { counts: Partial<Record<Rarity, number>> }) {
             style={rarityStyle(rarity)}
             className="border-t-4 border-accent pt-2"
           >
-            <p className="font-semibold text-accent">{label}</p>
+            <p className="font-semibold text-accent-ink">{label}</p>
             <p className="font-display text-2xl font-extrabold">
               {counts[rarity] ?? 0}
             </p>

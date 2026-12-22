@@ -22,7 +22,7 @@ type Props = {
 
 const NEW_ENTRY: ListEntry = { status: "planning", score: null, progress: 0 };
 const FIELD =
-  "mt-1 block w-full rounded-md border border-line bg-ink px-3 py-2 text-base text-paper";
+  "mt-1 block w-full rounded-md border border-line bg-page px-3 py-2 text-base text-fg";
 
 export function ListEntryForm({ animeId, episodes, saved }: Props) {
   const [entry, setEntry] = useState(saved ?? NEW_ENTRY);
@@ -106,7 +106,7 @@ export function ListEntryForm({ animeId, episodes, saved }: Props) {
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           disabled={isPending}
-          className="rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-paper disabled:opacity-60"
+          className="rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60"
         >
           {saved ? "Save changes" : "Add to my list"}
         </button>
@@ -117,7 +117,7 @@ export function ListEntryForm({ animeId, episodes, saved }: Props) {
             onClick={() =>
               run(() => removeFromList(animeId), "Removed from your list.")
             }
-            className="py-2 text-sm underline hover:text-accent disabled:opacity-60"
+            className="py-2 text-sm underline hover:text-accent-ink disabled:opacity-60"
           >
             Remove from list
           </button>

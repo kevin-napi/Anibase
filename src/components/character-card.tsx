@@ -16,7 +16,7 @@ export function CharacterCard({ card, copies = 1 }: Props) {
   return (
     <article
       style={rarityStyle(rarity)}
-      className={`ticket-tall group relative flex h-full flex-col ${isRare ? "drop-shadow-[0_0_14px_var(--color-accent)]" : ""}`}
+      className={`ticket-tall group relative flex h-full flex-col ${isRare ? "drop-shadow-[0_0_12px_var(--color-accent)]" : "paper-shadow"}`}
     >
       <div className="ticket-body relative aspect-[3/4] overflow-hidden rounded-t-lg bg-panel">
         <Image
@@ -27,13 +27,13 @@ export function CharacterCard({ card, copies = 1 }: Props) {
           className="object-cover transition-transform duration-300 group-hover:scale-105"
         />
         {copies > 1 && (
-          <span className="absolute top-2 right-2 rounded-full bg-ink px-2 py-0.5 text-sm font-semibold">
+          <span className="absolute top-2 right-2 rounded-full bg-ink px-2 py-0.5 text-sm font-semibold text-white">
             <span aria-hidden>×{copies}</span>
             <span className="sr-only">{copies} copies</span>
           </span>
         )}
       </div>
-      <div className="ticket-stub flex-1 rounded-b-lg border-t-2 border-dashed border-ink bg-accent px-3 pt-3 pb-3 text-ink">
+      <div className="ticket-stub flex-1 rounded-b-lg border-t-2 border-dashed border-ink/35 bg-accent px-3 pt-3 pb-3 text-ink">
         <p className="text-xs font-semibold">{RARITY_INFO[rarity].label}</p>
         <h3 className="mt-0.5 line-clamp-2 font-display text-lg leading-tight font-bold wrap-anywhere">
           <Link

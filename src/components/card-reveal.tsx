@@ -49,7 +49,7 @@ export function CardReveal({
         {hidden.length > 0 ? (
           <button
             onClick={() => reveal(hidden)}
-            className="rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-paper"
+            className="rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page"
           >
             Turn over all
           </button>
@@ -75,9 +75,9 @@ export function CardReveal({
                   aria-label={`Turn over card ${index + 1}`}
                   inert={isShown}
                   onClick={() => reveal([card])}
-                  className="absolute inset-0 grid rotate-y-180 cursor-pointer place-items-center rounded-lg bg-accent backface-hidden hover:bg-paper"
+                  className="absolute inset-0 grid rotate-y-180 cursor-pointer place-items-center rounded-lg bg-accent backface-hidden hover:bg-fg hover:text-page"
                 >
-                  <span className="grid size-24 -rotate-6 place-items-center bg-ink font-display text-6xl font-black text-paper [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]">
+                  <span className="grid size-24 -rotate-6 place-items-center bg-ink font-display text-6xl font-black text-white [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]">
                     ?
                   </span>
                 </button>

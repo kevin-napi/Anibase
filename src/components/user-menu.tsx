@@ -21,7 +21,7 @@ export async function UserMenu() {
     return (
       <Link
         href="/sign-in"
-        className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-ink hover:bg-paper"
+        className="rounded-md bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:bg-white hover:text-ink"
       >
         Sign in
       </Link>
@@ -41,17 +41,17 @@ export async function UserMenu() {
     <div className="flex items-center gap-4">
       <Link
         href="/box"
-        className="relative text-sm font-semibold hover:text-accent"
+        className="relative text-sm font-semibold hover:underline"
       >
         Daily box
         {isBoxReady && (
           <>
-            <span className="absolute -top-0.5 -right-2 size-2 rounded-full bg-accent" />
+            <span className="absolute -top-0.5 -right-2 size-2.5 rounded-full border border-ink bg-sun" />
             <span className="sr-only"> (ready to open)</span>
           </>
         )}
       </Link>
-      <Link href="/list" className="text-sm font-semibold hover:text-accent">
+      <Link href="/list" className="text-sm font-semibold hover:underline">
         My list
       </Link>
       <Link href="/account" aria-label="Your account" className="rounded-full">

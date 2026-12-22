@@ -59,7 +59,7 @@ export function UndoTear({ children }: { children: ReactNode }) {
       <div
         className={
           last
-            ? "fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-xl items-center gap-1 rounded-lg bg-paper p-2 pl-4 text-ink shadow-lg"
+            ? "fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-xl items-center gap-1 rounded-lg bg-fg p-2 pl-4 text-page shadow-lg"
             : "sr-only"
         }
       >
@@ -71,7 +71,7 @@ export function UndoTear({ children }: { children: ReactNode }) {
             <button
               disabled={isPending}
               onClick={() => undo(last)}
-              className="rounded-md px-3 py-2 font-semibold hover:bg-ink hover:text-paper focus-visible:-outline-offset-2! focus-visible:outline-ink! disabled:opacity-60"
+              className="rounded-md px-3 py-2 font-semibold hover:bg-page hover:text-fg focus-visible:-outline-offset-2! focus-visible:outline-page! disabled:opacity-60"
             >
               Undo
             </button>
@@ -81,7 +81,7 @@ export function UndoTear({ children }: { children: ReactNode }) {
                 setTears([]);
                 setError("");
               }}
-              className="rounded-md px-3 py-2 text-sm hover:bg-ink hover:text-paper focus-visible:-outline-offset-2! focus-visible:outline-ink! disabled:opacity-60"
+              className="rounded-md px-3 py-2 text-sm hover:bg-page hover:text-fg focus-visible:-outline-offset-2! focus-visible:outline-page! disabled:opacity-60"
             >
               Dismiss
             </button>

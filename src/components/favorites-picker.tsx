@@ -6,7 +6,7 @@ import { MAX_FAVORITES } from "@/lib/profile";
 import { findAnime, type AnimeOption } from "@/lib/profile-actions";
 
 const SMALL_BUTTON =
-  "rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-accent hover:text-accent disabled:opacity-40";
+  "rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-40";
 
 /** Search for anime and put up to five in order. */
 export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
@@ -52,7 +52,7 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
             className="flex items-center gap-3 rounded-lg bg-panel p-2 pr-3"
           >
             <input type="hidden" name="favorite" value={anime.id} />
-            <span className="w-6 text-center font-display text-xl font-extrabold text-accent">
+            <span className="w-6 text-center font-display text-xl font-extrabold text-accent-ink">
               {index + 1}
             </span>
             <Cover image={anime.image} />
@@ -104,7 +104,7 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
               type="button"
               disabled={isPending || !query.trim()}
               onClick={search}
-              className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent disabled:opacity-40"
+              className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-40"
             >
               Find
             </button>
@@ -123,7 +123,7 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
                     <span className="line-clamp-2 min-w-0 flex-1 text-sm">
                       {anime.title}
                     </span>
-                    <span className="pr-2 text-sm font-semibold text-accent">
+                    <span className="pr-2 text-sm font-semibold text-accent-ink">
                       Add
                     </span>
                   </button>

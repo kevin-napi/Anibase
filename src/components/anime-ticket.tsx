@@ -28,7 +28,7 @@ export function AnimeTicket({ anime, stub }: Props) {
           className="w-28 sm:w-40"
         />
         <div className="flex min-w-0 flex-1 flex-col py-4 pr-4 pl-2">
-          <h3 className="line-clamp-2 font-display text-lg leading-tight font-bold group-hover:text-accent">
+          <h3 className="line-clamp-2 font-display text-lg leading-tight font-bold group-hover:text-accent-ink">
             {/* Stretched over the whole ticket; genre links sit above it. */}
             <Link
               href={`/anime/${anime.id}`}

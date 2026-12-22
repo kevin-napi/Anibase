@@ -1,22 +1,32 @@
 @import "tailwindcss";
 
-/* Not inline, so an anime's own color can replace it: see lib/accent.ts. */
+/*
+ * The palette. Every color on the site comes from here, so a new theme only
+ * means changing these values (and INK in lib/accent.ts to match --color-ink).
+ */
 @theme {
-  --color-accent: #ffc845;
+  --color-page: #e4f4fd; /* behind everything */
+  --color-panel: #ffffff; /* cards, tickets and fields */
+  --color-line: #b9ddf0; /* borders and paper shadows */
+  --color-fg: #0f2f47; /* text */
+  --color-muted: #456579; /* quieter text */
+  --color-ink: #0f2f47; /* text on accents; always dark */
+  --color-sky: #97d9f8; /* the header and its sky */
+  --color-town: #1f5f8a; /* the rooftops and footer */
+  --color-sun: #ffd44f; /* a rare warm touch */
+  /* An anime's own color replaces this inside its cards: see lib/accent.ts. */
+  --color-accent: #6fcbf6;
 }
 
 @theme inline {
-  --color-ink: #0e1a20;
-  --color-panel: #17272f;
-  --color-line: #2a3e48;
-  --color-paper: #edf3f2;
-  --color-muted: #9db0b5;
+  /* The accent as text: the same hue, dark enough to read on the page. */
+  --color-accent-ink: oklch(from var(--color-accent) min(l, 0.48) c h);
   --font-sans: var(--font-body);
   --font-display: var(--font-heading);
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html {
@@ -24,12 +34,12 @@ html {
 }
 
 body {
-  background: var(--color-ink);
-  color: var(--color-paper);
+  background: var(--color-page);
+  color: var(--color-fg);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-fg);
   outline-offset: 3px;
 }
 
@@ -42,6 +52,21 @@ body {
   ::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* A flat shadow, like one sheet of paper lying on another. */
+@utility paper-shadow {
+  filter: drop-shadow(0 3px 0 var(--color-line));
+}
+
+/* Clouds wander a little and come back. */
+@utility drift {
+  animation: drift 40s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  to {
+    translate: 4rem 0;
   }
 }
 

@@ -6,9 +6,18 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { AnimeTicket } from "@/components/anime-ticket";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
+import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
 import { getHomeData, type HomeData } from "@/lib/anilist";
-import { displayTitle, plainDescription, scoreSummary } from "@/lib/format";
+import {
+  currentSeason,
+  displayTitle,
+  humanize,
+  nextSeason,
+  plainDescription,
+  scoreSummary,
+} from "@/lib/format";
+import { searchHref } from "@/lib/search";
 import { airingStub, premiereStub } from "@/lib/ticket";
 import type { AnimeSummary } from "@/lib/types";
 
@@ -33,16 +42,29 @@ async function Home() {
     console.error(error);
     return <LoadError />;
   }
-  const [featured, ...trending] = data.trending;
+  const [featured, ...others] = data.trending;
+  const current = currentSeason(new Date());
 
   return (
     <>
       <Masthead spotlight={data.spotlight} />
-      {featured && <Hero anime={featured} />}
-      <div className="mx-auto max-w-7xl space-y-14 px-4 pt-12 sm:px-6">
-        <Section id="trending" title="Trending now" isEmpty={!trending.length}>
+      <div className="relative mx-auto -mt-14 max-w-7xl space-y-16 px-4 sm:-mt-20 sm:px-6">
+        {featured && (
+          <section
+            aria-label="Trending now"
+            className="grid gap-6 lg:grid-cols-[1fr_22rem]"
+          >
+            <Featured anime={featured} />
+            <Chart anime={others.slice(0, CHART_SIZE)} />
+          </section>
+        )}
+        <Section
+          title="Also trending"
+          href="/search?sort=trending"
+          isEmpty={others.length <= CHART_SIZE}
+        >
           <div className={CARD_GRID}>
-            {trending.map((anime) => (
+            {others.slice(CHART_SIZE).map((anime) => (
               <AnimeCard
                 key={anime.id}
                 anime={anime}
@@ -52,10 +74,11 @@ async function Home() {
           </div>
         </Section>
         <Section
-          id="airing"
           title="Airing this season"
+          href={searchHref(current)}
           isEmpty={!data.airing.length}
         >
+          <Seasons current={current} />
           <div className={TICKET_GRID}>
             {data.airing.map((anime) => (
               <AnimeTicket
@@ -67,8 +90,8 @@ async function Home() {
           </div>
         </Section>
         <Section
-          id="upcoming"
           title="Coming next season"
+          href={searchHref(nextSeason(current))}
           isEmpty={!data.upcoming.length}
         >
           <div className={TICKET_GRID}>
@@ -86,56 +109,143 @@ async function Home() {
   );
 }
 
-function Hero({ anime }: { anime: AnimeSummary }) {
+/** The top trending anime: a poster with a ticket pasted over its corner. */
+function Featured({ anime }: { anime: AnimeSummary }) {
+  const picture = anime.bannerImage ?? anime.coverImage.extraLarge;
   return (
-    <section
-      className="relative isolate overflow-hidden"
+    <article
+      className="group relative flex flex-col"
       style={accentStyle(anime.coverImage.color)}
     >
-      {anime.bannerImage && (
-        <Image
-          src={anime.bannerImage}
-          alt=""
-          fill
-          preload
-          sizes="100vw"
-          className="-z-20 object-cover"
-        />
-      )}
-      <div className="absolute inset-0 -z-10 bg-linear-to-t from-ink via-ink/85 to-ink/50" />
-      <div className="mx-auto max-w-7xl px-4 pt-32 pb-10 sm:px-6 sm:pt-48">
-        <p className="font-semibold text-accent">Top trending anime</p>
-        <h2 className="mt-2 max-w-3xl font-display text-4xl font-extrabold text-balance sm:text-6xl">
-          {displayTitle(anime.title)}
-        </h2>
-        <p className="mt-4 line-clamp-3 max-w-2xl text-paper/90">
-          {plainDescription(anime.description)}
-        </p>
-        <Link
-          href={`/anime/${anime.id}`}
-          className="mt-6 inline-block rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:bg-paper"
-        >
-          View details
-        </Link>
+      <div className="relative min-h-56 flex-1 overflow-hidden rounded-xl border-6 border-panel bg-accent sm:min-h-80">
+        {picture && (
+          <Image
+            src={picture}
+            alt=""
+            fill
+            preload
+            sizes="(min-width: 1024px) 880px, 100vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        )}
       </div>
-    </section>
+      <div className={`${TICKET} -mt-10 ml-4 sm:-mt-20 sm:ml-10`}>
+        <TicketBody>
+          <div className="min-w-0 flex-1 p-5 sm:p-6">
+            <h2 className="line-clamp-2 font-display text-2xl leading-tight font-extrabold text-balance sm:text-3xl">
+              <Link
+                href={`/anime/${anime.id}`}
+                className="group-hover:text-accent-ink after:absolute after:inset-0"
+              >
+                {displayTitle(anime.title)}
+              </Link>
+            </h2>
+            <p className="mt-2 line-clamp-2 text-sm text-muted">
+              {plainDescription(anime.description) || "No synopsis yet."}
+            </p>
+          </div>
+        </TicketBody>
+        <TicketStub
+          stub={{
+            top: "Trending",
+            main: "No. 1",
+            bottom: scoreSummary(anime),
+          }}
+        />
+      </div>
+    </article>
+  );
+}
+
+const CHART_SIZE = 4;
+
+/** The runners-up, second place onwards. */
+function Chart({ anime }: { anime: AnimeSummary[] }) {
+  return (
+    <ol start={2} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+      {anime.map((item, index) => (
+        <li
+          key={item.id}
+          style={accentStyle(item.coverImage.color)}
+          className="group relative flex h-28 items-center gap-3 overflow-hidden rounded-lg bg-panel pr-4 shadow-[0_3px_0_var(--color-line)]"
+        >
+          <CutImage
+            src={item.coverImage.extraLarge}
+            color={item.coverImage.color}
+            sizes="96px"
+            className="h-full w-24"
+          />
+          <div className="min-w-0 flex-1">
+            <h3 className="line-clamp-2 leading-snug font-semibold">
+              <Link
+                href={`/anime/${item.id}`}
+                className="group-hover:text-accent-ink after:absolute after:inset-0"
+              >
+                {displayTitle(item.title)}
+              </Link>
+            </h3>
+            <p className="mt-1 text-sm text-muted">{scoreSummary(item)}</p>
+          </div>
+          <span
+            aria-hidden
+            className="font-display text-5xl font-black text-accent"
+          >
+            {index + 2}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+type AnimeSeason = ReturnType<typeof currentSeason>;
+
+/** Jump to the last few seasons, this one or the next. */
+function Seasons({ current }: { current: AnimeSeason }) {
+  const seasons = [nextSeason({ ...current, year: current.year - 1 })];
+  while (seasons.length < 5) seasons.push(nextSeason(seasons.at(-1)!));
+  return (
+    <nav aria-label="Seasons" className="mb-6 flex flex-wrap gap-2">
+      {seasons.map((season) => {
+        const isCurrent =
+          season.season === current.season && season.year === current.year;
+        return (
+          <Link
+            key={season.season + season.year}
+            href={searchHref(season)}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold hover:bg-fg hover:text-page ${isCurrent ? "bg-accent text-ink" : "bg-panel"}`}
+          >
+            {humanize(season.season)} {season.year}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
 function Section({
-  id,
   title,
+  href,
   isEmpty,
   children,
 }: {
-  id: string;
   title: string;
+  /** Where to see more of the same. */
+  href: string;
   isEmpty: boolean;
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-6">
-      <h2 className="mb-5 font-display text-2xl font-bold">{title}</h2>
+    <section>
+      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-6">
+        <h2 className="font-display text-3xl font-extrabold">{title}</h2>
+        <Link
+          href={href}
+          className="font-semibold underline hover:text-accent-ink"
+        >
+          See all
+        </Link>
+      </div>
       {isEmpty ? <p className="text-muted">Nothing listed yet.</p> : children}
     </section>
   );
@@ -145,8 +255,7 @@ function HomeSkeleton() {
   return (
     <div role="status" className="animate-pulse">
       <span className="sr-only">Loading anime</span>
-      <div className="h-64 bg-panel" />
-      <div className="mt-px h-96 bg-panel" />
+      <div className="h-96 bg-sky" />
       <div className={`mx-auto max-w-7xl px-4 pt-12 sm:px-6 ${CARD_GRID}`}>
         {Array.from({ length: 12 }, (_, i) => (
           <div key={i} className="aspect-[2/3] rounded-md bg-panel" />

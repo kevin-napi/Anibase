@@ -85,7 +85,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
 
   return (
     <article style={accentStyle(top[0]?.coverImage.color ?? null)}>
-      <div className={`relative bg-panel ${banner ? "h-48 sm:h-72" : "h-28"}`}>
+      <div className={`relative bg-sky ${banner ? "h-48 sm:h-72" : "h-28"}`}>
         {banner && (
           <Image
             src={banner}
@@ -115,7 +115,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                 {viewer?.id === userId && (
                   <Link
                     href="/account/profile"
-                    className="mt-5 inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-paper"
+                    className="mt-5 inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page"
                   >
                     Edit profile
                   </Link>
@@ -163,7 +163,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                   <AnimeCard anime={item} />
                   <span
                     aria-hidden
-                    className="pointer-events-none absolute -top-2 -left-2 grid size-12 -rotate-6 place-items-center bg-paper font-display text-2xl font-black text-ink [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]"
+                    className="pointer-events-none absolute -top-2 -left-2 grid size-12 -rotate-6 place-items-center bg-sun font-display text-2xl font-black text-ink [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]"
                   >
                     {index + 1}
                   </span>

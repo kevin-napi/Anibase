@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
-/** The panel color from globals.css: the lightest background accents sit on. */
-const PANEL = [0x17, 0x27, 0x2f];
+/** --color-ink from globals.css: the text that sits on accents. */
+const INK = [0x0f, 0x2f, 0x47];
 const MIN_CONTRAST = 4.5; // WCAG AA for normal text
 
 function luminance(rgb: number[]) {
@@ -13,13 +13,13 @@ function luminance(rgb: number[]) {
 }
 
 /**
- * A cover's main color, lightened just enough to read as text on our dark
- * backgrounds and to carry dark text as a button. Null if there's no color.
+ * A cover's main color, lightened just enough to carry dark text. Null if
+ * there's no color.
  */
 export function readableAccent(color: string | null): string | null {
   if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return null;
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  const needed = MIN_CONTRAST * (luminance(PANEL) + 0.05) - 0.05;
+  const needed = MIN_CONTRAST * (luminance(INK) + 0.05) - 0.05;
 
   let result = rgb;
   for (let white = 0.05; luminance(result) < needed; white += 0.05) {

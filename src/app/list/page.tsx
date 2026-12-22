@@ -74,7 +74,7 @@ async function List({
             key={option}
             href={listHref(option)}
             aria-current={option === status ? "page" : undefined}
-            className="-mb-px border-b-2 border-transparent py-2 text-muted hover:text-paper aria-[current]:border-accent aria-[current]:font-semibold aria-[current]:text-paper"
+            className="-mb-px border-b-2 border-transparent py-2 text-muted hover:text-fg aria-[current]:border-accent aria-[current]:font-semibold aria-[current]:text-fg"
           >
             {STATUS_LABELS[option]} {counts[option] ?? 0}
           </Link>
@@ -90,7 +90,7 @@ async function List({
       {entries.length === 0 ? (
         <p className="mt-8">
           Nothing here yet.{" "}
-          <Link href="/search" className="underline hover:text-accent">
+          <Link href="/search" className="underline hover:text-accent-ink">
             Find something to add
           </Link>
         </p>
@@ -190,7 +190,7 @@ function Row({
           ) : (
             <Link
               href={`/anime/${animeId}`}
-              className="line-clamp-2 font-display text-lg leading-tight font-bold group-hover:text-accent after:absolute after:inset-0"
+              className="line-clamp-2 font-display text-lg leading-tight font-bold group-hover:text-accent-ink after:absolute after:inset-0"
             >
               {title}
             </Link>

@@ -64,7 +64,7 @@ async function MediaDetails({ kind, params }: Props) {
   return (
     <article style={accentStyle(anime.coverImage.color)}>
       <div
-        className={`relative bg-panel ${anime.bannerImage ? "h-48 sm:h-80" : "h-32"}`}
+        className={`relative bg-sky ${anime.bannerImage ? "h-48 sm:h-80" : "h-32"}`}
       >
         {anime.bannerImage && (
           <Image
@@ -104,13 +104,16 @@ async function MediaDetails({ kind, params }: Props) {
               <div className="mt-auto flex flex-wrap gap-x-6 gap-y-2">
                 {anime.trailer?.site === "youtube" && anime.trailer.id && (
                   <a
-                    className="underline hover:text-accent"
+                    className="underline hover:text-accent-ink"
                     href={`https://www.youtube.com/watch?v=${encodeURIComponent(anime.trailer.id)}`}
                   >
                     Watch the trailer
                   </a>
                 )}
-                <a className="underline hover:text-accent" href={anime.siteUrl}>
+                <a
+                  className="underline hover:text-accent-ink"
+                  href={anime.siteUrl}
+                >
                   View on AniList
                 </a>
               </div>
@@ -128,8 +131,8 @@ async function MediaDetails({ kind, params }: Props) {
           </Suspense>
         </div>
 
-        <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-[1fr_200px]">
-          <div className="min-w-0">
+        <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-[220px_1fr]">
+          <div className="min-w-0 md:order-last">
             {kind === "anime" && (
               <Suspense fallback={<div className="mb-8 h-44" />}>
                 <ListPanel animeId={anime.id} episodes={anime.episodes} />
@@ -209,7 +212,7 @@ function Facts({ kind, anime }: { kind: MediaKind; anime: MediaDetail }) {
     ["On lists", anime.popularity?.toLocaleString("en-US")],
   ];
   return (
-    <dl className="grid grid-cols-2 content-start gap-4 text-sm md:grid-cols-1">
+    <dl className="grid grid-cols-2 gap-4 self-start rounded-lg bg-panel p-5 text-sm shadow-[0_3px_0_var(--color-line)] md:grid-cols-1">
       {facts.map(
         ([label, value]) =>
           value && (
@@ -232,7 +235,7 @@ function Characters({ edges }: Pick<MediaDetail["characters"], "edges">) {
         {edges.map(({ node, role, voiceActors }) => (
           <li
             key={node.id}
-            className="group relative flex overflow-hidden rounded-lg bg-panel"
+            className="group relative flex overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]"
           >
             <CutImage
               src={node.image.large}
@@ -243,7 +246,7 @@ function Characters({ edges }: Pick<MediaDetail["characters"], "edges">) {
               <p className="font-semibold">
                 <Link
                   href={`/character/${node.id}`}
-                  className="hover:text-accent after:absolute after:inset-0"
+                  className="hover:text-accent-ink after:absolute after:inset-0"
                 >
                   {node.name.full}
                 </Link>
@@ -254,7 +257,7 @@ function Characters({ edges }: Pick<MediaDetail["characters"], "edges">) {
                   Voiced by{" "}
                   <Link
                     href={`/voice-actor/${voiceActors[0].id}`}
-                    className="relative z-10 underline hover:text-accent"
+                    className="relative z-10 underline hover:text-accent-ink"
                   >
                     {voiceActors[0].name.full}
                   </Link>
@@ -274,7 +277,7 @@ function DetailSkeleton() {
       <span className="sr-only">Loading anime details</span>
       <div className="h-48 bg-panel sm:h-80" />
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="relative -mt-20 h-72 rounded-lg border border-ink bg-panel sm:-mt-28 sm:h-80" />
+        <div className="relative -mt-20 h-72 rounded-lg border border-ink/35 bg-panel sm:-mt-28 sm:h-80" />
       </div>
     </div>
   );

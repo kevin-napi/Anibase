@@ -50,7 +50,7 @@ async function Search(props: Props) {
           placeholder="Search by name"
           className="min-w-0 flex-1 rounded-md border border-line bg-panel px-4 py-2.5 placeholder:text-muted"
         />
-        <button className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:bg-paper">
+        <button className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:bg-fg hover:text-page">
           Search
         </button>
       </Form>
@@ -133,7 +133,7 @@ export function PersonCard({
 }) {
   return (
     <Link href={href} className="group block">
-      <div className="relative aspect-[3/4] overflow-hidden rounded-md bg-panel ring-accent transition-shadow group-hover:ring-3">
+      <div className="relative aspect-[3/4] overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)] transition duration-300 group-hover:-translate-y-1 group-hover:-rotate-1 group-hover:shadow-[0_7px_0_var(--color-accent)]">
         {person.image && (
           <Image
             src={person.image}
@@ -144,7 +144,7 @@ export function PersonCard({
           />
         )}
       </div>
-      <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-accent">
+      <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-accent-ink">
         {person.name}
       </h3>
       {note && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{note}</p>}

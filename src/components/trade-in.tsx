@@ -14,9 +14,9 @@ import { CardReveal } from "./card-reveal";
 import { rarityStyle } from "./character-card";
 
 const PRIMARY =
-  "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-paper disabled:opacity-50";
+  "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-50";
 const SECONDARY =
-  "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent";
+  "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink";
 
 const OFFLINE = {
   error: "We couldn't reach Anibase. Check your connection.",
@@ -117,7 +117,7 @@ export function TradeIn({ available }: Props) {
                     className="group block w-full cursor-pointer text-left disabled:cursor-default disabled:opacity-40"
                   >
                     <span
-                      className={`relative block aspect-[3/4] overflow-hidden rounded-md border-b-4 border-accent bg-panel ${isPicked ? "ring-4 ring-paper" : ""}`}
+                      className={`relative block aspect-[3/4] overflow-hidden rounded-md border-b-4 border-accent bg-panel ${isPicked ? "ring-4 ring-fg" : ""}`}
                     >
                       <Image
                         src={card.image}
@@ -127,7 +127,7 @@ export function TradeIn({ available }: Props) {
                         className={`object-cover ${isPicked ? "opacity-40" : ""}`}
                       />
                       {card.isSpare && (
-                        <span className="absolute top-1.5 left-1.5 rounded-full bg-ink px-2 py-0.5 text-xs font-semibold">
+                        <span className="absolute top-1.5 left-1.5 rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-white">
                           Spare
                         </span>
                       )}
@@ -143,7 +143,7 @@ export function TradeIn({ available }: Props) {
                     <span className="mt-1.5 line-clamp-2 text-sm leading-tight font-semibold wrap-anywhere">
                       {card.name}
                     </span>
-                    <span className="mt-0.5 block text-xs text-accent">
+                    <span className="mt-0.5 block text-xs text-accent-ink">
                       {RARITY_INFO[card.rarity].label}
                     </span>
                   </button>
@@ -151,7 +151,7 @@ export function TradeIn({ available }: Props) {
               );
             })}
           </ul>
-          <div className="sticky bottom-0 z-20 mt-5 flex flex-wrap items-center gap-3 bg-ink py-4">
+          <div className="sticky bottom-0 z-20 mt-5 flex flex-wrap items-center gap-3 bg-page py-4">
             <button
               disabled={!isFull || isPending}
               onClick={trade}

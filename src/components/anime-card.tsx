@@ -17,7 +17,7 @@ export function AnimeCard({ anime, kind = "anime", meta }: Props) {
     <div style={accentStyle(coverImage.color)}>
       <Link href={`/${kind}/${id}`} className="group block">
         <div
-          className="relative aspect-[2/3] overflow-hidden rounded-md bg-panel ring-accent transition-shadow group-hover:ring-3"
+          className="relative aspect-[2/3] overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)] transition duration-300 group-hover:-translate-y-1 group-hover:-rotate-1 group-hover:shadow-[0_7px_0_var(--color-accent)]"
           style={{ backgroundColor: coverImage.color ?? undefined }}
         >
           {coverImage.extraLarge && (
@@ -30,7 +30,7 @@ export function AnimeCard({ anime, kind = "anime", meta }: Props) {
             />
           )}
         </div>
-        <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-accent">
+        <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-accent-ink">
           {displayTitle(title)}
         </h3>
         {meta && <p className="mt-0.5 text-sm text-muted">{meta}</p>}

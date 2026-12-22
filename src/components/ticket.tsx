@@ -4,13 +4,13 @@ import type { Stub } from "@/lib/ticket";
 
 // A ticket is a flex container holding a TicketBody and then a stub. The stub
 // is at the end on wide screens and along the bottom on phones.
-export const TICKET = "relative flex flex-col sm:flex-row";
+export const TICKET = "paper-shadow relative flex flex-col sm:flex-row";
 
 const STUB =
-  "ticket-stub flex shrink-0 items-baseline justify-center gap-2 rounded-b-lg border-t-2 border-dashed border-ink bg-accent px-3 py-2 text-center text-ink sm:w-32 sm:flex-col sm:items-center sm:gap-0 sm:rounded-r-lg sm:rounded-bl-none sm:border-t-0 sm:border-l-2";
+  "ticket-stub flex shrink-0 items-baseline justify-center gap-2 rounded-b-lg border-t-2 border-dashed border-ink/35 bg-accent px-3 py-2 text-center text-ink sm:w-32 sm:flex-col sm:items-center sm:gap-0 sm:rounded-r-lg sm:rounded-bl-none sm:border-t-0 sm:border-l-2";
 
 /** For a stub that is a button: it tilts on hover and tears off when used. */
-export const TEAR_STUB = `${STUB} relative origin-top-left cursor-pointer transition duration-300 hover:rotate-1 hover:bg-paper focus-visible:-outline-offset-6! focus-visible:outline-ink! disabled:translate-y-2 disabled:rotate-2 disabled:opacity-50 sm:origin-bottom-left sm:hover:rotate-3 sm:disabled:translate-x-3 sm:disabled:translate-y-0 sm:disabled:rotate-6`;
+export const TEAR_STUB = `${STUB} relative origin-top-left cursor-pointer transition duration-300 hover:rotate-1 hover:bg-fg hover:text-page focus-visible:-outline-offset-6! focus-visible:outline-ink! disabled:translate-y-2 disabled:rotate-2 disabled:opacity-50 sm:origin-bottom-left sm:hover:rotate-3 sm:disabled:translate-x-3 sm:disabled:translate-y-0 sm:disabled:rotate-6`;
 
 export function TicketBody({ children }: { children: ReactNode }) {
   return (

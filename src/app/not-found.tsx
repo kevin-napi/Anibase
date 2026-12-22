@@ -6,7 +6,10 @@ export default function NotFound() {
       <h1 className="font-display text-3xl font-bold">
         We couldn&apos;t find that page
       </h1>
-      <Link href="/" className="mt-4 inline-block underline hover:text-accent">
+      <Link
+        href="/"
+        className="mt-4 inline-block underline hover:text-accent-ink"
+      >
         Back to the home page
       </Link>
     </div>

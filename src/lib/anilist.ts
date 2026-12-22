@@ -86,7 +86,7 @@ export async function getHomeData(): Promise<HomeData> {
     spotlight: Page<SpotlightShow>;
   }>(
     `query ($season: MediaSeason, $year: Int, $nextSeason: MediaSeason, $nextYear: Int) {
-      trending: Page(perPage: 13) {
+      trending: Page(perPage: 17) {
         media(type: ANIME, isAdult: false, sort: TRENDING_DESC) { ...summary }
       }
       airing: Page(perPage: 12) {

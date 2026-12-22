@@ -18,7 +18,7 @@ import { PROVIDER_LABELS, PROVIDERS } from "@/lib/providers";
 export const metadata: Metadata = { title: "Your account" };
 
 const BUTTON =
-  "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent";
+  "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink";
 
 export default function AccountPage({ searchParams }: PageProps<"/account">) {
   return (
@@ -118,7 +118,7 @@ async function Account({
       </ul>
 
       <details className="mt-12">
-        <summary className="cursor-pointer text-muted hover:text-paper">
+        <summary className="cursor-pointer text-muted hover:text-fg">
           Delete account
         </summary>
         <p className="mt-3">
@@ -126,7 +126,7 @@ async function Account({
           it. It can&apos;t be undone.
         </p>
         <form action={deleteAccount} className="mt-4">
-          <button className="rounded-md bg-red-700 px-4 py-2 font-semibold hover:bg-red-600">
+          <button className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600">
             Permanently delete my account
           </button>
         </form>

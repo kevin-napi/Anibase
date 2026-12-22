@@ -63,7 +63,7 @@ async function Lineup({ searchParams }: Props) {
             href={lineupHref(key, 1, showAll)}
             aria-current={key === rarity ? "page" : undefined}
             style={rarityStyle(key)}
-            className="rounded-full bg-panel px-4 py-1.5 font-semibold text-accent hover:bg-accent hover:text-ink aria-[current]:bg-accent aria-[current]:text-ink"
+            className="rounded-full bg-panel px-4 py-1.5 font-semibold text-accent-ink hover:bg-accent hover:text-ink aria-[current]:bg-accent aria-[current]:text-ink"
           >
             {RARITY_INFO[key].label}
           </Link>
@@ -75,7 +75,7 @@ async function Lineup({ searchParams }: Props) {
         </p>
         <Link
           href={lineupHref(rarity, page, !showAll)}
-          className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent"
+          className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink"
         >
           {showAll ? "Hide who I haven't found" : "Spoil it, show everyone"}
         </Link>
@@ -160,7 +160,7 @@ async function Characters({
         ) : (
           <Link
             href="/sign-in?next=/box"
-            className="underline hover:text-accent"
+            className="underline hover:text-accent-ink"
           >
             Sign in to start finding them
           </Link>
@@ -189,17 +189,17 @@ async function Characters({
 /** A face-down ticket that only gives away the series. */
 function MysteryCard({ series }: { series: Title }) {
   return (
-    <article className="ticket-tall flex h-full flex-col">
+    <article className="ticket-tall paper-shadow flex h-full flex-col">
       <div
         aria-hidden
         className="ticket-body grid aspect-[3/4] place-items-center rounded-t-lg bg-panel"
       >
-        <span className="grid size-20 -rotate-6 place-items-center bg-ink font-display text-5xl font-black text-accent [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]">
+        <span className="grid size-20 -rotate-6 place-items-center bg-accent font-display text-5xl font-black text-ink [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]">
           ?
         </span>
       </div>
-      <div className="ticket-stub flex-1 rounded-b-lg border-t-2 border-dashed border-ink bg-panel px-3 py-3">
-        <h3 className="text-xs font-semibold text-accent">
+      <div className="ticket-stub flex-1 rounded-b-lg border-t-2 border-dashed border-ink/35 bg-panel px-3 py-3">
+        <h3 className="text-xs font-semibold text-accent-ink">
           Not found yet, from
         </h3>
         <p className="mt-0.5 line-clamp-2 leading-tight font-semibold">

@@ -14,7 +14,7 @@ export function GenrePills({ genres, kind, limit }: Props) {
         <li key={genre}>
           <Link
             href={searchHref({ genre }, kind)}
-            className="block rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-ink transition-colors hover:bg-paper"
+            className="block rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-ink transition-colors hover:bg-fg hover:text-page"
           >
             {genre}
           </Link>

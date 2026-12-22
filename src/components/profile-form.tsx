@@ -130,7 +130,7 @@ export function ProfileForm({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           disabled={isPending}
-          className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:bg-paper disabled:opacity-60"
+          className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60"
         >
           {profile ? "Save profile" : "Create public profile"}
         </button>
@@ -170,7 +170,7 @@ function PictureOption({
   return (
     <label
       title={label}
-      className="relative size-18 cursor-pointer overflow-hidden rounded-lg bg-panel ring-accent has-checked:ring-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-paper"
+      className="relative size-18 cursor-pointer overflow-hidden rounded-lg bg-panel ring-accent has-checked:ring-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-fg"
     >
       <input
         type="radio"

@@ -44,7 +44,7 @@ async function SignInOptions({
             key={provider}
             name="provider"
             value={provider}
-            className="rounded-md bg-paper px-5 py-3 font-semibold text-ink hover:bg-accent"
+            className="rounded-md bg-ink px-5 py-3 font-semibold text-white hover:bg-accent hover:text-ink"
           >
             Continue with {PROVIDER_LABELS[provider]}
           </button>
