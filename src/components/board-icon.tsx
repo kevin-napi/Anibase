@@ -1,0 +1,140 @@
+import type { ReactNode } from "react";
+
+/** Paper cut-outs on a 40 by 40 sheet, by board id. */
+const ICONS: Record<string, ReactNode> = {
+  // A television with rabbit ears.
+  anime: (
+    <>
+      <path
+        d="m13 4 7 8 7-8"
+        className="fill-none stroke-ink stroke-3 [stroke-linecap:round]"
+      />
+      <rect x="4" y="11" width="32" height="23" rx="4" className="fill-ink" />
+      <rect x="8" y="15" width="24" height="15" rx="2" className="fill-white" />
+      <path d="M17 18v9l8-4.5z" className="fill-sun" />
+    </>
+  ),
+  // An open book with panels.
+  manga: (
+    <>
+      <path d="M3 9h34v25H3z" className="fill-ink" />
+      <path d="M6 6q8 0 14 4v21q-6-4-14-4z" className="fill-white" />
+      <path d="M34 6q-8 0-14 4v21q6-4 14-4z" className="fill-white" />
+      <path d="M9 10q5 .5 8 2v5q-3-1.5-8-2z" className="fill-sun" />
+      <path
+        d="M9 19q5 .5 8 2v4q-3-1.5-8-2zM31 10q-5 .5-8 2v13q3-1.5 8-2z"
+        className="fill-ink"
+      />
+      <path d="M20 10v21" className="stroke-ink stroke-2" />
+    </>
+  ),
+  // A rosette.
+  recommendations: (
+    <>
+      <path
+        d="m12 21-5 15 6-2 4 4 4-14zM28 21l5 15-6-2-4 4-4-14z"
+        className="fill-white"
+      />
+      <circle cx="20" cy="15" r="13" className="fill-ink" />
+      <path
+        d="m20 6 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L20 19.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"
+        className="fill-sun"
+      />
+    </>
+  ),
+  // A pencil and the line it drew.
+  creations: (
+    <>
+      <path
+        d="M5 35q7-6 12-1t18-2"
+        className="fill-none stroke-white stroke-3 [stroke-linecap:round]"
+      />
+      <path d="m9 29 2-9 7 7z" className="fill-white" />
+      <path d="m9 29 .8-3.6 2.8 2.8z" className="fill-ink" />
+      <path d="m11 20 14-14 7 7-14 14z" className="fill-sun" />
+      <path d="m25 6 2-2q2-1.5 4 0l3 3q1.5 2 0 4l-2 2z" className="fill-ink" />
+    </>
+  ),
+  // A game pad with a music note above it.
+  "games-and-music": (
+    <>
+      <path
+        d="M18 3v9.5a3.5 3.5 0 1 0 2.5 3.3V7l6 1.5V5z"
+        className="fill-white"
+      />
+      <path
+        d="M11 17h18q6 0 7 9t-4 10q-3 0-6-5H14q-3 5-6 5-5-1-4-10t7-9z"
+        className="fill-ink"
+      />
+      <path d="M11 20h3v3h3v3h-3v3h-3v-3H8v-3h3z" className="fill-white" />
+      <circle cx="26" cy="26.5" r="2" className="fill-sun" />
+      <circle cx="30" cy="22.5" r="2" className="fill-sun" />
+    </>
+  ),
+  // A rice ball.
+  "off-topic": (
+    <>
+      <path
+        d="M20 4q4 0 7 5l8 15q4 10-6 11H11Q1 34 5 24L13 9q3-5 7-5z"
+        className="fill-white"
+      />
+      <path d="M13 24h14v11H13z" className="fill-ink" />
+      <circle cx="15.5" cy="17.5" r="1.8" className="fill-ink" />
+      <circle cx="24.5" cy="17.5" r="1.8" className="fill-ink" />
+      <path
+        d="M18 19q2 2 4 0"
+        className="fill-none stroke-ink stroke-2 [stroke-linecap:round]"
+      />
+    </>
+  ),
+  // A megaphone.
+  announcements: (
+    <>
+      <path d="M10 24h7l2 11h-6z" className="fill-white" />
+      <path d="M5 14h11v12H5q-2 0-2-2v-8q0-2 2-2z" className="fill-sun" />
+      <path d="M14 14 30 5v30l-16-9z" className="fill-ink" />
+      <path
+        d="M34 15q3 5 0 10"
+        className="fill-none stroke-white stroke-3 [stroke-linecap:round]"
+      />
+    </>
+  ),
+  // A speech bubble that smiles.
+  introductions: (
+    <>
+      <path
+        d="M9 5h22q6 0 6 6v12q0 6-6 6H20l-9 8v-8H9q-6 0-6-6V11q0-6 6-6z"
+        className="fill-ink"
+      />
+      <circle cx="14" cy="14" r="2.2" className="fill-white" />
+      <circle cx="26" cy="14" r="2.2" className="fill-white" />
+      <path d="M12 19h16q-2 6-8 6t-8-6z" className="fill-sun" />
+    </>
+  ),
+  // A light bulb.
+  feedback: (
+    <>
+      <path
+        d="M20 3a12 12 0 0 1 7 21.7V28H13v-3.3A12 12 0 0 1 20 3z"
+        className="fill-sun"
+      />
+      <path
+        d="m16 16 4 4 4-4M20 20v8"
+        className="fill-none stroke-ink stroke-2 [stroke-linecap:round]"
+      />
+      <path d="M13 28h14v4q0 5-7 5t-7-5z" className="fill-ink" />
+      <path d="M13 31h14v2H13z" className="fill-white" />
+    </>
+  ),
+};
+
+/** The picture next to a board's name. */
+export function BoardIcon({ board }: { board: string }) {
+  return (
+    <span className="grid size-13 shrink-0 place-items-center rounded-lg bg-accent">
+      <svg aria-hidden viewBox="0 0 40 40" className="size-9">
+        {ICONS[board]}
+      </svg>
+    </span>
+  );
+}
