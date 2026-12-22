@@ -57,6 +57,7 @@ apps.
   favorite counts, and some of the top characters feel out of place. Look into
   blending in a second source, such as MyAnimeList favorites, or votes from
   Anibase members.
+- **Dark mode** for the whole site.
 
 ## Data rules
 
