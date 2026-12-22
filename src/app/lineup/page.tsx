@@ -198,7 +198,7 @@ function MysteryCard({ series }: { series: Title }) {
           ?
         </span>
       </div>
-      <div className="ticket-stub flex-1 rounded-b-lg border-t-2 border-dashed border-ink/35 bg-panel px-3 py-3">
+      <div className="ticket-stub flex-1 rounded-b-lg border-t-2 border-dashed border-fg/35 bg-panel px-3 py-3">
         <h3 className="text-xs font-semibold text-accent-ink">
           Not found yet, from
         </h3>

@@ -1,32 +1,62 @@
 @import "tailwindcss";
 
 /*
- * The palette. Every color on the site comes from here, so a new theme only
- * means changing these values (and INK in lib/accent.ts to match --color-ink).
+ * The palette. Every color on the site comes from here, by day and by night, so
+ * a new theme only means changing these values (and INK in lib/accent.ts to
+ * match --color-ink).
  */
 @theme {
-  --color-page: #e4f4fd; /* behind everything */
-  --color-panel: #ffffff; /* cards, tickets and fields */
-  --color-line: #b9ddf0; /* borders and paper shadows */
-  --color-fg: #0f2f47; /* text */
-  --color-muted: #456579; /* quieter text */
-  --color-ink: #0f2f47; /* text on accents; always dark */
-  --color-sky: #97d9f8; /* the header and its sky */
-  --color-town: #1f5f8a; /* the rooftops and footer */
-  --color-sun: #ffd44f; /* a rare warm touch */
+  /* Behind everything. */
+  --color-page: light-dark(#e4f4fd, #0c1c2e);
+  /* Cards, tickets and fields. */
+  --color-panel: light-dark(#ffffff, #18304a);
+  /* Borders and paper shadows. */
+  --color-line: light-dark(#b9ddf0, #2f5070);
+  --color-fg: light-dark(#0f2f47, #e6f3fc);
+  /* Quieter text. */
+  --color-muted: light-dark(#456579, #a3bfd4);
+  /* The header and its sky. */
+  --color-sky: light-dark(#97d9f8, #1b3f66);
+  --color-cloud: light-dark(#ffffff, #4d779f);
+  /* The rooftops and footer. */
+  --color-town: light-dark(#1f5f8a, #06111d);
+
+  /* Day and night alike: text on accents, a rare warm touch, and the accent. */
+  --color-ink: #0f2f47;
+  --color-sun: #ffd44f;
   /* An anime's own color replaces this inside its cards: see lib/accent.ts. */
   --color-accent: #6fcbf6;
 }
 
 @theme inline {
-  /* The accent as text: the same hue, dark enough to read on the page. */
-  --color-accent-ink: oklch(from var(--color-accent) min(l, 0.48) c h);
+  /* The accent as text: the same hue, dark or light enough to read. */
+  --color-accent-ink: light-dark(
+    oklch(from var(--color-accent) min(l, 0.48) c h),
+    oklch(from var(--color-accent) max(l, 0.78) c h)
+  );
   --font-sans: var(--font-body);
   --font-display: var(--font-heading);
 }
 
+/* Follows the device until someone uses the switch in the header. */
 :root {
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
   color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+@custom-variant dark {
+  :root[data-theme="dark"] & {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) & {
+      @slot;
+    }
+  }
 }
 
 html {

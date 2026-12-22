@@ -21,7 +21,7 @@ export async function UserMenu() {
     return (
       <Link
         href="/sign-in"
-        className="rounded-md bg-ink px-3 py-1.5 text-sm font-semibold text-white hover:bg-white hover:text-ink"
+        className="rounded-md bg-fg px-3 py-1.5 text-sm font-semibold text-page hover:bg-panel hover:text-fg"
       >
         Sign in
       </Link>
@@ -38,7 +38,7 @@ export async function UserMenu() {
     ? await pictureUrl(profile.picture, user.image).catch(orFallback(null))
     : user.image;
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-3 sm:gap-4">
       <Link
         href="/box"
         className="relative text-sm font-semibold hover:underline"

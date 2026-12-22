@@ -40,8 +40,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 6. **Seasonal calendar:** what airs on which day (done)
 7. **Public profiles:** change your picture and description, pick your top 5
    favorite anime, and show off your list and character collection (done)
-8. **Design:** a paper cut-out sky and town in light blue; every color lives in
-   `src/app/globals.css` (done)
+8. **Design:** a paper cut-out sky and town in light blue, with a
+   night version for dark mode; every color lives in `src/app/globals.css` (done)
 
 ### Going live
 
@@ -50,14 +50,6 @@ storage between servers, such as Vercel. Set every variable from `.env.example`
 there, with `BETTER_AUTH_URL` as the live address and a new
 `BETTER_AUTH_SECRET`. Then add the live redirect URLs to the Discord and Google
 apps.
-
-### Future notes
-
-- **Better character popularity.** Rankings and card rarities use AniList's
-  favorite counts, and some of the top characters feel out of place. Look into
-  blending in a second source, such as MyAnimeList favorites, or votes from
-  Anibase members.
-- **Dark mode** for the whole site.
 
 ## Data rules
 

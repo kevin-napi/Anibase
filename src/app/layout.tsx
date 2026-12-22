@@ -4,7 +4,9 @@ import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Town } from "@/components/scenery";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const heading = Bricolage_Grotesque({
@@ -31,9 +33,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${heading.variable} ${body.variable} h-full antialiased`}
+      suppressHydrationWarning // The script below may add data-theme.
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col font-sans">
-        <header className="relative z-10 bg-sky text-ink">
+        <header className="relative z-10 bg-sky text-fg">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
             <Link href="/" className="font-display text-2xl font-extrabold">
               Anibase
@@ -41,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Form
               action="/search"
               role="search"
-              className="order-last w-full sm:order-none sm:w-64"
+              className="order-last w-full sm:order-none sm:w-52 xl:w-64"
             >
               <input
                 type="search"
@@ -63,7 +69,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </Link>
               ))}
             </nav>
-            <div className="ml-auto flex h-9 min-w-9 items-center lg:ml-0">
+            <div className="ml-auto flex h-9 min-w-9 items-center gap-3 lg:ml-0 lg:gap-4">
+              <ThemeToggle />
               <Suspense>
                 <UserMenu />
               </Suspense>

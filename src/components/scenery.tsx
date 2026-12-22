@@ -1,5 +1,38 @@
 /** Paper cut-outs of an anime summer: clouds up top, a quiet town below. */
 
+// Places in the night sky, clear of the logo and staying put at any width.
+const STARS = [
+  "top-[12%] left-[3%] size-3",
+  "top-[52%] left-[9%] size-2 max-sm:hidden",
+  "top-[7%] left-[24%] size-2",
+  "top-[16%] left-[37%] size-3 max-sm:hidden",
+  "top-[8%] right-[30%] size-2",
+  "top-[62%] right-[13%] size-3 max-sm:hidden",
+  "top-[14%] right-[3%] size-2",
+];
+
+function NightSky() {
+  return (
+    <div className="hidden text-sun dark:block">
+      <svg
+        viewBox="0 0 24 24"
+        className="absolute top-1 right-[12%] w-12 -rotate-12 fill-current sm:top-8 sm:w-24"
+      >
+        <path d="M20 14.2A8.5 8.5 0 0 1 9.8 4a8.5 8.5 0 1 0 10.2 10.2z" />
+      </svg>
+      {STARS.map((place) => (
+        <svg
+          key={place}
+          viewBox="0 0 20 20"
+          className={`absolute fill-current ${place}`}
+        >
+          <path d="M10 0l2.6 7.4L20 10l-7.4 2.6L10 20l-2.6-7.4L0 10l7.4-2.6z" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
 function Cloud({ className }: { className: string }) {
   return (
     <svg viewBox="0 0 220 90" className={`absolute ${className}`}>
@@ -15,16 +48,16 @@ function Cloud({ className }: { className: string }) {
 export function Clouds() {
   return (
     <div aria-hidden className="absolute inset-0 -z-10">
-      <Cloud className="drift top-6 left-[4%] w-40 text-white/60 sm:w-64" />
-      <Cloud className="drift top-24 right-[6%] w-48 text-white/70 [animation-direction:alternate-reverse] sm:w-80" />
-      <Cloud className="drift top-2 right-[34%] w-24 text-white/50 sm:w-36" />
+      <NightSky />
+      <Cloud className="drift top-6 left-[4%] w-40 text-cloud/60 sm:w-64" />
+      <Cloud className="drift top-24 right-[6%] w-48 text-cloud/70 [animation-direction:alternate-reverse] sm:w-80" />
+      <Cloud className="drift top-2 right-[34%] w-24 text-cloud/50 sm:w-36" />
       <svg
         viewBox="0 0 1440 170"
         className="absolute bottom-0 left-1/2 w-full min-w-[900px] -translate-x-1/2"
       >
         <path
-          fill="white"
-          fillOpacity="0.65"
+          className="fill-cloud/65"
           d="M0 170V92a70 70 0 0 1 104-30 84 84 0 0 1 150-14 66 66 0 0 1 98 36 90 90 0 0 1 158 8 60 60 0 0 1 96-6 96 96 0 0 1 172-28 72 72 0 0 1 112 30 88 88 0 0 1 154-22 64 64 0 0 1 104 26 92 92 0 0 1 162-30 74 74 0 0 1 130 32v76z"
         />
         <path
@@ -70,6 +103,11 @@ export function Town() {
         {/* Someone's still up. */}
         <g className="fill-sun">
           <path d="M382 156h12v14h-12zM408 156h12v14h-12zM884 160h13v14h-13zM1352 158h13v14h-13z" />
+          {/* At night, so is everyone else. */}
+          <path
+            className="hidden dark:block"
+            d="M52 190h12v13H52zM200 190h12v13h-12zM222 190h12v13h-12zM536 190h12v13h-12zM735 186h12v13h-12zM918 160h13v14h-13zM1032 188h12v13h-12zM1218 188h12v13h-12zM1378 158h13v14h-13zM1378 184h13v14h-13z"
+          />
         </g>
       </svg>
     </div>

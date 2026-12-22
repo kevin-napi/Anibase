@@ -277,7 +277,7 @@ function DetailSkeleton() {
       <span className="sr-only">Loading anime details</span>
       <div className="h-48 bg-panel sm:h-80" />
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="relative -mt-20 h-72 rounded-lg border border-ink/35 bg-panel sm:-mt-28 sm:h-80" />
+        <div className="relative -mt-20 h-72 rounded-lg border border-fg/35 bg-panel sm:-mt-28 sm:h-80" />
       </div>
     </div>
   );
