@@ -42,7 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col font-sans">
         <header className="relative z-10 bg-sky text-fg">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 px-4 py-4 sm:gap-x-6 sm:px-6 lg:gap-x-5 xl:gap-x-6">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 px-4 py-4 sm:gap-x-6 sm:px-6 lg:gap-x-4 xl:gap-x-6">
             <Link
               href="/"
               className="flex items-center gap-1.5 font-display text-xl font-extrabold sm:gap-2 sm:text-2xl"
@@ -54,7 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Form
               action="/search"
               role="search"
-              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-32 xl:w-64"
+              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-36 xl:w-64"
             >
               <input
                 type="search"
