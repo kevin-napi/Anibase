@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { getAnime } from "./anilist";
 import { getCurrentUser } from "./auth";
 import { isAnimeId, normalizeEntry, type ListEntry } from "./list";
-import { addEpisode, deleteEntry, saveEntry } from "./list-data";
+import { addEpisode, deleteEntry, saveEntry, undoEpisode } from "./list-data";
 
 export type ListResult = { entry: ListEntry | null } | { error: string };
 
@@ -45,20 +45,39 @@ export async function removeFromList(animeId: number): Promise<ListResult> {
   }
 }
 
-export async function watchedNextEpisode(
-  animeId: number,
-): Promise<{ error?: string }> {
+export async function watchedNextEpisode(animeId: number): Promise<ListResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   if (!isAnimeId(animeId)) return FAILED;
   try {
     const anime = await getAnime(animeId);
     if (!anime) return FAILED;
-    await addEpisode(user.id, animeId, anime.episodes);
+    const entry = await addEpisode(user.id, animeId, anime.episodes);
     refresh();
-    return {};
+    return { entry };
   } catch (error) {
     console.error("Could not add an episode", error);
+    return FAILED;
+  }
+}
+
+export async function undoWatchedEpisode(
+  animeId: number,
+  episode: number,
+): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  if (!isAnimeId(animeId) || !Number.isInteger(episode) || episode < 1) {
+    return FAILED;
+  }
+  try {
+    const undone = await undoEpisode(user.id, animeId, episode);
+    refresh();
+    return undone
+      ? {}
+      : { error: "This show has changed since, so it can't be undone here." };
+  } catch (error) {
+    console.error("Could not undo an episode", error);
     return FAILED;
   }
 }

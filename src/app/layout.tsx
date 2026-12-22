@@ -50,7 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 className="w-full rounded-md border border-line bg-panel px-3 py-2 placeholder:text-muted"
               />
             </Form>
-            <nav className="order-last flex w-full justify-between gap-3 sm:order-none sm:ml-auto sm:w-auto text-sm text-muted sm:gap-6">
+            <nav className="order-last flex w-full justify-between gap-3 text-sm text-muted sm:justify-start sm:gap-6 lg:order-none lg:ml-auto lg:w-auto">
               {NAV.map((item) => (
                 <Link
                   key={item.href}
@@ -61,7 +61,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </Link>
               ))}
             </nav>
-            <div className="ml-auto flex h-9 min-w-9 items-center sm:ml-0">
+            <div className="ml-auto flex h-9 min-w-9 items-center lg:ml-0">
               <Suspense>
                 <UserMenu />
               </Suspense>

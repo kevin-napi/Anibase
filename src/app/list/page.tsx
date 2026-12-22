@@ -4,6 +4,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { StubButton } from "@/components/stub-button";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
+import { UndoTear } from "@/components/undo-tear";
 import { accentStyle } from "@/lib/accent";
 import { getAnimeByIds, MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
@@ -25,9 +26,11 @@ export default function ListPage({ searchParams }: PageProps<"/list">) {
   return (
     <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
       <h1 className="font-display text-4xl font-extrabold">My list</h1>
-      <Suspense>
-        <List searchParams={searchParams} />
-      </Suspense>
+      <UndoTear>
+        <Suspense>
+          <List searchParams={searchParams} />
+        </Suspense>
+      </UndoTear>
     </div>
   );
 }
@@ -147,6 +150,7 @@ function Row({
     stub = (
       <StubButton
         animeId={animeId}
+        title={title}
         action="remove"
         label={`Remove ${title}`}
         stub={{ top: "Unavailable", main: "Remove", bottom: "" }}
@@ -156,6 +160,7 @@ function Row({
     stub = (
       <StubButton
         animeId={animeId}
+        title={title}
         action="watched"
         label={`Episode ${progress + 1}: tear off when watched`}
         stub={{

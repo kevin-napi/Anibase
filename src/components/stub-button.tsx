@@ -4,18 +4,21 @@ import { useState, useTransition } from "react";
 import { removeFromList, watchedNextEpisode } from "@/lib/list-actions";
 import type { Stub } from "@/lib/ticket";
 import { STUB, StubLines } from "./ticket";
+import { useOfferUndo } from "./undo-tear";
 
 const ACTIONS = { watched: watchedNextEpisode, remove: removeFromList };
 
 type Props = {
   animeId: number;
+  title: string;
   action: keyof typeof ACTIONS;
   label: string;
   stub: Stub;
 };
 
 /** A ticket stub that is torn off to run an action. */
-export function StubButton({ animeId, action, label, stub }: Props) {
+export function StubButton({ animeId, title, action, label, stub }: Props) {
+  const offerUndo = useOfferUndo();
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
 
@@ -24,7 +27,20 @@ export function StubButton({ animeId, action, label, stub }: Props) {
       const result = await ACTIONS[action](animeId).catch(() => ({
         error: "We couldn't reach Anibase. Check your connection.",
       }));
-      setError(("error" in result && result.error) || "");
+      if ("error" in result) {
+        setError(result.error);
+        return;
+      }
+      setError("");
+      if (action === "watched" && result.entry) {
+        const { progress, status } = result.entry;
+        offerUndo({
+          animeId,
+          title,
+          episode: progress,
+          completed: status === "completed",
+        });
+      }
     });
   }
 
