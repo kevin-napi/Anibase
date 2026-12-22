@@ -1,5 +1,4 @@
 import { humanize, timeUntil } from "./format.ts";
-import type { ListEntry } from "./list.ts";
 import type { MediaDetail, AnimePreview } from "./types";
 
 /** Three lines on a ticket's stub; the middle one is printed large. */
@@ -110,11 +109,4 @@ export function communityStub(
     main: score.average.toFixed(1),
     bottom: `${score.ratings} ${score.ratings === 1 ? "rating" : "ratings"}`,
   };
-}
-
-/** Someone's own rating. */
-export function ratingStub({ score }: Pick<ListEntry, "score">): Stub {
-  return score
-    ? { top: "You rated it", main: String(score), bottom: "out of 10" }
-    : { top: "Your rating", main: "?", bottom: "Not rated" };
 }

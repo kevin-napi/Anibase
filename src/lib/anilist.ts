@@ -217,6 +217,47 @@ async function cachedAnimeByIds(ids: number[]): Promise<AnimeSummary[]> {
   return data.Page.media;
 }
 
+const AMONG_SORTS = {
+  title: "TITLE_ENGLISH",
+  newest: "START_DATE_DESC",
+  match: "SEARCH_MATCH",
+};
+
+/**
+ * Searches or sorts among the given anime, however many there are, and returns
+ * one page of up to MAX_IDS. Pass the ids in a steady order: they're cached on.
+ */
+export async function findAmong(
+  ids: number[],
+  {
+    q,
+    sort,
+    page,
+  }: { q: string; sort: keyof typeof AMONG_SORTS; page: number },
+): Promise<AnimeSummary[]> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  if (ids.length === 0) return [];
+  const data = await query<{ Page: { media: AnimeSummary[] } }>(
+    `query ($ids: [Int], $q: String, $sort: [MediaSort], $page: Int, $perPage: Int) {
+      Page(page: $page, perPage: $perPage) {
+        media(id_in: $ids, search: $q, sort: $sort, type: ANIME, isAdult: false) { ${SUMMARY_FIELDS} }
+      }
+    }`,
+    // The id settles ties, so pages can't overlap.
+    {
+      ids,
+      q: q || undefined,
+      sort: [AMONG_SORTS[sort], "ID"],
+      page,
+      perPage: MAX_IDS,
+    },
+  );
+  if (!data) throw new Error("AniList returned no anime");
+  return data.Page.media;
+}
+
 /** Finds up to MAX_IDS anime by their MyAnimeList ids, keyed by those. */
 export async function getAnimeByMalIds(
   malIds: number[],

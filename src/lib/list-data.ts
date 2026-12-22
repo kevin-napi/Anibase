@@ -3,6 +3,7 @@ import { and, avg, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry } from "@/db/schema";
 import type { ListEntry, ListStatus } from "./list";
+import type { ListSort, ListView } from "./list-view";
 
 // Callers must pass the id of the signed-in user, never one from the browser.
 
@@ -160,29 +161,77 @@ export async function undoEpisode(
   return rows.length > 0;
 }
 
+/** Counts the whole list, or only the given anime on it. */
 export async function getListCounts(
   userId: string,
+  animeIds?: number[],
 ): Promise<Partial<Record<ListStatus, number>>> {
   const rows = await requireDb()
     .select({ status: listEntry.status, count: count() })
     .from(listEntry)
-    .where(eq(listEntry.userId, userId))
+    .where(
+      and(
+        eq(listEntry.userId, userId),
+        animeIds && inArray(listEntry.animeId, animeIds),
+      ),
+    )
     .groupBy(listEntry.status);
   return Object.fromEntries(rows.map((row) => [row.status, row.count]));
 }
 
-/** Most recently updated first. */
+const inSection = (userId: string, status: ListView["status"]) =>
+  and(
+    eq(listEntry.userId, userId),
+    status === "all" ? undefined : eq(listEntry.status, status),
+  );
+
+/** The ids of every anime with a status, lowest first. */
+export async function getListIds(
+  userId: string,
+  status: ListView["status"],
+): Promise<number[]> {
+  const rows = await requireDb()
+    .select({ animeId: listEntry.animeId })
+    .from(listEntry)
+    .where(inSection(userId, status))
+    .orderBy(listEntry.animeId);
+  return rows.map((row) => row.animeId);
+}
+
+export type ListRow = ListEntry & { animeId: number };
+
+/**
+ * One page of a list, or of only the given anime on it. Titles and dates aren't
+ * stored here, so those sorts come out as most recently updated first.
+ */
 export async function getListPage(
   userId: string,
-  status: ListStatus,
-  page: number,
+  {
+    status,
+    sort,
+    page,
+  }: { status: ListView["status"]; sort: ListSort; page: number },
   pageSize: number,
-): Promise<(ListEntry & { animeId: number })[]> {
+  animeIds?: number[],
+): Promise<ListRow[]> {
+  const byRating = {
+    highest: sql`${listEntry.score} desc nulls last`,
+    lowest: sql`${listEntry.score} asc nulls last`,
+  };
   return requireDb()
     .select({ animeId: listEntry.animeId, ...ENTRY_FIELDS })
     .from(listEntry)
-    .where(and(eq(listEntry.userId, userId), eq(listEntry.status, status)))
-    .orderBy(desc(listEntry.updatedAt), listEntry.animeId)
+    .where(
+      and(
+        inSection(userId, status),
+        animeIds && inArray(listEntry.animeId, animeIds),
+      ),
+    )
+    .orderBy(
+      ...(sort === "highest" || sort === "lowest" ? [byRating[sort]] : []),
+      desc(listEntry.updatedAt),
+      listEntry.animeId,
+    )
     .limit(pageSize)
     .offset((page - 1) * pageSize);
 }

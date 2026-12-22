@@ -6,7 +6,6 @@ import {
   detailStub,
   favouritesStub,
   premiereStub,
-  ratingStub,
   sourceCredit,
 } from "./ticket.ts";
 import type { MediaDetail, AnimePreview } from "./types";
@@ -86,7 +85,5 @@ test("rating stubs", () => {
   ]);
   assert.equal(communityStub({ average: 9, ratings: 1 }).bottom, "1 rating");
   assert.equal(communityStub(null).main, "?");
-  assert.equal(ratingStub({ score: 9 }).main, "9");
   assert.equal(favouritesStub(14655).main, "14.7K");
-  assert.equal(ratingStub({ score: null }).bottom, "Not rated");
 });

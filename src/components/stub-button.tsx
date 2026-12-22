@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { removeFromList, watchedNextEpisode } from "@/lib/list-actions";
-import type { Stub } from "@/lib/ticket";
-import { StubLines, TEAR_STUB } from "./ticket";
+import { ROW_STUB } from "./ticket";
 import { useOfferUndo } from "./undo-tear";
 
 const ACTIONS = { watched: watchedNextEpisode, remove: removeFromList };
@@ -13,11 +12,11 @@ type Props = {
   title: string;
   action: keyof typeof ACTIONS;
   label: string;
-  stub: Stub;
+  children: ReactNode;
 };
 
-/** A ticket stub that is torn off to run an action. */
-export function StubButton({ animeId, title, action, label, stub }: Props) {
+/** A row's stub that is torn off to run an action. */
+export function StubButton({ animeId, title, action, label, children }: Props) {
   const offerUndo = useOfferUndo();
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -46,21 +45,24 @@ export function StubButton({ animeId, title, action, label, stub }: Props) {
 
   return (
     <>
+      <p
+        role="alert"
+        className={
+          error
+            ? "absolute inset-y-0 right-14 left-0 flex items-center rounded-l-lg bg-panel px-4 text-sm sm:right-20"
+            : "sr-only"
+        }
+      >
+        {error}
+      </p>
       <button
         aria-label={label}
         disabled={isPending}
         onClick={run}
-        className={TEAR_STUB}
+        className={`${ROW_STUB} relative origin-bottom-left cursor-pointer transition duration-300 hover:rotate-3 hover:bg-fg hover:text-page focus-visible:-outline-offset-6! focus-visible:outline-ink! disabled:translate-x-2 disabled:rotate-6 disabled:opacity-50`}
       >
-        {error ? (
-          <span className="text-xs font-semibold">{error}</span>
-        ) : (
-          <StubLines stub={stub} />
-        )}
+        {children}
       </button>
-      <p role="alert" className="sr-only">
-        {error}
-      </p>
     </>
   );
 }

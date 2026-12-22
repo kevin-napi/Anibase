@@ -12,6 +12,10 @@ const STUB =
 /** For a stub that is a button: it tilts on hover and tears off when used. */
 export const TEAR_STUB = `${STUB} relative origin-top-left cursor-pointer transition duration-300 hover:rotate-1 hover:bg-fg hover:text-page focus-visible:-outline-offset-6! focus-visible:outline-ink! disabled:translate-y-2 disabled:rotate-2 disabled:opacity-50 sm:origin-bottom-left sm:hover:rotate-3 sm:disabled:translate-x-3 sm:disabled:translate-y-0 sm:disabled:rotate-6`;
 
+/** For the stub of a row on a list, inside a small `ticket-wide` ticket. */
+export const ROW_STUB =
+  "ticket-stub flex w-14 shrink-0 flex-col items-center justify-center rounded-r-lg border-l-2 border-dashed border-ink/35 bg-accent text-center text-xs font-semibold text-ink sm:w-20";
+
 export function TicketBody({ children }: { children: ReactNode }) {
   return (
     <div className="ticket-body flex min-w-0 flex-1 overflow-hidden rounded-t-lg bg-panel sm:rounded-l-lg sm:rounded-tr-none">
