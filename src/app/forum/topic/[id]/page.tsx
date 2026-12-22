@@ -1,0 +1,319 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+import { cache, Suspense } from "react";
+import { Avatar } from "@/components/avatar";
+import { DecisionButtons } from "@/components/decision-buttons";
+import { OwnPost } from "@/components/own-post";
+import { PageLinks } from "@/components/page-links";
+import { AddPoll, PollBox } from "@/components/poll-box";
+import { PostImages } from "@/components/post-images";
+import { PostText } from "@/components/post-text";
+import { QuoteButton, ReplyForm } from "@/components/reply-form";
+import { ReportButton } from "@/components/report-button";
+import { getDb } from "@/db";
+import { getCurrentUser } from "@/lib/auth";
+import { parseId } from "@/lib/format";
+import {
+  findBoard,
+  lastPageOf,
+  pageFrom,
+  POSTS_PER_PAGE,
+  timeAgo,
+} from "@/lib/forum";
+import { decideOnPost, sendPostReport, switchTopic } from "@/lib/forum-actions";
+import {
+  getPoll,
+  getPosts,
+  getTopic,
+  type Post,
+  type Topic,
+} from "@/lib/forum-data";
+import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
+import { isModerator } from "@/lib/report-data";
+
+type Props = PageProps<"/forum/topic/[id]">;
+
+/** Shared by the page and its title. */
+const loadTopic = cache(async (param: string) => {
+  const id = parseId(param);
+  await connection();
+  return id && getDb() ? getTopic(id) : null;
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const topic = await loadTopic((await params).id).catch(() => null);
+  return { title: topic?.title ?? "Forum" };
+}
+
+export default function TopicPage(props: Props) {
+  return (
+    <div className="mx-auto max-w-5xl px-4 pt-12 sm:px-6">
+      <Suspense>
+        <TopicDetails {...props} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function TopicDetails({ params, searchParams }: Props) {
+  const topic = await loadTopic((await params).id);
+  if (!topic) notFound();
+  const { id, title, isLocked, isPinned } = topic;
+  const board = findBoard(topic.board);
+  const lastPage = lastPageOf(topic.posts, POSTS_PER_PAGE);
+  const page = pageFrom((await searchParams).page, lastPage);
+
+  const user = await getCurrentUser();
+  const [posts, poll, profile, isStaff] = await Promise.all([
+    getPosts(id, page),
+    getPoll(id, user?.id),
+    user && getOwnProfile(user.id),
+    user !== null && isModerator(user.id),
+  ]);
+  const pictures = await pictureUrls(
+    posts.map(
+      ({ author }) =>
+        author ?? { picture: { from: "initial" }, loginImage: null },
+    ),
+  ).catch((error) => {
+    unstable_rethrow(error); // Next.js signals prerendering with errors.
+    console.error("Could not load posters' pictures", error);
+    return [];
+  });
+
+  const signInHref = user ? null : `/sign-in?next=/forum/topic/${id}`;
+  const isOwner = user !== null && user.id === topic.userId;
+  const pages = (label: string) => (
+    <PageLinks
+      page={page}
+      lastPage={lastPage}
+      label={label}
+      href={(number) => `/forum/topic/${id}?page=${number}`}
+    />
+  );
+
+  return (
+    <>
+      <p>
+        <Link href="/forum" className="underline hover:text-accent-ink">
+          Forum
+        </Link>
+        {board && (
+          <>
+            {" / "}
+            <Link
+              href={`/forum/${board.id}`}
+              className="underline hover:text-accent-ink"
+            >
+              {board.name}
+            </Link>
+          </>
+        )}
+      </p>
+      <h1 className="mt-2 font-display text-3xl leading-tight font-extrabold text-balance wrap-anywhere sm:text-4xl">
+        {title}
+      </h1>
+
+      {isStaff && (
+        <div className="mt-5">
+          <DecisionButtons
+            decide={switchTopic.bind(null, id)}
+            choices={[
+              isPinned
+                ? { decision: "unpin", label: "Unpin" }
+                : { decision: "pin", label: "Pin" },
+              isLocked
+                ? { decision: "unlock", label: "Reopen topic" }
+                : { decision: "lock", label: "Close topic" },
+            ]}
+          />
+        </div>
+      )}
+
+      <div className="mt-8 space-y-6">
+        {poll ? (
+          <PollBox
+            // Starts over when a vote is counted or the poll closes.
+            key={`${poll.choice} ${poll.isClosed}`}
+            topicId={id}
+            poll={poll}
+            signInHref={signInHref}
+            isOwner={isOwner}
+          />
+        ) : (
+          isOwner && !isLocked && <AddPoll topicId={id} />
+        )}
+        {pages("Pages, above the posts")}
+        <ol className="space-y-5">
+          {posts.map((post, index) => (
+            <PostCard
+              key={post.id}
+              post={post}
+              number={(page - 1) * POSTS_PER_PAGE + index + 1}
+              picture={pictures[index] ?? null}
+              topic={topic}
+              userId={user?.id}
+              canReply={profile !== null && !isLocked}
+              isStaff={isStaff}
+              signInHref={signInHref}
+            />
+          ))}
+        </ol>
+        {pages("Pages")}
+        {isLocked ? (
+          <p>This topic is closed for new replies.</p>
+        ) : profile ? (
+          <ReplyForm topicId={id} />
+        ) : (
+          <p>
+            {!user && (
+              <Link
+                href={signInHref!}
+                className="underline hover:text-accent-ink"
+              >
+                Sign in to reply
+              </Link>
+            )}
+            {user && (
+              <>
+                Posts are signed with your public profile.{" "}
+                <Link
+                  href="/account/profile"
+                  className="underline hover:text-accent-ink"
+                >
+                  Create yours to reply
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+function PostCard({
+  post,
+  number,
+  picture,
+  topic,
+  userId,
+  canReply,
+  isStaff,
+  signInHref,
+}: {
+  post: Post;
+  number: number;
+  picture: string | null;
+  topic: Topic;
+  userId: string | undefined;
+  canReply: boolean;
+  isStaff: boolean;
+  signInHref: string | null;
+}) {
+  const { id, author, body, images, isOpening, isRemoved } = post;
+  const isOwn = post.userId === userId;
+  const now = new Date();
+  const name = author?.name ?? "Someone without a profile";
+  const content = (
+    <>
+      <PostText body={body} />
+      <PostImages images={images} by={author?.name} />
+    </>
+  );
+
+  return (
+    <li
+      id={`post-${id}`}
+      className="scroll-mt-6 rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)] target:outline-3 target:outline-accent sm:flex"
+    >
+      <div className="flex items-center gap-3 border-b-2 border-dashed border-line p-4 sm:w-44 sm:shrink-0 sm:flex-col sm:items-center sm:border-r-2 sm:border-b-0 sm:pt-6 sm:text-center">
+        <span className="shrink-0">
+          <Avatar name={name} image={picture} size={56} />
+        </span>
+        <div className="max-w-full min-w-0">
+          {author ? (
+            <Link
+              href={`/u/${author.handle}`}
+              className="font-semibold wrap-anywhere hover:text-accent-ink"
+            >
+              {name}
+            </Link>
+          ) : (
+            <span className="text-muted">{name}</span>
+          )}
+          {post.userId === topic.userId && (
+            <p className="text-sm text-muted">Started this topic</p>
+          )}
+        </div>
+      </div>
+
+      <div className="min-w-0 flex-1 p-4 sm:p-6">
+        <p className="mb-3 flex justify-between gap-4 text-sm text-muted">
+          <time
+            dateTime={post.createdAt.toISOString()}
+            title={post.createdAt.toUTCString()}
+          >
+            {timeAgo(post.createdAt, now)}
+            {post.editedAt && !isRemoved && " (edited)"}
+          </time>
+          <Link
+            href={`/forum/post/${id}`}
+            prefetch={false}
+            aria-label={`Link to post ${number}`}
+            className="hover:text-accent-ink"
+          >
+            #{number}
+          </Link>
+        </p>
+        {isRemoved ? (
+          <p className="text-muted">A moderator removed this post.</p>
+        ) : isOwn && !topic.isLocked ? (
+          <OwnPost
+            postId={id}
+            board={topic.board}
+            body={body}
+            images={images.map((image) => ({
+              id: image.id,
+              url: `/api/images/${image.id}`,
+            }))}
+            deletes={!isOpening ? "post" : topic.posts === 1 ? "topic" : null}
+          >
+            {content}
+          </OwnPost>
+        ) : (
+          content
+        )}
+        {!isRemoved && !isOwn && (
+          <div className="mt-4 flex flex-wrap items-start gap-x-5">
+            {canReply && body && (
+              <div className="mt-4">
+                <QuoteButton name={name} body={body} />
+              </div>
+            )}
+            <ReportButton
+              what="post"
+              send={sendPostReport.bind(null, id)}
+              signInHref={signInHref}
+            />
+            {isStaff && (
+              <div className="mt-4">
+                <DecisionButtons
+                  decide={decideOnPost.bind(null, id)}
+                  choices={[
+                    {
+                      decision: "remove",
+                      label: isOpening ? "Remove topic" : "Remove post",
+                    },
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}

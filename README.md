@@ -45,13 +45,21 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
    public profile; others can report them to moderators (done)
 9. **Friends:** add each other from profiles or by username, with a similarity
    bar that compares the anime both have watched (done)
-10. **Design:** a paper cut-out sky and town in light blue, with a
+10. **Forum:** boards with topics and replies, images, spoilers, quotes and
+    polls; the boards are listed in `src/lib/forum.ts` (done)
+11. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
 ### Testing boxes
 
 Under `npm run dev`, the daily box page also has free test boxes and a check of
 the odds, once the daily box is open. Production builds leave them out.
+
+### Images in posts
+
+Browsers shrink pictures before uploading them, and they are kept in the
+database, up to 500 MB in all (`MAX_TOTAL_BYTES` in `src/lib/image-data.ts`).
+Move them to object storage if the forum outgrows that.
 
 ### Two databases
 
@@ -61,8 +69,9 @@ run `npm run db:migrate` against both, `development` first.
 
 ### Moderators
 
-Moderators settle reported reviews at `/moderation`. To make someone one, add
-their user id to the `moderator` table of that database.
+Moderators settle reported reviews and posts at `/moderation`, and can pin and
+close forum topics. To make someone one, add their user id to the `moderator`
+table of that database.
 
 ### Going live
 

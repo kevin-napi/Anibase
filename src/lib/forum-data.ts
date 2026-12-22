@@ -1,0 +1,750 @@
+import "server-only";
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  min,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
+import { getDb } from "@/db";
+import {
+  image,
+  poll,
+  pollOption,
+  pollVote,
+  post,
+  postReport,
+  profile,
+  topic,
+  user,
+} from "@/db/schema";
+import {
+  POSTS_PER_PAGE,
+  TOPICS_PER_PAGE,
+  type PollInput,
+  type PostInput,
+} from "./forum";
+import { parsePicture, type Picture } from "./profile";
+import type { ReportReason } from "./review";
+
+// Callers must pass the id of the signed-in user when writing, never one from
+// the browser.
+
+type Db = NonNullable<ReturnType<typeof getDb>>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+function requireDb() {
+  const db = getDb();
+  if (!db) throw new Error("DATABASE_URL is not set");
+  return db;
+}
+
+/** A person as others see them; null without a public profile. */
+export type Author = {
+  handle: string;
+  name: string;
+  picture: Picture;
+  loginImage: string | null;
+} | null;
+
+const AUTHOR_FIELDS = {
+  handle: profile.handle,
+  name: profile.name,
+  picture: profile.picture,
+  loginImage: user.image,
+};
+
+type AuthorRow = {
+  handle: string | null;
+  name: string | null;
+  picture: string | null;
+  loginImage: string | null;
+};
+
+const toAuthor = ({ handle, name, picture, loginImage }: AuthorRow): Author =>
+  handle === null || name === null
+    ? null
+    : { handle, name, picture: parsePicture(picture), loginImage };
+
+// Topics ------------------------------------------------------------------
+
+/** Hides removed topics, and ones whose every writer deleted their account. */
+const isVisible = and(
+  isNull(topic.removedAt),
+  exists(sql`(select 1 from ${post} where ${post.topicId} = ${topic.id})`),
+);
+
+export type TopicSummary = {
+  id: number;
+  board: string;
+  title: string;
+  isPinned: boolean;
+  isLocked: boolean;
+  hasPoll: boolean;
+  /** Who started it. */
+  author: Author;
+  createdAt: Date;
+  lastPostAt: Date;
+  replies: number;
+};
+
+const TOPIC_FIELDS = {
+  id: topic.id,
+  board: topic.board,
+  title: topic.title,
+  isPinned: topic.isPinned,
+  isLocked: topic.isLocked,
+  createdAt: topic.createdAt,
+  lastPostAt: topic.lastPostAt,
+  hasPoll: isNotNull(poll.topicId).mapWith(Boolean),
+  posts:
+    sql`(select count(*) from ${post} where ${post.topicId} = ${topic.id})`.mapWith(
+      Number,
+    ),
+  ...AUTHOR_FIELDS,
+};
+
+const selectTopics = () =>
+  requireDb()
+    .select(TOPIC_FIELDS)
+    .from(topic)
+    .leftJoin(poll, eq(poll.topicId, topic.id))
+    .leftJoin(profile, eq(profile.userId, topic.userId))
+    .leftJoin(user, eq(user.id, topic.userId))
+    .$dynamic();
+
+type TopicRow = Awaited<ReturnType<typeof selectTopics>>[number];
+
+function toSummary(row: TopicRow): TopicSummary {
+  const { handle, name, picture, loginImage, posts, ...rest } = row;
+  return {
+    ...rest,
+    author: toAuthor({ handle, name, picture, loginImage }),
+    replies: Math.max(posts - 1, 0),
+  };
+}
+
+/** One page of a board: pinned topics first, then the latest discussions. */
+export async function getTopics(
+  board: string,
+  page: number,
+): Promise<TopicSummary[]> {
+  const rows = await selectTopics()
+    .where(and(eq(topic.board, board), isVisible))
+    .orderBy(desc(topic.isPinned), desc(topic.lastPostAt), desc(topic.id))
+    .limit(TOPICS_PER_PAGE)
+    .offset((page - 1) * TOPICS_PER_PAGE);
+  return rows.map(toSummary);
+}
+
+/** The latest discussions on every board. */
+export async function getLatestTopics(limit: number): Promise<TopicSummary[]> {
+  const rows = await selectTopics()
+    .where(isVisible)
+    .orderBy(desc(topic.lastPostAt), desc(topic.id))
+    .limit(limit);
+  return rows.map(toSummary);
+}
+
+/** How many topics each board has. Boards without any are left out. */
+export async function countTopics(): Promise<Map<string, number>> {
+  const rows = await requireDb()
+    .select({ board: topic.board, count: count() })
+    .from(topic)
+    .where(isVisible)
+    .groupBy(topic.board);
+  return new Map(rows.map((row) => [row.board, row.count]));
+}
+
+export type Topic = Omit<TopicSummary, "author" | "replies"> & {
+  userId: string | null;
+  posts: number;
+};
+
+export async function getTopic(id: number): Promise<Topic | null> {
+  const [row] = await requireDb()
+    .select({
+      id: topic.id,
+      board: topic.board,
+      title: topic.title,
+      userId: topic.userId,
+      isPinned: topic.isPinned,
+      isLocked: topic.isLocked,
+      createdAt: topic.createdAt,
+      lastPostAt: topic.lastPostAt,
+      hasPoll: TOPIC_FIELDS.hasPoll,
+      posts: TOPIC_FIELDS.posts,
+    })
+    .from(topic)
+    .leftJoin(poll, eq(poll.topicId, topic.id))
+    .where(and(eq(topic.id, id), isVisible));
+  return row ?? null;
+}
+
+export async function setTopicFlags(
+  id: number,
+  flags: { isPinned: boolean } | { isLocked: boolean },
+) {
+  await requireDb().update(topic).set(flags).where(eq(topic.id, id));
+}
+
+// Posts -------------------------------------------------------------------
+
+export type PostImage = { id: string; width: number; height: number };
+
+export type Post = {
+  id: number;
+  userId: string;
+  author: Author;
+  /** Empty once removed. */
+  body: string;
+  images: PostImage[];
+  isOpening: boolean;
+  isRemoved: boolean;
+  createdAt: Date;
+  editedAt: Date | null;
+};
+
+async function getImages(postIds: number[]): Promise<Map<number, PostImage[]>> {
+  if (postIds.length === 0) return new Map();
+  const rows = await requireDb()
+    .select({
+      postId: image.postId,
+      id: image.id,
+      width: image.width,
+      height: image.height,
+    })
+    .from(image)
+    .where(inArray(image.postId, postIds))
+    .orderBy(image.position);
+  return Map.groupBy(rows, (row) => row.postId!);
+}
+
+/** One page of a topic, oldest first. */
+export async function getPosts(topicId: number, page: number): Promise<Post[]> {
+  const rows = await requireDb()
+    .select({
+      id: post.id,
+      userId: post.userId,
+      body: post.body,
+      isOpening: post.isOpening,
+      createdAt: post.createdAt,
+      editedAt: post.editedAt,
+      removedAt: post.removedAt,
+      ...AUTHOR_FIELDS,
+    })
+    .from(post)
+    .innerJoin(user, eq(user.id, post.userId))
+    .leftJoin(profile, eq(profile.userId, post.userId))
+    .where(eq(post.topicId, topicId))
+    .orderBy(asc(post.id))
+    .limit(POSTS_PER_PAGE)
+    .offset((page - 1) * POSTS_PER_PAGE);
+  const images = await getImages(
+    rows.filter((row) => !row.removedAt).map((row) => row.id),
+  );
+  return rows.map(
+    ({ handle, name, picture, loginImage, removedAt, ...row }) => ({
+      ...row,
+      author: toAuthor({ handle, name, picture, loginImage }),
+      // What was removed must not reach the browser at all.
+      body: removedAt ? "" : row.body,
+      images: images.get(row.id) ?? [],
+      isRemoved: removedAt !== null,
+    }),
+  );
+}
+
+/** Which topic a post is in and how many posts come before it. */
+export async function findPost(
+  id: number,
+): Promise<{ topicId: number; before: number } | null> {
+  const [row] = await requireDb()
+    .select({
+      topicId: post.topicId,
+      // Spelled out: Drizzle leaves the table off here, which would compare
+      // each earlier post with itself.
+      before:
+        sql`(select count(*) from post earlier where earlier.topic_id = "post"."topic_id" and earlier.id < "post"."id")`.mapWith(
+          Number,
+        ),
+    })
+    .from(post)
+    .where(eq(post.id, id));
+  return row ?? null;
+}
+
+const MINUTE = 60_000;
+const MAX_TOPICS_PER_HOUR = 5;
+const MAX_POSTS_PER_10_MINUTES = 15;
+
+/** Slows down floods. Null when this person may post. */
+export async function postingLimit(
+  userId: string,
+  isTopic: boolean,
+): Promise<string | null> {
+  const since = (minutes: number) => new Date(Date.now() - minutes * MINUTE);
+  const [row] = await requireDb()
+    .select({
+      topics: count(sql`case when ${post.isOpening} then 1 end`),
+      recent: count(sql`case when ${gt(post.createdAt, since(10))} then 1 end`),
+    })
+    .from(post)
+    .where(and(eq(post.userId, userId), gt(post.createdAt, since(60))));
+  if (isTopic && row.topics >= MAX_TOPICS_PER_HOUR) {
+    return `You can start ${MAX_TOPICS_PER_HOUR} topics an hour. Try again later.`;
+  }
+  if (row.recent >= MAX_POSTS_PER_10_MINUTES) {
+    return "You're posting very fast. Try again in a few minutes.";
+  }
+  return null;
+}
+
+/** Thrown inside a transaction to undo it and show why. */
+export class PostError extends Error {}
+
+/** Gives a post exactly these pictures, in this order. */
+async function attachImages(
+  tx: Tx,
+  userId: string,
+  postId: number,
+  ids: string[],
+) {
+  await tx
+    .delete(image)
+    .where(
+      and(
+        eq(image.postId, postId),
+        ids.length > 0 ? notInArray(image.id, ids) : undefined,
+      ),
+    );
+  for (const [position, id] of ids.entries()) {
+    const attached = await tx
+      .update(image)
+      .set({ postId, position })
+      .where(
+        and(
+          eq(image.id, id),
+          eq(image.userId, userId),
+          or(isNull(image.postId), eq(image.postId, postId)),
+        ),
+      )
+      .returning({ id: image.id });
+    if (attached.length === 0) {
+      throw new PostError("One of the images didn't upload. Add it again.");
+    }
+  }
+}
+
+async function insertPoll(
+  tx: Tx,
+  topicId: number,
+  { question, options }: PollInput,
+) {
+  await tx.insert(poll).values({ topicId, question });
+  await tx
+    .insert(pollOption)
+    .values(options.map((text, position) => ({ topicId, position, text })));
+}
+
+export async function insertTopic(
+  userId: string,
+  board: string,
+  title: string,
+  { body, images }: PostInput,
+  pollInput: PollInput | null,
+): Promise<number> {
+  return requireDb().transaction(async (tx) => {
+    const [{ topicId }] = await tx
+      .insert(topic)
+      .values({ userId, board, title })
+      .returning({ topicId: topic.id });
+    const [{ postId }] = await tx
+      .insert(post)
+      .values({ topicId, userId, body, isOpening: true })
+      .returning({ postId: post.id });
+    await attachImages(tx, userId, postId, images);
+    if (pollInput) await insertPoll(tx, topicId, pollInput);
+    return topicId;
+  });
+}
+
+export async function insertReply(
+  userId: string,
+  topicId: number,
+  { body, images }: PostInput,
+): Promise<number> {
+  return requireDb().transaction(async (tx) => {
+    const open = await tx
+      .update(topic)
+      .set({ lastPostAt: new Date() })
+      .where(
+        and(
+          eq(topic.id, topicId),
+          eq(topic.isLocked, false),
+          isNull(topic.removedAt),
+        ),
+      )
+      .returning({ id: topic.id });
+    if (open.length === 0) {
+      throw new PostError("This topic is closed for new replies.");
+    }
+    const [{ postId }] = await tx
+      .insert(post)
+      .values({ topicId, userId, body })
+      .returning({ postId: post.id });
+    await attachImages(tx, userId, postId, images);
+    return postId;
+  });
+}
+
+/** A post its writer may still change: not removed, in an open topic. */
+const isEditable = (userId: string, postId: number) =>
+  and(
+    eq(post.id, postId),
+    eq(post.userId, userId),
+    isNull(post.removedAt),
+    exists(
+      sql`(select 1 from ${topic} where ${topic.id} = ${post.topicId} and not ${topic.isLocked} and ${topic.removedAt} is null)`,
+    ),
+  );
+
+const NOT_EDITABLE = "This post can't be changed any more.";
+
+export async function updatePost(
+  userId: string,
+  postId: number,
+  { body, images }: PostInput,
+) {
+  await requireDb().transaction(async (tx) => {
+    const updated = await tx
+      .update(post)
+      .set({ body, editedAt: new Date() })
+      .where(isEditable(userId, postId))
+      .returning({ id: post.id });
+    if (updated.length === 0) throw new PostError(NOT_EDITABLE);
+    await attachImages(tx, userId, postId, images);
+  });
+}
+
+/**
+ * Deletes someone's own post. An opening post takes its topic along, so that's
+ * only possible while nobody has replied. Returns whether the topic is gone.
+ */
+export async function deletePost(
+  userId: string,
+  postId: number,
+): Promise<boolean> {
+  return requireDb().transaction(async (tx) => {
+    const [target] = await tx
+      .select({ topicId: post.topicId, isOpening: post.isOpening })
+      .from(post)
+      .where(isEditable(userId, postId));
+    if (!target) throw new PostError(NOT_EDITABLE);
+    if (!target.isOpening) {
+      await tx.delete(post).where(eq(post.id, postId));
+      return false;
+    }
+    // Locks out replies until this is done.
+    await tx
+      .select({ id: topic.id })
+      .from(topic)
+      .where(eq(topic.id, target.topicId))
+      .for("update");
+    const replies = await tx
+      .select({ id: post.id })
+      .from(post)
+      .where(and(eq(post.topicId, target.topicId), ne(post.id, postId)))
+      .limit(1);
+    if (replies.length > 0) {
+      throw new PostError("People have replied, so this topic has to stay.");
+    }
+    await tx.delete(topic).where(eq(topic.id, target.topicId));
+    return true;
+  });
+}
+
+// Polls -------------------------------------------------------------------
+
+export type Poll = {
+  question: string;
+  isClosed: boolean;
+  options: { text: string; votes: number }[];
+  /** The option this person chose, by its place in the list. */
+  choice: number | null;
+};
+
+export async function getPoll(
+  topicId: number,
+  userId: string | undefined,
+): Promise<Poll | null> {
+  const db = requireDb();
+  const [[row], options, own] = await Promise.all([
+    db.select().from(poll).where(eq(poll.topicId, topicId)),
+    db
+      .select({ text: pollOption.text, votes: count(pollVote.userId) })
+      .from(pollOption)
+      .leftJoin(
+        pollVote,
+        and(
+          eq(pollVote.topicId, pollOption.topicId),
+          eq(pollVote.position, pollOption.position),
+        ),
+      )
+      .where(eq(pollOption.topicId, topicId))
+      .groupBy(pollOption.topicId, pollOption.position)
+      .orderBy(pollOption.position),
+    userId
+      ? db
+          .select({ position: pollVote.position })
+          .from(pollVote)
+          .where(
+            and(eq(pollVote.topicId, topicId), eq(pollVote.userId, userId)),
+          )
+      : [],
+  ]);
+  if (!row) return null;
+  return {
+    question: row.question,
+    isClosed: row.closedAt !== null,
+    options,
+    choice: own[0]?.position ?? null,
+  };
+}
+
+const isOwnTopic = (userId: string, topicId: number) =>
+  and(eq(topic.id, topicId), eq(topic.userId, userId), isNull(topic.removedAt));
+
+/** Adds a poll to someone's own topic that has none yet. */
+export async function addPoll(
+  userId: string,
+  topicId: number,
+  input: PollInput,
+) {
+  await requireDb().transaction(async (tx) => {
+    const [own] = await tx
+      .select({ id: topic.id })
+      .from(topic)
+      .where(and(isOwnTopic(userId, topicId), eq(topic.isLocked, false)))
+      .for("update");
+    if (!own) throw new PostError("You can't add a poll to this topic.");
+    const [existing] = await tx
+      .select({ topicId: poll.topicId })
+      .from(poll)
+      .where(eq(poll.topicId, topicId));
+    if (existing) throw new PostError("This topic already has a poll.");
+    await insertPoll(tx, topicId, input);
+  });
+}
+
+/** Casts or changes a vote. */
+export async function saveVote(
+  userId: string,
+  topicId: number,
+  position: number,
+) {
+  await requireDb().transaction(async (tx) => {
+    const [open] = await tx
+      .select({ topicId: poll.topicId })
+      .from(poll)
+      .innerJoin(topic, eq(topic.id, poll.topicId))
+      .innerJoin(
+        pollOption,
+        and(
+          eq(pollOption.topicId, poll.topicId),
+          eq(pollOption.position, position),
+        ),
+      )
+      .where(
+        and(
+          eq(poll.topicId, topicId),
+          isNull(poll.closedAt),
+          isNull(topic.removedAt),
+        ),
+      )
+      .for("share", { of: poll });
+    if (!open) throw new PostError("This poll is closed.");
+    await tx
+      .insert(pollVote)
+      .values({ topicId, userId, position })
+      .onConflictDoUpdate({
+        target: [pollVote.topicId, pollVote.userId],
+        set: { position },
+      });
+  });
+}
+
+/** Closes or reopens a poll, for whoever started its topic. */
+export async function setPollClosed(
+  userId: string,
+  topicId: number,
+  isClosed: boolean,
+) {
+  const db = requireDb();
+  await db
+    .update(poll)
+    .set({ closedAt: isClosed ? new Date() : null })
+    .where(
+      and(
+        eq(poll.topicId, topicId),
+        exists(
+          db
+            .select({ id: topic.id })
+            .from(topic)
+            .where(isOwnTopic(userId, topicId)),
+        ),
+      ),
+    );
+}
+
+// Moderation --------------------------------------------------------------
+
+/** Does nothing if the post is gone or is the reporter's own. */
+export async function reportPost(
+  reporterId: string,
+  postId: number,
+  reason: ReportReason,
+) {
+  const db = requireDb();
+  const [target] = await db
+    .select({ createdAt: post.createdAt, editedAt: post.editedAt })
+    .from(post)
+    .where(
+      and(
+        eq(post.id, postId),
+        isNull(post.removedAt),
+        ne(post.userId, reporterId),
+      ),
+    );
+  if (!target) return;
+  await db
+    .insert(postReport)
+    .values({ reporterId, postId, reason })
+    .onConflictDoUpdate({
+      target: [postReport.postId, postReport.reporterId],
+      set: { reason, createdAt: new Date(), resolvedAt: null },
+      // Once a moderator has decided, only an edited post can come back.
+      setWhere: lt(postReport.resolvedAt, target.editedAt ?? target.createdAt),
+    });
+}
+
+/** How many posts wait for a moderator's decision. */
+export async function countReportedPosts(): Promise<number> {
+  const [row] = await requireDb()
+    .select({ count: countDistinct(postReport.postId) })
+    .from(postReport)
+    .innerJoin(post, eq(post.id, postReport.postId))
+    .where(and(isNull(postReport.resolvedAt), isNull(post.removedAt)));
+  return row.count;
+}
+
+export type ModeratedPost = Pick<
+  Post,
+  "id" | "author" | "body" | "images" | "isOpening" | "createdAt"
+> & {
+  topicTitle: string;
+  reasons: { reason: ReportReason; count: number }[];
+};
+
+/** Posts with open reports, longest waiting first, or the latest removed. */
+export async function getModeratedPosts(
+  which: "reported" | "removed",
+  limit: number,
+): Promise<ModeratedPost[]> {
+  const db = requireDb();
+  const waiting = db
+    .select({
+      postId: postReport.postId,
+      since: min(postReport.createdAt).as("since"),
+    })
+    .from(postReport)
+    .where(isNull(postReport.resolvedAt))
+    .groupBy(postReport.postId)
+    .as("waiting");
+  const rows = await db
+    .select({
+      id: post.id,
+      body: post.body,
+      isOpening: post.isOpening,
+      createdAt: post.createdAt,
+      topicTitle: topic.title,
+      ...AUTHOR_FIELDS,
+    })
+    .from(post)
+    .innerJoin(topic, eq(topic.id, post.topicId))
+    .innerJoin(user, eq(user.id, post.userId))
+    .leftJoin(profile, eq(profile.userId, post.userId))
+    .leftJoin(waiting, eq(waiting.postId, post.id))
+    .where(
+      which === "reported"
+        ? and(isNotNull(waiting.postId), isNull(post.removedAt))
+        : isNotNull(post.removedAt),
+    )
+    .orderBy(which === "reported" ? waiting.since : desc(post.removedAt))
+    .limit(limit);
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
+  const [images, reasons] = await Promise.all([
+    getImages(ids),
+    db
+      .select({
+        postId: postReport.postId,
+        reason: postReport.reason,
+        count: count(),
+      })
+      .from(postReport)
+      .where(
+        and(inArray(postReport.postId, ids), isNull(postReport.resolvedAt)),
+      )
+      .groupBy(postReport.postId, postReport.reason)
+      .orderBy(postReport.reason),
+  ]);
+  return rows.map(({ handle, name, picture, loginImage, ...row }) => ({
+    ...row,
+    author: toAuthor({ handle, name, picture, loginImage }),
+    images: images.get(row.id) ?? [],
+    reasons: reasons.filter(({ postId }) => postId === row.id),
+  }));
+}
+
+/**
+ * Settles a post's open reports. Removing an opening post removes its topic.
+ * Callers check for a moderator first.
+ */
+export async function decidePost(
+  postId: number,
+  decision: "keep" | "remove" | "restore",
+) {
+  await requireDb().transaction(async (tx) => {
+    if (decision !== "keep") {
+      const removedAt = decision === "remove" ? new Date() : null;
+      const [changed] = await tx
+        .update(post)
+        .set({ removedAt })
+        .where(eq(post.id, postId))
+        .returning({ topicId: post.topicId, isOpening: post.isOpening });
+      if (changed?.isOpening) {
+        await tx
+          .update(topic)
+          .set({ removedAt })
+          .where(eq(topic.id, changed.topicId));
+      }
+    }
+    await tx
+      .update(postReport)
+      .set({ resolvedAt: new Date() })
+      .where(and(eq(postReport.postId, postId), isNull(postReport.resolvedAt)));
+  });
+}

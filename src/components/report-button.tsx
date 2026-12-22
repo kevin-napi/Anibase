@@ -3,19 +3,18 @@
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import { REASON_LABELS, REPORT_REASONS, type ReportReason } from "@/lib/review";
-import { sendReport } from "@/lib/review-actions";
 
 const QUIET = "text-sm text-muted underline hover:text-accent-ink";
 
 type Props = {
-  /** Of who wrote the review. */
-  handle: string;
-  mediaId: number;
+  /** What's being reported: "review" or "post". */
+  what: string;
+  send: (reason: ReportReason) => Promise<{ error?: string }>;
   /** Set for people who have to sign in first. */
   signInHref: string | null;
 };
 
-export function ReportReview({ handle, mediaId, signInHref }: Props) {
+export function ReportButton({ what, send, signInHref }: Props) {
   const [step, setStep] = useState<"closed" | "open" | "sent">("closed");
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -24,11 +23,7 @@ export function ReportReview({ handle, mediaId, signInHref }: Props) {
     event.preventDefault();
     const reason = new FormData(event.currentTarget).get("reason");
     startTransition(async () => {
-      const result = await sendReport(
-        handle,
-        mediaId,
-        reason as ReportReason,
-      ).catch(() => ({
+      const result = await send(reason as ReportReason).catch(() => ({
         error: "We couldn't reach Anibase. Check your connection.",
       }));
       setError(result.error ?? "");
@@ -52,7 +47,7 @@ export function ReportReview({ handle, mediaId, signInHref }: Props) {
         <form onSubmit={submit}>
           <fieldset>
             <legend className="font-semibold">
-              What&apos;s wrong with this review?
+              What&apos;s wrong with this {what}?
             </legend>
             <div className="mt-2 grid gap-2">
               {REPORT_REASONS.map((reason) => (

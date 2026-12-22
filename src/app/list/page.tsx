@@ -3,6 +3,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { PageLinks } from "@/components/page-links";
 import { StubButton } from "@/components/stub-button";
 import { SubmitSelect } from "@/components/submit-select";
 import { CutImage, ROW_STUB } from "@/components/ticket";
@@ -27,7 +28,6 @@ import {
 import {
   LIST_SORTS,
   listHref,
-  pageNumbers,
   parseListView,
   SORT_LABELS,
   type ListView,
@@ -272,7 +272,13 @@ async function List({
           narrow them down.
         </p>
       )}
-      {lastPage > 1 && <Pages view={view} page={page} lastPage={lastPage} />}
+      <div className="mt-8">
+        <PageLinks
+          page={page}
+          lastPage={lastPage}
+          href={(number) => listHref({ ...view, page: number })}
+        />
+      </div>
     </>
   );
 }
@@ -294,39 +300,6 @@ function Empty({ view }: { view: ListView }) {
         {view.q ? "See the whole list" : "Find something to add"}
       </Link>
     </p>
-  );
-}
-
-function Pages({
-  view,
-  page,
-  lastPage,
-}: {
-  view: ListView;
-  page: number;
-  lastPage: number;
-}) {
-  const numbers = pageNumbers(page, lastPage);
-  return (
-    <nav aria-label="Pages" className="mt-8">
-      <ul className="flex flex-wrap items-center justify-center gap-2">
-        {numbers.map((number, index) => (
-          <li key={number} className="flex items-center gap-2">
-            {index > 0 && number - numbers[index - 1] > 1 && (
-              <span className="text-muted">…</span>
-            )}
-            <Link
-              href={listHref({ ...view, page: number })}
-              aria-label={`Page ${number}`}
-              aria-current={number === page ? "page" : undefined}
-              className="block min-w-10 rounded-md border border-line px-3 py-2 text-center font-semibold hover:border-accent hover:text-accent-ink aria-[current]:border-accent aria-[current]:bg-accent aria-[current]:text-ink"
-            >
-              {number}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }
 

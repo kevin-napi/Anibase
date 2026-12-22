@@ -8,7 +8,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
 import { FriendButtons } from "@/components/friend-buttons";
-import { ReportReview } from "@/components/report-review";
+import { ReportButton } from "@/components/report-button";
 import { ReviewTicket } from "@/components/review-ticket";
 import { SimilarityBar } from "@/components/similarity-bar";
 import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
@@ -18,6 +18,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getFriendship, getOverlaps } from "@/lib/friend-data";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength, STATUS_LABELS } from "@/lib/list";
+import { sendReport } from "@/lib/review-actions";
 import { getReviewsBy } from "@/lib/review-data";
 import { getCollectionCounts, getCollectionPage } from "@/lib/loot-data";
 import { parseHandle } from "@/lib/profile";
@@ -290,9 +291,9 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     length={item ? mediaLength(kind, item) : null}
                     footer={
                       !isOwn && (
-                        <ReportReview
-                          handle={profile.handle}
-                          mediaId={mediaId}
+                        <ReportButton
+                          what="review"
+                          send={sendReport.bind(null, profile.handle, mediaId)}
                           signInHref={
                             viewer ? null : `/sign-in?next=/${kind}/${mediaId}`
                           }

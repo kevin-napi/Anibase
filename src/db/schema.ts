@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -266,5 +267,138 @@ export const friendship = pgTable(
       sql`greatest(${table.fromId}, ${table.toId})`,
     ),
     check("friendship_self_check", sql`${table.fromId} <> ${table.toId}`),
+  ],
+);
+
+export const topic = pgTable(
+  "topic",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    /** One of BOARDS in lib/forum.ts. */
+    board: text("board").notNull(),
+    title: text("title").notNull(),
+    /** Who started it. Null once they delete their account; replies stay. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    lastPostAt: timestamptz("last_post_at").notNull().defaultNow(),
+    isPinned: boolean("is_pinned").notNull().default(false),
+    isLocked: boolean("is_locked").notNull().default(false),
+    /** Set along with its opening post's when a moderator removes that. */
+    removedAt: timestamptz("removed_at"),
+  },
+  (table) => [
+    index("topic_board_idx").on(table.board, table.lastPostAt),
+    index("topic_last_post_idx").on(table.lastPostAt),
+  ],
+);
+
+export const post = pgTable(
+  "post",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    topicId: integer("topic_id")
+      .notNull()
+      .references(() => topic.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Plain text with the marks in lib/post-text.ts. */
+    body: text("body").notNull(),
+    /** The post that started the topic. */
+    isOpening: boolean("is_opening").notNull().default(false),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    editedAt: timestamptz("edited_at"),
+    /** Set by a moderator. */
+    removedAt: timestamptz("removed_at"),
+  },
+  (table) => [
+    index("post_topic_idx").on(table.topicId, table.id),
+    index("post_user_idx").on(table.userId, table.createdAt),
+  ],
+);
+
+export const postReport = pgTable(
+  "post_report",
+  {
+    postId: integer("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    reason: reportReason("reason").notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    /** Set once a moderator has decided. */
+    resolvedAt: timestamptz("resolved_at"),
+  },
+  (table) => [primaryKey({ columns: [table.postId, table.reporterId] })],
+);
+
+/** A topic's poll. One each. */
+export const poll = pgTable("poll", {
+  topicId: integer("topic_id")
+    .primaryKey()
+    .references(() => topic.id, { onDelete: "cascade" }),
+  question: text("question").notNull(),
+  closedAt: timestamptz("closed_at"),
+});
+
+export const pollOption = pgTable(
+  "poll_option",
+  {
+    topicId: integer("topic_id")
+      .notNull()
+      .references(() => poll.topicId, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    text: text("text").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.topicId, table.position] })],
+);
+
+/** One vote per person per poll. */
+export const pollVote = pgTable(
+  "poll_vote",
+  {
+    topicId: integer("topic_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.topicId, table.userId] }),
+    foreignKey({
+      columns: [table.topicId, table.position],
+      foreignColumns: [pollOption.topicId, pollOption.position],
+    }).onDelete("cascade"),
+  ],
+);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** An uploaded picture. */
+export const image = pgTable(
+  "image",
+  {
+    /** Random, so nobody can find pictures by guessing. */
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Null until the post it was uploaded for is sent. */
+    postId: integer("post_id").references(() => post.id, {
+      onDelete: "cascade",
+    }),
+    position: smallint("position").notNull().default(0),
+    type: text("type").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("image_post_idx").on(table.postId),
+    index("image_user_idx").on(table.userId, table.createdAt),
   ],
 );

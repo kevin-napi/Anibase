@@ -1,31 +1,31 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { decideOnReview } from "@/lib/report-actions";
-import type { Decision } from "@/lib/report-data";
 
-type Props = {
-  userId: string;
-  mediaId: number;
-  choices: { decision: Decision; label: string }[];
+type Props<D extends string> = {
+  decide: (decision: D) => Promise<{ error?: string }>;
+  choices: { decision: D; label: string }[];
 };
 
-/** What a moderator can do with a review. */
-export function DecisionButtons({ userId, mediaId, choices }: Props) {
+/** What a moderator can do with a review, a post or a topic. */
+export function DecisionButtons<D extends string>({
+  decide,
+  choices,
+}: Props<D>) {
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
 
-  function run(decision: Decision) {
+  function run(decision: D) {
     startTransition(async () => {
-      const result = await decideOnReview(userId, mediaId, decision).catch(
-        () => ({ error: "We couldn't reach Anibase. Check your connection." }),
-      );
+      const result = await decide(decision).catch(() => ({
+        error: "We couldn't reach Anibase. Check your connection.",
+      }));
       setError(result.error ?? "");
     });
   }
 
   return (
-    <div className="mt-5">
+    <div>
       <div className="flex flex-wrap gap-3">
         {choices.map(({ decision, label }) => (
           <button

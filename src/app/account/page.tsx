@@ -103,8 +103,8 @@ async function Account({
           <h2 className="mt-12 font-display text-2xl font-bold">Moderation</h2>
           <p className="mt-2 text-muted">
             {reports === 0
-              ? "No reported reviews to look at."
-              : `${reports} reported ${reports === 1 ? "review" : "reviews"} to look at.`}
+              ? "No reports to look at."
+              : `${reports} ${reports === 1 ? "report" : "reports"} to look at.`}
           </p>
           <Link href="/moderation" className={`mt-4 inline-block ${BUTTON}`}>
             Open moderation
@@ -153,7 +153,8 @@ async function Account({
         </summary>
         <p className="mt-3">
           This permanently deletes your Anibase account and everything saved to
-          it. It can&apos;t be undone.
+          it, including your forum posts. Topics you started stay up for the
+          replies, without your name. It can&apos;t be undone.
         </p>
         <form action={deleteAccount} className="mt-4">
           <button className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600">

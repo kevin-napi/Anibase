@@ -26,6 +26,7 @@ const NAV = [
   { href: "/characters", label: "Characters" },
   { href: "/voice-actors", label: "Voices" },
   { href: "/calendar", label: "Calendar" },
+  { href: "/forum", label: "Forum" },
 ];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -58,7 +59,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 className="w-full rounded-md bg-panel px-3 py-2 text-fg placeholder:text-muted"
               />
             </Form>
-            <nav className="order-last flex w-full justify-between gap-3 text-sm font-semibold sm:justify-start sm:gap-6 lg:order-none lg:ml-auto lg:w-auto">
+            <nav className="order-last flex w-full flex-wrap justify-between gap-x-2 text-sm font-semibold sm:justify-start sm:gap-x-6 lg:order-none lg:ml-auto lg:w-auto lg:gap-x-4 xl:gap-x-6">
               {NAV.map((item) => (
                 <Link
                   key={item.href}

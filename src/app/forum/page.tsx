@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { TopicList } from "@/components/topic-list";
+import { getDb } from "@/db";
+import { BOARD_GROUPS } from "@/lib/forum";
+import { countTopics, getLatestTopics } from "@/lib/forum-data";
+
+export const metadata: Metadata = {
+  title: "Forum",
+  description: "Talk about anime, manga and almost anything else.",
+};
+
+const LATEST = 8;
+
+export default function ForumPage() {
+  return (
+    <div className="mx-auto max-w-5xl px-4 pt-12 sm:px-6">
+      <h1 className="font-display text-4xl font-extrabold">Forum</h1>
+      <p className="mt-2 text-muted">
+        Talk about anime, manga and almost anything else.
+      </p>
+      <Suspense
+        fallback={
+          <div
+            role="status"
+            className="mt-10 h-96 animate-pulse rounded-lg bg-panel"
+          >
+            <span className="sr-only">Loading the forum</span>
+          </div>
+        }
+      >
+        <Forum />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Forum() {
+  await connection();
+  if (!getDb()) return <p className="mt-10">The forum isn&apos;t open yet.</p>;
+  const [counts, latest] = await Promise.all([
+    countTopics(),
+    getLatestTopics(LATEST),
+  ]);
+  return (
+    <>
+      {BOARD_GROUPS.map((group) => (
+        <section key={group.name} className="mt-10">
+          <h2 className="font-display text-2xl font-bold">{group.name}</h2>
+          <ul className="mt-4 grid gap-4 sm:grid-cols-3">
+            {group.boards.map(({ id, name, about }) => {
+              const topics = counts.get(id) ?? 0;
+              return (
+                <li key={id}>
+                  <Link
+                    href={`/forum/${id}`}
+                    className="flex h-full flex-col rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_7px_0_var(--color-accent)]"
+                  >
+                    <h3 className="font-display text-xl font-bold">{name}</h3>
+                    <p className="mt-1 mb-4">{about}</p>
+                    <p className="mt-auto text-sm text-muted">
+                      {topics} {topics === 1 ? "topic" : "topics"}
+                    </p>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      {latest.length > 0 && (
+        <section className="mt-14">
+          <h2 className="mb-4 font-display text-2xl font-bold">
+            Latest discussions
+          </h2>
+          <TopicList topics={latest} now={new Date()} showBoard />
+        </section>
+      )}
+    </>
+  );
+}

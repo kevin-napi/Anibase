@@ -6,10 +6,11 @@ import { mediaLength } from "@/lib/list";
 import { getEntry } from "@/lib/list-data";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
 import { canReview } from "@/lib/review";
+import { sendReport } from "@/lib/review-actions";
 import { countReviews, getOwnReview, getReviews } from "@/lib/review-data";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 import { Avatar } from "./avatar";
-import { ReportReview } from "./report-review";
+import { ReportButton } from "./report-button";
 import { ReviewForm } from "./review-form";
 import { ReviewTicket } from "./review-ticket";
 
@@ -108,9 +109,9 @@ export async function Reviews({ kind, media, searchParams }: Props) {
               length={mediaLength(kind, media)}
               footer={
                 review.handle !== profile?.handle && (
-                  <ReportReview
-                    handle={review.handle}
-                    mediaId={media.id}
+                  <ReportButton
+                    what="review"
+                    send={sendReport.bind(null, review.handle, media.id)}
                     signInHref={
                       user ? null : `/sign-in?next=/${kind}/${media.id}`
                     }

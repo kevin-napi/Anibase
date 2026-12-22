@@ -1,0 +1,236 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { getCurrentUser, type CurrentUser } from "./auth";
+import {
+  findBoard,
+  isRowId,
+  parsePoll,
+  parsePost,
+  parseTitle,
+  postHref,
+  type PollInput,
+  type PostInput,
+} from "./forum";
+import {
+  addPoll,
+  decidePost,
+  deletePost,
+  findPost,
+  insertReply,
+  insertTopic,
+  PostError,
+  postingLimit,
+  reportPost,
+  saveVote,
+  setPollClosed,
+  setTopicFlags,
+  updatePost,
+} from "./forum-data";
+import { saveImage } from "./image-data";
+import { readImage } from "./image-file";
+import { getOwnProfile } from "./profile-data";
+import { isModerator } from "./report-data";
+import { isReportReason, type ReportReason } from "./review";
+
+export type ForumResult = { error?: string; href?: string };
+
+const FAILED = "That didn't save. Please try again.";
+const BAD_REQUEST = {
+  error: "That didn't work. Reload the page and try again.",
+};
+
+/** Runs an action for the signed-in user and turns failures into messages. */
+async function run(
+  action: (user: CurrentUser) => Promise<ForumResult | void>,
+): Promise<ForumResult> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "You've been signed out. Sign in and try again." };
+  try {
+    const result = (await action(user)) ?? {};
+    if (!result.error) refresh();
+    return result;
+  } catch (error) {
+    if (error instanceof PostError) return { error: error.message };
+    console.error("A forum action failed", error);
+    return { error: FAILED };
+  }
+}
+
+/** Posts are signed with a public profile. */
+async function whyNotPost(
+  user: CurrentUser,
+  isTopic: boolean,
+): Promise<string | null> {
+  if (!(await getOwnProfile(user.id))) {
+    return "Create your public profile first.";
+  }
+  return postingLimit(user.id, isTopic);
+}
+
+export async function startTopic(
+  boardId: string,
+  input: { title: string; post: PostInput; poll: PollInput | null },
+): Promise<ForumResult> {
+  return run(async (user) => {
+    const board = findBoard(boardId);
+    if (!board) return BAD_REQUEST;
+    const title = parseTitle(input?.title);
+    if (typeof title !== "string") return title;
+    const post = parsePost(input.post);
+    if ("error" in post) return post;
+    const poll = input.poll ? parsePoll(input.poll) : null;
+    if (poll && "error" in poll) return poll;
+    if (board.isStaffOnly && !(await isModerator(user.id))) {
+      return { error: "Only moderators start topics here." };
+    }
+    const error = await whyNotPost(user, true);
+    if (error) return { error };
+    const id = await insertTopic(user.id, board.id, title, post, poll);
+    return { href: `/forum/topic/${id}` };
+  });
+}
+
+export async function reply(
+  topicId: number,
+  input: PostInput,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(topicId)) return BAD_REQUEST;
+    const post = parsePost(input);
+    if ("error" in post) return post;
+    const error = await whyNotPost(user, false);
+    if (error) return { error };
+    const id = await insertReply(user.id, topicId, post);
+    const place = await findPost(id);
+    return { href: postHref(topicId, id, place?.before ?? 0) };
+  });
+}
+
+export async function editPost(
+  postId: number,
+  input: PostInput,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(postId)) return BAD_REQUEST;
+    const post = parsePost(input);
+    if ("error" in post) return post;
+    await updatePost(user.id, postId, post);
+  });
+}
+
+export async function removeOwnPost(
+  postId: number,
+  boardId: string,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    const board = findBoard(boardId);
+    if (!isRowId(postId) || !board) return BAD_REQUEST;
+    const isTopicGone = await deletePost(user.id, postId);
+    if (isTopicGone) return { href: `/forum/${board.id}` };
+  });
+}
+
+/** Takes one picture for a post that is being written. */
+export async function uploadImage(
+  form: FormData,
+): Promise<{ id: string } | { error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "You've been signed out. Sign in and try again." };
+  const file = form.get("file");
+  if (!(file instanceof File)) return BAD_REQUEST;
+  try {
+    const data = Buffer.from(await file.arrayBuffer());
+    const info = readImage(data);
+    if (!info) return { error: "That isn't an image we can show." };
+    if (!(await getOwnProfile(user.id))) {
+      return { error: "Create your public profile first." };
+    }
+    return await saveImage(user.id, info, data);
+  } catch (error) {
+    console.error("Could not save an image", error);
+    return { error: "That image didn't upload. Please try again." };
+  }
+}
+
+export async function createPoll(
+  topicId: number,
+  input: PollInput,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(topicId)) return BAD_REQUEST;
+    const poll = parsePoll(input);
+    if ("error" in poll) return poll;
+    await addPoll(user.id, topicId, poll);
+  });
+}
+
+export async function vote(
+  topicId: number,
+  position: number,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(topicId) || !isRowId(position + 1)) return BAD_REQUEST;
+    await saveVote(user.id, topicId, position);
+  });
+}
+
+export async function closePoll(
+  topicId: number,
+  isClosed: boolean,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(topicId)) return BAD_REQUEST;
+    await setPollClosed(user.id, topicId, isClosed === true);
+  });
+}
+
+export async function sendPostReport(
+  postId: number,
+  reason: ReportReason,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(postId) || !isReportReason(reason)) return BAD_REQUEST;
+    await reportPost(user.id, postId, reason);
+  });
+}
+
+// For moderators ------------------------------------------------------------
+
+const NOT_MODERATOR = { error: "Only moderators can do that." };
+
+export type PostDecision = "keep" | "remove" | "restore";
+const DECISIONS: PostDecision[] = ["keep", "remove", "restore"];
+
+export async function decideOnPost(
+  postId: number,
+  decision: PostDecision,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!(await isModerator(user.id))) return NOT_MODERATOR;
+    if (!isRowId(postId) || !DECISIONS.includes(decision)) return BAD_REQUEST;
+    await decidePost(postId, decision);
+  });
+}
+
+export type TopicSwitch = "pin" | "unpin" | "lock" | "unlock";
+
+export async function switchTopic(
+  topicId: number,
+  action: TopicSwitch,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!(await isModerator(user.id))) return NOT_MODERATOR;
+    if (!isRowId(topicId)) return BAD_REQUEST;
+    switch (action) {
+      case "pin":
+      case "unpin":
+        return setTopicFlags(topicId, { isPinned: action === "pin" });
+      case "lock":
+      case "unlock":
+        return setTopicFlags(topicId, { isLocked: action === "lock" });
+      default:
+        return BAD_REQUEST;
+    }
+  });
+}
