@@ -52,7 +52,8 @@ export function ReplyForm({ topicId }: { topicId: number }) {
         current.trim() ? `${current.trimEnd()}\n\n${detail.text}` : detail.text,
       );
       setQuotes((current) => [...current, detail.postId]);
-      textRef.current?.focus();
+      // A moment later, because it's hidden during a preview.
+      requestAnimationFrame(() => textRef.current?.focus());
     }
     window.addEventListener(QUOTE, quote);
     return () => window.removeEventListener(QUOTE, quote);

@@ -67,3 +67,24 @@ test("links are ready for their address or their label", () => {
     "[«link»](https://a.example)",
   );
 });
+
+test("pressing twice on several lines gives back what was there", () => {
+  for (const value of ["**", "*", "__", "~~", "||"]) {
+    for (const text of ["«a\nb»", "«- a\n- b»", "«> a\n> b»", "«- a»"]) {
+      const twice = edit(edit(text, mark(value)), mark(value));
+      assert.equal(twice.replace(/[«»]/g, ""), text.replace(/[«»]/g, ""));
+    }
+  }
+  assert.equal(edit("«**a**\nb»", mark("**")), "«**a**\n**b**»");
+});
+
+test("a line that's partly marked becomes marked as a whole", () => {
+  assert.equal(edit("«**a** x **b**»", mark("**")), "**«a x b»**");
+  assert.equal(edit("«5 * 3»", mark("*")), "*«5 * 3»*");
+});
+
+test("list buttons keep quotes, and don't touch other lines", () => {
+  assert.equal(edit("«> a\n> b»", lines("bullets")), "«> - a\n> - b»");
+  assert.equal(edit("«> - a\n> - b»", lines("bullets")), "«> a\n> b»");
+  assert.equal(edit("«»\nabc", lines("bullets")), "- «»\nabc");
+});

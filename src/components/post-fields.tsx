@@ -48,10 +48,10 @@ export function PostFields({
   const ref = textRef ?? ownRef;
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
-  const [isPreview, setIsPreview] = useState(false);
+  // The text being previewed. A change to it, like a quote, ends that.
+  const [previewed, setPreviewed] = useState<string | null>(null);
+  const isPreview = previewed === body;
   const id = useId();
-  // Once a reply is up, the next one starts with writing.
-  if (isPreview && !body) setIsPreview(false);
 
   async function add(files: File[]) {
     const room = MAX_POST_IMAGES - images.length;
@@ -104,7 +104,7 @@ export function PostFields({
           setBody={setBody}
           canPreview={body.trim() !== ""}
           isPreview={isPreview}
-          setIsPreview={setIsPreview}
+          setIsPreview={(isOn) => setPreviewed(isOn ? body : null)}
         />
         {/* Only hidden, so that undo still works after a look. */}
         <textarea

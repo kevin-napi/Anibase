@@ -51,20 +51,20 @@ function Blocks({ blocks }: { blocks: Block[] }) {
         );
       case "list": {
         const items = block.items.map((item, place) => (
-          <li key={place} className="whitespace-pre-line">
+          <li
+            key={place}
+            value={block.numbers?.[place]}
+            className="whitespace-pre-line"
+          >
             <Marks nodes={item} />
           </li>
         ));
-        return block.start === null ? (
+        return block.numbers === null ? (
           <ul key={index} className="list-disc space-y-1 pl-6">
             {items}
           </ul>
         ) : (
-          <ol
-            key={index}
-            start={block.start}
-            className="list-decimal space-y-1 pl-8"
-          >
+          <ol key={index} className="list-decimal space-y-1 pl-8">
             {items}
           </ol>
         );

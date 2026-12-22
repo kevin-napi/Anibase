@@ -25,6 +25,27 @@ const startsWith = (text: string, mark: string) => {
 
 const reverse = (text: string) => [...text].reverse().join("");
 
+const endsWith = (text: string, mark: string) =>
+  startsWith(reverse(text.slice(-3)), mark);
+
+const isMarked = (text: string, mark: string) =>
+  text.length > 2 * mark.length &&
+  startsWith(text, mark) &&
+  endsWith(text, mark);
+
+/** Takes every one of these marks out of the text. */
+const unmark = (text: string, mark: string) =>
+  text
+    .split(/(\*+|_+|~+|\|+)/)
+    .map((part) => (startsWith(part, mark) ? part.slice(mark.length) : part))
+    .join("");
+
+/** Marks words from start to end. Marks at one end only are part of it. */
+const remark = (text: string, mark: string) =>
+  mark +
+  (startsWith(text, mark) || endsWith(text, mark) ? unmark(text, mark) : text) +
+  mark;
+
 /** Puts marks like ** around the selected words, or takes them off again. */
 export function toggleMark(
   text: string,
@@ -37,9 +58,11 @@ export function toggleMark(
   while (end > start && /\s/.test(text[end - 1])) end--;
   const size = mark.length;
   const words = text.slice(start, end);
-  const before = reverse(text.slice(Math.max(0, start - 3), start));
 
-  if (startsWith(before, mark) && startsWith(text.slice(end, end + 3), mark)) {
+  if (
+    endsWith(text.slice(Math.max(0, start - 3), start), mark) &&
+    startsWith(text.slice(end, end + 3), mark)
+  ) {
     return {
       from: start - size,
       to: end + size,
@@ -47,12 +70,23 @@ export function toggleMark(
       selection: [start - size, end - size],
     };
   }
-  if (
-    words.length > 2 * size &&
-    startsWith(words, mark) &&
-    startsWith(reverse(words), mark)
-  ) {
-    const insert = words.slice(size, -size);
+  const isLineStart = start === 0 || text[start - 1] === "\n";
+  if (words.includes("\n") && mark !== "||") {
+    // Styles end with their list item or paragraph, so each line has its own.
+    const lines = words.split("\n").map((line, index) => {
+      if (index === 0 && !isLineStart) return ["", line, ""];
+      return LINE_START.exec(line)!.slice(1);
+    });
+    const isOn = lines.every(([, rest]) => !rest || isMarked(rest, mark));
+    const insert = lines
+      .map(([prefix, rest, space]) => {
+        if (!rest || (!isOn && isMarked(rest, mark))) {
+          return prefix + rest + space;
+        }
+        const next = isOn ? unmark(rest, mark) : remark(rest, mark);
+        return prefix + next + space;
+      })
+      .join("\n");
     return {
       from: start,
       to: end,
@@ -60,34 +94,29 @@ export function toggleMark(
       selection: [start, start + insert.length],
     };
   }
-  if (!words.includes("\n") || mark === "||") {
-    // Keeps "- " and the like outside when a whole line is selected.
-    const isLineStart = start === 0 || text[start - 1] === "\n";
-    const skip =
-      isLineStart && words && mark !== "||"
-        ? LINE_START.exec(words.split("\n")[0])![1].length
-        : 0;
-    const from = skip < words.length ? start + skip : start;
+  // Keeps "- " and the like outside when a whole line is selected.
+  const prefix =
+    isLineStart && words && mark !== "||" ? LINE_START.exec(words)![1] : "";
+  const from = prefix.length < words.length ? start + prefix.length : start;
+  const inner = text.slice(from, end);
+  const isPair =
+    isMarked(inner, mark) &&
+    unmark(inner, mark).length === inner.length - 2 * size;
+  if (isPair) {
+    const insert = unmark(inner, mark);
     return {
       from,
       to: end,
-      insert: mark + text.slice(from, end) + mark,
-      selection: [from + size, end + size],
+      insert,
+      selection: [from, from + insert.length],
     };
   }
-  // Styles end with their list item or paragraph, so each line gets its own.
-  const insert = words
-    .split("\n")
-    .map((line) => {
-      const [, prefix, rest, space] = LINE_START.exec(line)!;
-      return rest ? prefix + mark + rest + mark + space : line;
-    })
-    .join("\n");
+  const insert = remark(inner, mark);
   return {
-    from: start,
+    from,
     to: end,
     insert,
-    selection: [start, start + insert.length],
+    selection: [from + size, from + insert.length - size],
   };
 }
 
@@ -118,28 +147,34 @@ export function toggleLines(
   end: number,
   style: LineStyle,
 ): Edit {
-  const from = text.lastIndexOf("\n", start - 1) + 1;
+  const from = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
   // A selection that ends right after a line break doesn't mean the next line.
   const last = end > start && text[end - 1] === "\n" ? end - 1 : end;
   const next = text.indexOf("\n", last);
   const to = next === -1 ? text.length : next;
-  const lines = text.slice(from, to).split("\n");
   const pattern = PREFIXES[style];
+  // Lists and headings in a quote stay quoted.
+  const lines = text
+    .slice(from, to)
+    .split("\n")
+    .map((line) =>
+      style === "quote" ? ["", line] : /^((?:> ?)*)(.*)$/.exec(line)!.slice(1),
+    );
   const isOn =
-    lines.some((line) => line) &&
-    lines.every((line) => !line || pattern.test(line));
+    lines.some(([, line]) => line) &&
+    lines.every(([, line]) => !line || pattern.test(line));
 
   let number = 1;
   const insert = lines
-    .map((line) => {
-      if (isOn) return line.replace(pattern, "");
-      if (!line && lines.length > 1) return line;
+    .map(([quote, line]) => {
+      if (isOn) return quote + line.replace(pattern, "");
+      if (!line && lines.length > 1) return quote;
       // One kind of list or heading makes way for another; quotes hold both.
       const words =
         style === "quote"
           ? line
           : line.replace(/^(?:[-•*]|\d{1,3}[.)]|#{1,3}) +/, "");
-      return prefix(style, number++) + words;
+      return quote + prefix(style, number++) + words;
     })
     .join("\n");
   const stop = from + insert.length;

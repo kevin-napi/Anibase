@@ -170,19 +170,24 @@ export type FoundTopic = TopicSummary & {
   match: { postId: number; body: string; before: number } | null;
 };
 
+/** How long a search may take. */
+const SEARCH_MS = 2000;
+
 /** Text for LIKE that finds exactly what was typed, anywhere. */
 const containing = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
 
 /**
  * Topics with a post that has every word in it or in the topic's title. Ones
- * whose title has them all come first, then the latest discussions.
+ * whose title has them all come first, then the latest discussions. Null when
+ * it takes too long: this reads every post, and the rest of the site has to
+ * keep working.
  */
 export async function searchTopics(
   { words, board }: { words: string[]; board: string | null },
   page: number,
   /** Whose blocked people's posts to leave out. */
   viewerId: string | null,
-): Promise<{ topics: FoundTopic[]; total: number }> {
+): Promise<{ topics: FoundTopic[]; total: number } | null> {
   const patterns = words.map(containing);
   const inTitle = and(...patterns.map((text) => ilike(topic.title, text)))!;
   // Spelled out: Drizzle leaves table names off in here, which would compare
@@ -215,28 +220,39 @@ export async function searchTopics(
     .limit(1)
     .as("match");
   const rows = await requireDb()
-    .select({
-      ...TOPIC_FIELDS,
-      matchId: match.postId,
-      matchBody: match.body,
-      matchBefore: match.before,
-      total: sql`count(*) over ()`.mapWith(Number),
+    .transaction(async (tx) => {
+      await tx.execute(
+        sql`set local statement_timeout = ${sql.raw(String(SEARCH_MS))}`,
+      );
+      return await tx
+        .select({
+          ...TOPIC_FIELDS,
+          matchId: match.postId,
+          matchBody: match.body,
+          matchBefore: match.before,
+          total: sql`count(*) over ()`.mapWith(Number),
+        })
+        .from(topic)
+        .leftJoin(poll, eq(poll.topicId, topic.id))
+        .leftJoin(profile, eq(profile.userId, topic.userId))
+        .leftJoin(user, eq(user.id, topic.userId))
+        .leftJoinLateral(match, sql`true`)
+        .where(
+          and(
+            isVisible,
+            board ? eq(topic.board, board) : undefined,
+            or(inTitle, isNotNull(match.postId)),
+          ),
+        )
+        .orderBy(desc(inTitle), desc(topic.lastPostAt), desc(topic.id))
+        .limit(TOPICS_PER_PAGE)
+        .offset((page - 1) * TOPICS_PER_PAGE);
     })
-    .from(topic)
-    .leftJoin(poll, eq(poll.topicId, topic.id))
-    .leftJoin(profile, eq(profile.userId, topic.userId))
-    .leftJoin(user, eq(user.id, topic.userId))
-    .leftJoinLateral(match, sql`true`)
-    .where(
-      and(
-        isVisible,
-        board ? eq(topic.board, board) : undefined,
-        or(inTitle, isNotNull(match.postId)),
-      ),
-    )
-    .orderBy(desc(inTitle), desc(topic.lastPostAt), desc(topic.id))
-    .limit(TOPICS_PER_PAGE)
-    .offset((page - 1) * TOPICS_PER_PAGE);
+    .catch((error) => {
+      if (error?.cause?.code === "57014") return null;
+      throw error;
+    });
+  if (!rows) return null;
   return {
     total: rows[0]?.total ?? 0,
     topics: rows.map(({ matchId, matchBody, matchBefore, ...row }) => ({
@@ -749,18 +765,26 @@ export async function renameTopic(
   title: string,
   isStaff: boolean,
 ) {
-  const renamed = await requireDb()
-    .update(topic)
-    .set({ title })
-    .where(
-      isStaff
-        ? and(eq(topic.id, topicId), isNull(topic.removedAt))
-        : and(isOwnTopic(userId, topicId), eq(topic.isLocked, false)),
-    )
-    .returning({ id: topic.id });
-  if (renamed.length === 0) {
-    throw new PostError("This title can't be changed any more.");
-  }
+  await requireDb().transaction(async (tx) => {
+    const renamed = await tx
+      .update(topic)
+      .set({ title })
+      .where(
+        isStaff
+          ? and(eq(topic.id, topicId), isNull(topic.removedAt))
+          : and(isOwnTopic(userId, topicId), eq(topic.isLocked, false)),
+      )
+      .returning({ id: topic.id });
+    if (renamed.length === 0) {
+      throw new PostError("This title can't be changed any more.");
+    }
+    if (isStaff) return;
+    // A new title counts as an edit, so it can be reported again.
+    await tx
+      .update(post)
+      .set({ editedAt: new Date() })
+      .where(and(eq(post.topicId, topicId), eq(post.isOpening, true)));
+  });
 }
 
 /** Closes or reopens a poll, for whoever started its topic. */

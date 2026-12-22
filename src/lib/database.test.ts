@@ -254,11 +254,11 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       board: string | null = null,
       viewer: string | null = null,
     ) => {
-      const { topics, total } = await forum.searchTopics(
+      const { topics, total } = (await forum.searchTopics(
         { words, board },
         1,
         viewer,
-      );
+      ))!;
       assert.equal(total, topics.length);
       return topics.map(({ id }) => id);
     };
@@ -306,5 +306,40 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await forum.setTopicFlags(id, { isLocked: true });
     await assert.rejects(forum.saveVote("ann", id, 1));
     assert.equal((await forum.getPoll(id, "ann"))?.choice, 0);
+  });
+
+  test("a renamed topic can be reported again", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    const id = await forum.insertTopic("ann", "anime", "Nice", post("a"), null);
+    const [{ id: postId, editedAt }] = await forum.getPosts(id, 1);
+    assert.equal(editedAt, null);
+    await forum.renameTopic("bob", id, "Tidied", true);
+    assert.equal((await forum.getPosts(id, 1))[0].editedAt, null);
+    await forum.reportPost("bob", postId, "abuse");
+    await pool.query("update post_report set resolved_at = now()");
+    const open = async () =>
+      (await pool.query("select 1 from post_report where resolved_at is null"))
+        .rowCount;
+    await forum.reportPost("bob", postId, "abuse");
+    assert.equal(await open(), 0);
+    await forum.renameTopic("ann", id, "Rude", false);
+    await forum.reportPost("bob", postId, "abuse");
+    assert.equal(await open(), 1);
+  });
+
+  test("a match knows its place in the topic", async () => {
+    await signUp("ann", "discord-1");
+    const id = await forum.insertTopic("ann", "anime", "T", post("a"), null);
+    await pool.query(
+      "insert into post (topic_id, user_id, body) select $1, 'ann', 'n' || g from generate_series(1, 25) g",
+      [id],
+    );
+    const found = await forum.searchTopics(
+      { words: ["n23"], board: null },
+      1,
+      null,
+    );
+    assert.equal(found?.topics[0].match?.before, 23);
   });
 });

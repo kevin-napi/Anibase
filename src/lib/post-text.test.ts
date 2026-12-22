@@ -24,7 +24,7 @@ function show(body: string): string {
       .map((block) => {
         if (block.type === "quote") return `quote(${blocks(block.blocks)})`;
         if (block.type === "list") {
-          return `list${block.start ?? ""}(${block.items.map(inline).join("; ")})`;
+          return `list${block.numbers?.join() ?? ""}(${block.items.map(inline).join("; ")})`;
         }
         const text = inline(block.children);
         return block.type === "heading" ? `heading(${text})` : text;
@@ -144,20 +144,61 @@ test("marks that mean nothing stay as typed", () => {
 test("lines become headings, lists and quotes", () => {
   assert.equal(
     show("## Top\n1. a\n2. **b**\n\n- c\n- d\nend"),
-    "heading(Top) / list1(a; <b>b</b>) / list(c; d) / end",
+    "heading(Top) / list1,2(a; <b>b</b>) / list(c; d) / end",
   );
-  assert.equal(show("4. a\n5. b"), "list4(a; b)");
+  assert.equal(show("4. a\n5. b"), "list4,5(a; b)");
   assert.equal(show("> - a\n> > b\nc"), "quote(list(a) / quote(b)) / c");
   assert.equal(show("*a* b"), "<i>a</i> b");
 });
 
 test("nothing uncovers a spoiler", () => {
-  assert.equal(show("**a ||b** c||"), "**a <s>b** c</s>");
   assert.equal(show("||a **b|| c**"), "<s>a **b</s> c**");
   assert.equal(show("||a\n- b\n## c||"), "<s>a\n- b\n## c</s>");
   assert.equal(show("- a ||b\n- c|| d\n- e"), "list(a <s>b\n- c</s> d; e)");
   assert.equal(show("> ||a\n> - b||\nc"), "quote(<s>a\n- b</s>) / c");
-  assert.equal(show("||a\n> b||"), "<s>a\n> b</s>");
+  assert.equal(show("> ||a\n> > b||"), "quote(<s>a\n> b</s>)");
+  // One that has no partner leaves the others alone.
+  assert.equal(show("**a || b** ||c||"), "<b>a || b</b> <s>c</s>");
+  assert.equal(show("> a || b\n\nc ||d||"), "quote(a || b) / c <s>d</s>");
+  assert.equal(show("a || b\n> c\n||d||"), "a || b / quote(c) / <s>d</s>");
+});
+
+test("quoting keeps spoilers covered", () => {
+  const quoted = (name: string, body: string) =>
+    show(`${quotePost(name, body)}mine ||x||`);
+  for (const [body, shown] of [
+    ["||a||", "<s>a</s>"],
+    ["if (a || b)", "if (a | | b)"],
+    ["a || b\n> c\n||d||", "a | | b\n<s>d</s>"],
+    ["**a || b** ||c||", "<b>a | | b</b> <s>c</s>"],
+  ]) {
+    assert.equal(
+      quoted("Ann", body),
+      `quote(<b>Ann</b> wrote:\n${shown}) / mine <s>x</s>`,
+    );
+  }
+  assert.match(quoted("A||n||", "||a||"), /<s>a<\/s>\) \/ mine <s>x<\/s>$/);
+  assert.match(quoted("Ann", `||${"a ".repeat(300)}||`), /…<\/s>\) \/ mine/);
+  assert.ok(!quoted("[a](https://a.example)", "b").includes("{a@"));
+});
+
+test("lists show the numbers that were typed", () => {
+  assert.equal(show("3. c\n2. b\n1. a"), "list3,2,1(c; b; a)");
+});
+
+test("addresses end where marks and emotes start", () => {
+  const link = "{@https://a.example/b}";
+  assert.equal(show("__https://a.example/b__"), `<u>${link}</u>`);
+  assert.equal(show("~~https://a.example/b.~~"), `<s>${link}.</s>`);
+  assert.equal(show("https://a.example/b:fire:"), `${link}{fire}`);
+  assert.equal(show("https://a.example/b__"), "{@https://a.example/b__}");
+});
+
+test("styles work inside Japanese sentences", () => {
+  assert.equal(
+    show("これは__すごい__です *本*と~~本~~だ"),
+    "これは<u>すごい</u>です <i>本</i>と<s>本</s>だ",
+  );
 });
 
 test("links with a label keep their address", () => {
@@ -193,11 +234,14 @@ test("hostile posts are quick and don't crash", () => {
     "(https://a.example/(",
     ":a",
     "- \n",
+    `- ${" ".repeat(4990)}\nx\n`,
+    "https://a.example:fire:",
+    `https://a.example/${":fire:".repeat(1600)}`,
   ]) {
     const body = piece.repeat(Math.floor(10_000 / piece.length));
     const start = performance.now();
     parsePostText(body);
     plainText(body);
-    assert.ok(performance.now() - start < 250, piece);
+    assert.ok(performance.now() - start < 100, piece);
   }
 });

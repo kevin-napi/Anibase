@@ -17,11 +17,44 @@ export type Inline =
 
 export type Block =
   | { type: "text" | "heading"; children: Inline[] }
-  | { type: "list"; start: number | null; items: Inline[][] }
+  | { type: "list"; numbers: number[] | null; items: Inline[][] }
   | { type: "quote"; blocks: Block[] };
 
+/** Stand for the || around a spoiler. Posts can't hold these characters. */
+const OPEN = "\ue000";
+const CLOSE = "\ue001";
+
 const MARKS =
-  /\[([^[\]\n|]{1,200})\]\((https?:\/\/(?:[^\s<>"|()]|\([^\s<>"|()]*\)){1,500})\)|(https?:\/\/[^\s<>"|*]+)|:([a-z]{2,12}):|\|\||\*+|_{2,}|~{2,}/g;
+  /\[([^[\]\n|\ue000\ue001]{1,200})\]\((https?:\/\/(?:[^\s<>"|()\ue000\ue001]|\([^\s<>"|()\ue000\ue001]*\)){1,500})\)|(https?:\/\/[^\s<>"|*\ue000\ue001]+)|:([a-z]{2,12}):|[\ue000\ue001]|\*+|_{2,}|~{2,}/g;
+
+/**
+ * Decides which || belong together, before anything else is read. Other ways
+ * to pair them would uncover spoilers in posts that are already there.
+ */
+const pairSpoilers = (text: string): string =>
+  text.replace(
+    /\|\|([\s\S]+?)\|\||\*\*([\s\S]+?)\*\*/g,
+    (_, spoiler?: string, bold?: string) =>
+      spoiler === undefined
+        ? `**${pairSpoilers(bold!)}**`
+        : OPEN + pairSpoilers(spoiler) + CLOSE,
+  );
+
+/** A post in runs of quoted and other lines. Spoilers end with their run. */
+function splitQuotes(body: string): { isQuote: boolean; text: string }[] {
+  const runs: { isQuote: boolean; lines: string[] }[] = [];
+  for (const line of body.replace(/[\ue000\ue001]/g, "").split("\n")) {
+    const isQuote = line.startsWith(">");
+    const text = isQuote ? line.replace(/^> ?/, "") : line;
+    const last = runs.at(-1);
+    if (last?.isQuote === isQuote) last.lines.push(text);
+    else runs.push({ isQuote, lines: [text] });
+  }
+  return runs.map(({ isQuote, lines }) => ({
+    isQuote,
+    text: pairSpoilers(lines.join("\n")),
+  }));
+}
 
 const count = (text: string, char: string) => text.split(char).length - 1;
 
@@ -35,6 +68,30 @@ function trimLink(url: string): string {
   }
   return url.slice(0, end);
 }
+
+/** Drops marks and emotes that were typed right after an address, too. */
+function trimMarks(url: string, isOpen: (type: Style) => boolean): string {
+  for (;;) {
+    const emote = /:([a-z]{2,12}):$/.exec(url.slice(-14));
+    const isMark =
+      (url.endsWith("__") && isOpen("underline")) ||
+      (url.endsWith("~~") && isOpen("strike"));
+    if (emote && isEmote(emote[1])) url = url.slice(0, -emote[0].length);
+    else if (isMark) url = url.slice(0, -2);
+    else {
+      const trimmed = trimLink(url);
+      if (trimmed === url) return url;
+      url = trimmed;
+    }
+  }
+}
+
+/** Letters of languages that put spaces between words. */
+const isWordChar = (char: string) =>
+  /[\p{L}\p{N}]/u.test(char) &&
+  !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}ー]/u.test(
+    char,
+  );
 
 type Frame = { type: Style; mark: string; children: Inline[] };
 
@@ -79,10 +136,9 @@ function parseInline(text: string): Inline[] {
       .slice(open.findIndex((frame) => frame.type === type))
       .some((frame) => frame.type === "spoiler");
 
-  const matches = [...text.matchAll(MARKS)];
-  let spoilersLeft = matches.filter(([all]) => all === "||").length;
+  const marks = new RegExp(MARKS);
   let end = 0;
-  for (const match of matches) {
+  for (let match; (match = marks.exec(text)); ) {
     const [all, label, address, url, emote] = match;
     addText(text.slice(end, match.index));
     end = match.index + all.length;
@@ -95,10 +151,10 @@ function parseInline(text: string): Inline[] {
     }
     if (url) {
       // Punctuation after a link belongs to the sentence.
-      const href = trimLink(url);
+      const href = trimMarks(url, isOpen);
       if (URL.canParse(href)) top().push({ type: "link", href });
       else addText(href);
-      addText(url.slice(href.length));
+      marks.lastIndex = end = match.index + href.length;
       continue;
     }
     if (emote) {
@@ -106,12 +162,12 @@ function parseInline(text: string): Inline[] {
       else addText(all);
       continue;
     }
-    if (all === "||") {
-      spoilersLeft--;
+    if (all === OPEN) {
+      open.push({ type: "spoiler", mark: "||", children: [] });
+      continue;
+    }
+    if (all === CLOSE) {
       if (isOpen("spoiler")) close("spoiler");
-      else if (spoilersLeft > 0) {
-        open.push({ type: "spoiler", mark: all, children: [] });
-      } else addText(all);
       continue;
     }
 
@@ -120,8 +176,8 @@ function parseInline(text: string): Inline[] {
     const canStart = /\S/.test(after);
     const canEnd = /\S/.test(before);
     // In the middle of a word, these are more likely part of a name or a sum.
-    const isWordStart = canStart && !/[\p{L}\p{N}]/u.test(before);
-    const isWordEnd = canEnd && !/[\p{L}\p{N}]/u.test(after);
+    const isWordStart = canStart && !isWordChar(before);
+    const isWordEnd = canEnd && !isWordChar(after);
 
     if (all[0] !== "*") {
       const type = all[0] === "_" ? "underline" : "strike";
@@ -168,61 +224,72 @@ function parseInline(text: string): Inline[] {
 }
 
 type LineType = "text" | "heading" | "bullets" | "numbers" | "quote";
-type Group = { type: LineType; start: number | null; lines: string[] };
+type Group = { type: LineType; numbers: number[]; lines: string[] };
 
 const LINES: [Exclude<LineType, "text">, RegExp][] = [
   ["quote", /^>( ?)(.*)$/],
-  ["heading", /^(#{1,3}) +(.*\S.*)$/],
-  ["bullets", /^([-•]|\*(?= )) +(.*\S.*)$/],
-  ["numbers", /^(\d{1,3})[.)] +(.*\S.*)$/],
+  ["heading", /^(#{1,3}) +(\S.*)$/],
+  ["bullets", /^([-•]|\*(?= )) +(\S.*)$/],
+  ["numbers", /^(\d{1,3})[.)] +(\S.*)$/],
 ];
 
 /** Quotes in quotes in quotes are as deep as it goes. */
 const MAX_DEPTH = 3;
 
-export function parsePostText(body: string, depth = 0): Block[] {
-  const lines = body.split("\n");
-  let spoilersLeft = count(body, "||");
+export const parsePostText = (body: string): Block[] =>
+  splitQuotes(body).flatMap(({ isQuote, text }): Block[] => {
+    if (!isQuote) return parseLines(text, 0);
+    return text.trim() ? [{ type: "quote", blocks: parseLines(text, 1) }] : [];
+  });
+
+function parseLines(text: string, depth: number): Block[] {
   let isInSpoiler = false;
   const groups: Group[] = [];
 
-  for (const line of lines) {
+  for (const line of text.trim().split("\n")) {
     let type: LineType = "text";
-    let text = line;
-    let start: number | null = null;
+    let words = line;
+    let number = 0;
     for (const [kind, pattern] of LINES) {
       const match = pattern.exec(line);
       if (!match || (kind === "quote" && depth >= MAX_DEPTH)) continue;
       type = kind;
-      text = match[2];
-      start = kind === "numbers" ? Number(match[1]) : null;
+      words = match[2];
+      number = Number(match[1]);
       break;
     }
     const last = groups.at(-1);
-    const marks = count(line, "||");
-    spoilersLeft -= marks;
     if (isInSpoiler && last) {
       // Splitting a spoiler would uncover it, so its lines stay together.
       const isSameQuote = last.type === "quote" && type === "quote";
-      last.lines[last.lines.length - 1] += `\n${isSameQuote ? text : line}`;
+      last.lines[last.lines.length - 1] += `\n${isSameQuote ? words : line}`;
     } else if (last?.type === type && type !== "heading") {
-      last.lines.push(text);
+      last.lines.push(words);
+      last.numbers.push(number);
     } else {
-      groups.push({ type, start, lines: [text] });
+      groups.push({ type, numbers: [number], lines: [words] });
     }
-    if (marks % 2 === 1) isInSpoiler = !isInSpoiler && spoilersLeft > 0;
+    const opened = line.lastIndexOf(OPEN);
+    const closed = line.lastIndexOf(CLOSE);
+    if (opened !== closed) isInSpoiler = opened > closed;
   }
 
-  return groups.flatMap(({ type, start, lines }): Block[] => {
+  return groups.flatMap(({ type, numbers, lines }): Block[] => {
     if (type === "bullets" || type === "numbers") {
-      return [{ type: "list", start, items: lines.map(parseInline) }];
+      return [
+        {
+          type: "list",
+          numbers: type === "numbers" ? numbers : null,
+          items: lines.map(parseInline),
+        },
+      ];
     }
-    const text = lines.join("\n").trim();
-    if (!text) return [];
+    const content = lines.join("\n").trim();
+    if (!content) return [];
     if (type === "quote") {
-      return [{ type, blocks: parsePostText(text, depth + 1) }];
+      return [{ type, blocks: parseLines(content, depth + 1) }];
     }
-    return [{ type, children: parseInline(text) }];
+    return [{ type, children: parseInline(content) }];
   });
 }
 
@@ -260,21 +327,28 @@ const MAX_QUOTE = 400;
 
 /** The first line of a quote, which says whose words follow. */
 export const quoteHeading = (name: string) =>
-  `> **${name.replaceAll("*", "")}** wrote:`;
+  `> **${name
+    .replaceAll("*", "")
+    .replace(/([|_~])\1+/g, "$1") // A name isn't the place for marks.
+    .replaceAll("[", "(")
+    .replaceAll("]", ")")}** wrote:`;
 
 /** What the Quote button puts in a reply. Leaves out quotes in the original. */
 export function quotePost(name: string, body: string): string {
-  const own = body
-    .split("\n")
-    .filter((line) => !line.startsWith(">"))
+  const own = splitQuotes(body)
+    .filter(({ isQuote }) => !isQuote)
+    .map(({ text }) => text)
     .join("\n")
     .trim();
   let text = [...own].slice(0, MAX_QUOTE).join("");
   if (text !== own) {
-    text = `${text.replace(/\|$/, "")}…`;
     // Cutting a spoiler in half would show it.
-    if (text.split("||").length % 2 === 0) text += "||";
+    const cut = count(text, OPEN) - count(text, CLOSE);
+    text = `${text.replace(/\|$/, "")}…${CLOSE.repeat(cut)}`;
   }
+  text = text
+    .replace(/\|(?=\|)/g, "| ") // One without a partner could find a new one.
+    .replace(/[\ue000\ue001]/g, "||");
   const lines = text.split("\n").map((line) => `> ${line}`.trimEnd());
   return `${[quoteHeading(name), ...lines].join("\n")}\n\n`;
 }

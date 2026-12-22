@@ -70,11 +70,23 @@ async function Results({ searchParams }: Pick<Props, "searchParams">) {
   }
 
   const user = await getCurrentUser();
-  const { topics, total } = await searchTopics(
+  const found = await searchTopics(
     { words, board: board?.id ?? null },
     page,
     user?.id ?? null,
   );
+  if (!found) {
+    return (
+      <>
+        {form}
+        <p role="status" className="mt-8">
+          That search took too long. Try again with longer or fewer words, or in
+          one board.
+        </p>
+      </>
+    );
+  }
+  const { topics, total } = found;
   const now = new Date();
   const href = (number: number) =>
     `/forum/search?${new URLSearchParams({
