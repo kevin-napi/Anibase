@@ -40,8 +40,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 6. **Seasonal calendar:** what airs on which day (done)
 7. **Public profiles:** change your picture and description, pick your top 5
    favorite anime, and show off your list and character collection (done)
-8. **Design:** a paper cut-out sky and town, with a first theme built around
-   light blue (colors still being tried out; they live in `src/app/globals.css`)
+8. **Design:** a paper cut-out sky and town in light blue; every color lives in
+   `src/app/globals.css` (done)
 
 ### Future notes
 
