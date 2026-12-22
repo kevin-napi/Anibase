@@ -19,6 +19,16 @@ export type AnimeSummary = {
   nextAiringEpisode: { airingAt: number; episode: number } | null;
 };
 
+/** What a ticket shows on top of the summary. */
+export type AnimePreview = AnimeSummary &
+  Pick<AnimeDetail, "source" | "studios"> & {
+    startDate: {
+      year: number | null;
+      month: number | null;
+      day: number | null;
+    };
+  };
+
 export type AnimeDetail = AnimeSummary & {
   siteUrl: string;
   status: string | null;

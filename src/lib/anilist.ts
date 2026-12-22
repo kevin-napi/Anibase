@@ -3,7 +3,7 @@ import { cacheLife } from "next/cache";
 import { currentSeason, nextSeason } from "./format";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
-import type { AnimeDetail, AnimeSummary } from "./types";
+import type { AnimeDetail, AnimePreview, AnimeSummary } from "./types";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
 // source can be swapped here. AniList's terms forbid mass collection: fetch on
@@ -49,8 +49,8 @@ async function query<T>(
 
 export type HomeData = {
   trending: AnimeSummary[];
-  airing: AnimeSummary[];
-  upcoming: AnimeSummary[];
+  airing: AnimePreview[];
+  upcoming: AnimePreview[];
   spotlight: Spotlight | null;
 };
 
@@ -66,8 +66,8 @@ export async function getHomeData(): Promise<HomeData> {
 
   const data = await query<{
     trending: Page<AnimeSummary>;
-    airing: Page<AnimeSummary>;
-    upcoming: Page<AnimeSummary>;
+    airing: Page<AnimePreview>;
+    upcoming: Page<AnimePreview>;
     spotlight: Page<SpotlightShow>;
   }>(
     `query ($season: MediaSeason, $year: Int, $nextSeason: MediaSeason, $nextYear: Int) {
@@ -75,10 +75,10 @@ export async function getHomeData(): Promise<HomeData> {
         media(type: ANIME, isAdult: false, sort: TRENDING_DESC) { ...summary }
       }
       airing: Page(perPage: 12) {
-        media(type: ANIME, isAdult: false, status: RELEASING, season: $season, seasonYear: $year, sort: POPULARITY_DESC) { ...summary }
+        media(type: ANIME, isAdult: false, status: RELEASING, season: $season, seasonYear: $year, sort: POPULARITY_DESC) { ...preview }
       }
       upcoming: Page(perPage: 12) {
-        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { ...summary }
+        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { ...preview }
       }
       spotlight: Page(perPage: 5) {
         media(type: ANIME, isAdult: false, genre_not_in: ["Ecchi"], status: RELEASING, season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
@@ -90,7 +90,13 @@ export async function getHomeData(): Promise<HomeData> {
         }
       }
     }
-    fragment summary on Media { ${SUMMARY_FIELDS} }`,
+    fragment summary on Media { ${SUMMARY_FIELDS} }
+    fragment preview on Media {
+      ...summary
+      source
+      studios(isMain: true) { nodes { id name } }
+      startDate { year month day }
+    }`,
     {
       season: current.season,
       year: current.year,

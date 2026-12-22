@@ -1,20 +1,18 @@
 import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { AnimeTicket } from "@/components/anime-ticket";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
 import { accentStyle } from "@/lib/accent";
 import { getHomeData, type HomeData } from "@/lib/anilist";
-import {
-  displayTitle,
-  humanize,
-  plainDescription,
-  scoreSummary,
-  timeUntil,
-} from "@/lib/format";
+import { displayTitle, plainDescription, scoreSummary } from "@/lib/format";
+import { airingStub, premiereStub } from "@/lib/ticket";
 import type { AnimeSummary } from "@/lib/types";
+
+const TICKET_GRID = "grid grid-cols-1 gap-6 lg:grid-cols-2";
 
 export default function HomePage() {
   return (
@@ -42,37 +40,50 @@ async function Home() {
       <Masthead spotlight={data.spotlight} />
       {featured && <Hero anime={featured} />}
       <div className="mx-auto max-w-7xl space-y-14 px-4 pt-12 sm:px-6">
-        <Section
-          id="trending"
-          title="Trending now"
-          anime={trending}
-          meta={scoreSummary}
-        />
+        <Section id="trending" title="Trending now" isEmpty={!trending.length}>
+          <div className={CARD_GRID}>
+            {trending.map((anime) => (
+              <AnimeCard
+                key={anime.id}
+                anime={anime}
+                meta={scoreSummary(anime)}
+              />
+            ))}
+          </div>
+        </Section>
         <Section
           id="airing"
           title="Airing this season"
-          anime={data.airing}
-          meta={airingMeta}
-        />
+          isEmpty={!data.airing.length}
+        >
+          <div className={TICKET_GRID}>
+            {data.airing.map((anime) => (
+              <AnimeTicket
+                key={anime.id}
+                anime={anime}
+                stub={airingStub(anime)}
+              />
+            ))}
+          </div>
+        </Section>
         <Section
           id="upcoming"
           title="Coming next season"
-          anime={data.upcoming}
-          meta={upcomingMeta}
-        />
+          isEmpty={!data.upcoming.length}
+        >
+          <div className={TICKET_GRID}>
+            {data.upcoming.map((anime) => (
+              <AnimeTicket
+                key={anime.id}
+                anime={anime}
+                stub={premiereStub(anime)}
+              />
+            ))}
+          </div>
+        </Section>
       </div>
     </>
   );
-}
-
-function airingMeta(anime: AnimeSummary) {
-  const next = anime.nextAiringEpisode;
-  const wait = next && timeUntil(next.airingAt);
-  return wait ? `Episode ${next.episode} in ${wait}` : scoreSummary(anime);
-}
-
-function upcomingMeta({ season, seasonYear }: AnimeSummary) {
-  return season && seasonYear ? `${humanize(season)} ${seasonYear}` : "";
 }
 
 function Hero({ anime }: { anime: AnimeSummary }) {
@@ -114,26 +125,18 @@ function Hero({ anime }: { anime: AnimeSummary }) {
 function Section({
   id,
   title,
-  anime,
-  meta,
+  isEmpty,
+  children,
 }: {
   id: string;
   title: string;
-  anime: AnimeSummary[];
-  meta: (anime: AnimeSummary) => string;
+  isEmpty: boolean;
+  children: ReactNode;
 }) {
   return (
     <section id={id} className="scroll-mt-6">
       <h2 className="mb-5 font-display text-2xl font-bold">{title}</h2>
-      {anime.length === 0 ? (
-        <p className="text-muted">Nothing listed yet.</p>
-      ) : (
-        <div className={CARD_GRID}>
-          {anime.map((item) => (
-            <AnimeCard key={item.id} anime={item} meta={meta(item)} />
-          ))}
-        </div>
-      )}
+      {isEmpty ? <p className="text-muted">Nothing listed yet.</p> : children}
     </section>
   );
 }

@@ -60,14 +60,17 @@ export function plainDescription(description: string | null): string {
     .trim();
 }
 
-/** "3d", "5h" or "12m" until the given Unix time; null once it has passed. */
+/** "3d 4h", "5h 10m" or "12m" until a Unix time; null once it has passed. */
 export function timeUntil(
   airingAt: number,
   now: number = Date.now(),
 ): string | null {
-  const minutes = Math.ceil((airingAt * 1000 - now) / 60_000);
-  if (minutes <= 0) return null;
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
-  return `${Math.floor(minutes / (60 * 24))}d`;
+  const total = Math.ceil((airingAt * 1000 - now) / 60_000);
+  if (total <= 0) return null;
+  const days = Math.floor(total / (60 * 24));
+  const hours = Math.floor(total / 60) % 24;
+  const minutes = total % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
 }

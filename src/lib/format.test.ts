@@ -37,9 +37,9 @@ test("descriptions lose markup, entities and spoilers", () => {
   assert.equal(plainDescription(null), "");
 });
 
-test("timeUntil picks a unit and hides past times", () => {
+test("timeUntil picks units and hides past times", () => {
   assert.equal(timeUntil(90, 0), "2m");
-  assert.equal(timeUntil(3 * 3600, 0), "3h");
-  assert.equal(timeUntil(49 * 3600, 0), "2d");
+  assert.equal(timeUntil(3 * 3600 + 600, 0), "3h 10m");
+  assert.equal(timeUntil(49 * 3600, 0), "2d 1h");
   assert.equal(timeUntil(0, 1000), null);
 });
