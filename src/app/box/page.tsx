@@ -95,7 +95,12 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
       {isOpened && <TradeIn key={user.id} available={tradeable} />}
 
       <section className="mt-14">
-        <h2 className="font-display text-2xl font-bold">Your collection</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 className="font-display text-2xl font-bold">Your collection</h2>
+          <Link href="/lineup" className="underline hover:text-accent">
+            See who you can get
+          </Link>
+        </div>
         <Rarities counts={counts} />
         {!collection ? (
           <p role="alert" className="mt-6">

@@ -4,6 +4,7 @@ import {
   boxDay,
   fillBox,
   nextBoxAt,
+  parseLineup,
   parseTrade,
   RARITIES,
   RARITY_INFO,
@@ -62,7 +63,7 @@ test("ranked rarities come from their own part of the ranking", async () => {
     79,
     0,
   );
-  const cards = await fillBox(random, source);
+  const cards = await fillBox(random, source, 5);
   assert.deepEqual(pages, [1, 2, 3, 20, 100]);
   assert.deepEqual(
     cards.map((card) => card.rarity),
@@ -76,11 +77,15 @@ test("sampled rarities respect favourites and never repeat a character", async (
     [candidate(1, 0), candidate(2, 9), candidate(3, 235)],
     [candidate(1, 0), candidate(4, 10), candidate(5, 234), candidate(6, 3)],
   ];
-  const cards = await fillBox(script(0, 0, 0, 0, 600, 0, 600, 0, 0, 0), {
-    ranked: async () => [],
-    sample: async () => batches[samples++] ?? [],
-    lastRankedFavourites: 235,
-  });
+  const cards = await fillBox(
+    script(0, 0, 0, 0, 600, 0, 600, 0, 0, 0),
+    {
+      ranked: async () => [],
+      sample: async () => batches[samples++] ?? [],
+      lastRankedFavourites: 235,
+    },
+    5,
+  );
   assert.deepEqual(
     cards.map(({ id, rarity }) => [id, rarity]),
     [
@@ -103,7 +108,7 @@ test("gives up instead of asking AniList forever", async () => {
       lastRankedFavourites: 235,
     }),
   );
-  assert.equal(samples, 4);
+  assert.equal(samples, 8);
 });
 
 test("boxes renew at midnight UTC", () => {
@@ -112,8 +117,8 @@ test("boxes renew at midnight UTC", () => {
   assert.equal(nextBoxAt(newYearsEve), Date.UTC(2027, 0, 1) / 1000);
 });
 
-test("a double box holds ten different characters", async () => {
-  const batch = Array.from({ length: 12 }, (_, i) => candidate(i, 0));
+test("a double box holds twenty different characters", async () => {
+  const batch = Array.from({ length: 25 }, (_, i) => candidate(i, 0));
   const cards = await fillBox(
     () => 0,
     {
@@ -121,9 +126,9 @@ test("a double box holds ten different characters", async () => {
       sample: async () => batch,
       lastRankedFavourites: 235,
     },
-    10,
+    20,
   );
-  assert.equal(new Set(cards.map((card) => card.id)).size, 10);
+  assert.equal(new Set(cards.map((card) => card.id)).size, 20);
 });
 
 /** The given days of December 2026, newest first. */
@@ -170,4 +175,22 @@ test("a trade needs exactly ten different cards", () => {
   assert.equal(parseTrade([...keys.slice(1), "2026-99-99:0"]), null);
   assert.equal(parseTrade([...keys.slice(1), "x"]), null);
   assert.equal(parseTrade("2026-12-22:0"), null);
+});
+
+test("the lineup covers exactly the ranks each rarity is drawn from", () => {
+  assert.deepEqual(parseLineup({}), {
+    rarity: "headliner",
+    page: 1,
+    pages: 2,
+    rankPage: 1,
+  });
+  const last = { rarity: "backstage", page: "99" };
+  assert.deepEqual(parseLineup(last), {
+    rarity: "backstage",
+    page: 18,
+    pages: 18,
+    rankPage: 20,
+  });
+  assert.equal(parseLineup({ rarity: "front_row", page: "-1" }).rankPage, 21);
+  assert.equal(parseLineup({ rarity: "balcony" }).rarity, "headliner");
 });

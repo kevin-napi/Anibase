@@ -6,6 +6,7 @@ import {
   count,
   desc,
   eq,
+  inArray,
   isNull,
   max,
   or,
@@ -25,6 +26,7 @@ import {
   BOX_SIZE,
   fillBox,
   streakOf,
+  TRADE_BOX_SIZE,
   TRADE_SIZE,
   type LootCard,
   type Rarity,
@@ -163,6 +165,23 @@ export async function getCollectionCounts(
   return Object.fromEntries(rows.map((row) => [row.rarity, row.count]));
 }
 
+/** Which of these characters someone has ever pulled, traded away or not. */
+export async function getFoundCharacters(
+  userId: string,
+  characterIds: number[],
+): Promise<Set<number>> {
+  const rows = await requireDb()
+    .selectDistinct({ id: lootCharacter.characterId })
+    .from(lootCharacter)
+    .where(
+      and(
+        eq(lootCharacter.userId, userId),
+        inArray(lootCharacter.characterId, characterIds),
+      ),
+    );
+  return new Set(rows.map((row) => row.id));
+}
+
 export type CollectionCard = LootCard & { copies: number };
 
 /** Rarest first, then newest. A character's best pull sets its rarity. */
@@ -269,7 +288,7 @@ export async function tradeCards(
     );
   if (available.length !== TRADE_SIZE) return { refused: "unavailable" };
 
-  const cards = await drawCards(BOX_SIZE);
+  const cards = await drawCards(TRADE_BOX_SIZE);
   const trade = requireDb().transaction(async (tx) => {
     // Trades on the same day take turns, so slots and cards can't clash.
     await tx

@@ -34,7 +34,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 3. **Accounts:** Discord and Google login and watchlists with ratings (done)
 4. **Lootboxes:** a daily box of collectable characters, rarer the more popular
    they are, with a double box every 7th day and trade-ins: 10 cards for a new
-   box (done)
+   box. The lineup lists the popular characters, hidden until you find them
+   (done)
 5. **More to browse:** manga, characters and voice actors (done)
 6. **Seasonal calendar:** what airs on which day (done)
 7. **Public profiles:** change your picture and description, pick your top 5

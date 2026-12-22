@@ -3,8 +3,8 @@
 import Image from "next/image";
 import { useState, useTransition } from "react";
 import {
-  BOX_SIZE,
   RARITY_INFO,
+  TRADE_BOX_SIZE,
   TRADE_SIZE,
   type LootCard,
   type TradeCard,
@@ -90,9 +90,9 @@ export function TradeIn({ available }: Props) {
         <>
           <h2 className="font-display text-2xl font-bold">Trade in cards</h2>
           <p className="mt-2 max-w-prose">
-            Swap any {TRADE_SIZE} cards for another box of {BOX_SIZE}. The odds
-            are the same as in your daily box, and the cards you trade are gone
-            for good.
+            Swap any {TRADE_SIZE} cards for another box of {TRADE_BOX_SIZE}. The
+            odds are the same as in your daily box, and the cards you trade are
+            gone for good.
           </p>
           {!choices && <div className="mt-4">{chooseButton}</div>}
         </>

@@ -51,23 +51,26 @@ export const RARITY_INFO: Record<Rarity, RarityInfo> = {
   },
 };
 
-export const BOX_SIZE = 5;
-/** How many cards buy one more box. */
+export const BOX_SIZE = 10;
+/** How many cards buy a trade-in box, which has to hold fewer than it costs. */
 export const TRADE_SIZE = 10;
+export const TRADE_BOX_SIZE = 5;
 /** Every seventh box of a streak holds twice as many cards. */
 export const STREAK_GOAL = 7;
 
 /** The popularity ranking is read in pages of 50; both ends are included. */
 export const RANK_PAGE_SIZE = 50;
 export const LAST_RANK = 5000;
-const RANK_PAGES: Partial<Record<Rarity, [first: number, last: number]>> = {
+/** The rarities that follow the ranking, so everyone in them can be listed. */
+export const RANKED_RARITIES = ["headliner", "backstage", "front_row"] as const;
+export type RankedRarity = (typeof RANKED_RARITIES)[number];
+export const RANK_PAGES: Record<RankedRarity, [first: number, last: number]> = {
   headliner: [1, 2],
   backstage: [3, 20],
   front_row: [21, LAST_RANK / RANK_PAGE_SIZE],
 };
 
 const BALCONY_FAVOURITES = 10;
-const MAX_SAMPLES = 4;
 
 /** A character as shown on a card. */
 export type LootCard = {
@@ -92,6 +95,23 @@ export type CandidateSource = {
 /** Returns a whole number from 0 up to, but not including, max. */
 export type RandomInt = (max: number) => number;
 
+const isRanked = (rarity: Rarity): rarity is RankedRarity =>
+  (RANKED_RARITIES as readonly Rarity[]).includes(rarity);
+
+/** Reads /lineup's URL: which rarity, and which of its pages. */
+export function parseLineup(params: {
+  rarity?: string | string[];
+  page?: string | string[];
+}): { rarity: RankedRarity; page: number; pages: number; rankPage: number } {
+  const rarity =
+    RANKED_RARITIES.find((ranked) => ranked === params.rarity) ?? "headliner";
+  const [first, last] = RANK_PAGES[rarity];
+  const pages = last - first + 1;
+  const requested = Math.trunc(Number(params.page)) || 1;
+  const page = Math.min(Math.max(requested, 1), pages);
+  return { rarity, page, pages, rankPage: first + page - 1 };
+}
+
 export function rollRarity(random: RandomInt): Rarity {
   let roll = random(1000);
   for (const rarity of RARITIES) {
@@ -110,6 +130,7 @@ export async function fillBox(
   const cards: LootCard[] = [];
   const pool: Candidate[] = [];
   let samples = 0;
+  const maxSamples = Math.ceil(size * 0.8); // Bigger boxes need more to pick from.
 
   function take(candidates: Candidate[], rarity: Rarity): boolean {
     const fresh = candidates.filter((c) => !cards.some((x) => x.id === c.id));
@@ -121,8 +142,8 @@ export async function fillBox(
 
   for (let slot = 0; slot < size; slot++) {
     const rarity = rollRarity(random);
-    const pages = RANK_PAGES[rarity];
-    if (pages) {
+    if (isRanked(rarity)) {
+      const pages = RANK_PAGES[rarity];
       const page = pages[0] + random(pages[1] - pages[0] + 1);
       if (!take(await source.ranked(page), rarity)) {
         throw new Error(`No characters on popularity page ${page}`);
@@ -137,7 +158,7 @@ export async function fillBox(
           favourites < source.lastRankedFavourites
         : favourites < BALCONY_FAVOURITES;
     while (!take(pool.filter(fits), rarity)) {
-      if (samples++ === MAX_SAMPLES) throw new Error(`No ${rarity} found`);
+      if (samples++ === maxSamples) throw new Error(`No ${rarity} found`);
       pool.push(...(await source.sample()));
     }
   }
