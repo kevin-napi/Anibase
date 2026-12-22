@@ -16,6 +16,8 @@ import { PostImages } from "@/components/post-images";
 import { PostText } from "@/components/post-text";
 import { QuoteButton, ReplyForm } from "@/components/reply-form";
 import { ReportButton } from "@/components/report-button";
+import { ScrollToPost } from "@/components/scroll-to-post";
+import { TopicTitle } from "@/components/topic-title";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getBan } from "@/lib/ban-data";
@@ -131,9 +133,12 @@ async function TopicDetails({ params, searchParams }: Props) {
           </>
         )}
       </p>
-      <h1 className="mt-2 font-display text-3xl leading-tight font-extrabold text-balance wrap-anywhere sm:text-4xl">
-        {title}
-      </h1>
+      <TopicTitle
+        key={title}
+        topicId={id}
+        title={title}
+        canEdit={!ban && (isStaff || (isOwner && !isLocked))}
+      />
 
       {isStaff && (
         <div className="mt-5">
@@ -159,11 +164,12 @@ async function TopicDetails({ params, searchParams }: Props) {
         {poll ? (
           <PollBox
             // Starts over when a vote is counted or the poll closes.
-            key={`${poll.choice} ${poll.isClosed}`}
+            key={`${poll.choice} ${poll.isClosed} ${isLocked}`}
             topicId={id}
-            poll={poll}
+            // Closing a topic closes its poll too, until it's reopened.
+            poll={{ ...poll, isClosed: poll.isClosed || isLocked }}
             signInHref={signInHref}
-            isOwner={isOwner}
+            isOwner={isOwner && !isLocked}
           />
         ) : (
           isOwner && !isLocked && <AddPoll topicId={id} />
@@ -185,6 +191,7 @@ async function TopicDetails({ params, searchParams }: Props) {
             />
           ))}
         </ol>
+        <ScrollToPost postIds={posts.map((post) => post.id)} />
         {pages("Pages")}
         {isLocked ? (
           <p>This topic is closed for new replies.</p>

@@ -213,3 +213,45 @@ export function timeAgo(date: Date, now: Date): string {
   const amount = Math.floor(minutes / size);
   return `${amount} ${unit}${amount === 1 ? "" : "s"} ago`;
 }
+
+export const MAX_SEARCH = 100;
+const MAX_WORDS = 6;
+
+/** The words to look for, without repeats. */
+export function searchWords(value: unknown): string[] {
+  const text = [...oneLine(typeof value === "string" ? value : "")]
+    .slice(0, MAX_SEARCH)
+    .join("");
+  const words = text.toLowerCase().split(" ").filter(Boolean);
+  return [...new Set(words)].slice(0, MAX_WORDS);
+}
+
+const EXCERPT = 200;
+
+/** The part of a text around the first of the words. */
+export function excerpt(text: string, words: string[]): string {
+  const lower = text.toLowerCase();
+  const places = words
+    .map((word) => lower.indexOf(word))
+    .filter((at) => at >= 0);
+  const first = places.length > 0 ? Math.min(...places) : 0;
+  let start = Math.max(0, first - 60);
+  // Not in the middle of a word, unless the text has no spaces.
+  if (start > 0) {
+    const space = text.indexOf(" ", start);
+    if (space >= 0 && space < first) start = space + 1;
+  }
+  const cut = [...text.slice(start)].slice(0, EXCERPT).join("").trimEnd();
+  const isWhole = start + cut.length >= text.trimEnd().length;
+  return `${start > 0 ? "…" : ""}${cut}${isWhole ? "" : "…"}`;
+}
+
+/** A text in pieces, every other one being one of the words. */
+export function splitAtWords(text: string, words: string[]): string[] {
+  if (words.length === 0) return [text];
+  const longestFirst = [...words].sort((a, b) => b.length - a.length);
+  const pattern = longestFirst
+    .map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"))
+    .join("|");
+  return text.split(new RegExp(`(${pattern})`, "giu"));
+}

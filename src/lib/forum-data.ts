@@ -8,6 +8,7 @@ import {
   eq,
   exists,
   gt,
+  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -162,6 +163,90 @@ export async function getLatestTopics(limit: number): Promise<TopicSummary[]> {
     .orderBy(desc(topic.lastPostAt), desc(topic.id))
     .limit(limit);
   return rows.map(toSummary);
+}
+
+export type FoundTopic = TopicSummary & {
+  /** The first post that fits, and how many come before it in its topic. */
+  match: { postId: number; body: string; before: number } | null;
+};
+
+/** Text for LIKE that finds exactly what was typed, anywhere. */
+const containing = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
+ * Topics with a post that has every word in it or in the topic's title. Ones
+ * whose title has them all come first, then the latest discussions.
+ */
+export async function searchTopics(
+  { words, board }: { words: string[]; board: string | null },
+  page: number,
+  /** Whose blocked people's posts to leave out. */
+  viewerId: string | null,
+): Promise<{ topics: FoundTopic[]; total: number }> {
+  const patterns = words.map(containing);
+  const inTitle = and(...patterns.map((text) => ilike(topic.title, text)))!;
+  // Spelled out: Drizzle leaves table names off in here, which would compare
+  // each post with itself.
+  const isBlocked = viewerId
+    ? sql`exists (select 1 from "block" b where b.user_id = ${viewerId} and b.blocked_id = p.user_id)`
+    : sql`false`;
+  const match = requireDb()
+    .select({
+      postId: sql<number | null>`p.id`.as("match_id"),
+      body: sql<string | null>`p.body`.as("match_body"),
+      before:
+        sql<number>`(select count(*) from "post" e where e.topic_id = p.topic_id and e.id < p.id)`
+          .mapWith(Number)
+          .as("match_before"),
+    })
+    .from(sql`"post" p`)
+    .where(
+      and(
+        sql`p.topic_id = "topic"."id"`,
+        sql`p.removed_at is null`,
+        sql`not ${isBlocked}`,
+        ...patterns.map(
+          (text) =>
+            sql`("topic"."title" ilike ${text} or p.body ilike ${text})`,
+        ),
+      ),
+    )
+    .orderBy(sql`p.id`)
+    .limit(1)
+    .as("match");
+  const rows = await requireDb()
+    .select({
+      ...TOPIC_FIELDS,
+      matchId: match.postId,
+      matchBody: match.body,
+      matchBefore: match.before,
+      total: sql`count(*) over ()`.mapWith(Number),
+    })
+    .from(topic)
+    .leftJoin(poll, eq(poll.topicId, topic.id))
+    .leftJoin(profile, eq(profile.userId, topic.userId))
+    .leftJoin(user, eq(user.id, topic.userId))
+    .leftJoinLateral(match, sql`true`)
+    .where(
+      and(
+        isVisible,
+        board ? eq(topic.board, board) : undefined,
+        or(inTitle, isNotNull(match.postId)),
+      ),
+    )
+    .orderBy(desc(inTitle), desc(topic.lastPostAt), desc(topic.id))
+    .limit(TOPICS_PER_PAGE)
+    .offset((page - 1) * TOPICS_PER_PAGE);
+  return {
+    total: rows[0]?.total ?? 0,
+    topics: rows.map(({ matchId, matchBody, matchBefore, ...row }) => ({
+      ...toSummary(row),
+      match:
+        matchId === null || matchBody === null
+          ? null
+          : { postId: matchId, body: matchBody, before: matchBefore },
+    })),
+  };
 }
 
 /** How many topics each board has. Boards without any are left out. */
@@ -641,6 +726,7 @@ export async function saveVote(
         and(
           eq(poll.topicId, topicId),
           isNull(poll.closedAt),
+          eq(topic.isLocked, false),
           isNull(topic.removedAt),
         ),
       )
@@ -654,6 +740,27 @@ export async function saveVote(
         set: { position },
       });
   });
+}
+
+/** For whoever started the topic, or for a moderator. */
+export async function renameTopic(
+  userId: string,
+  topicId: number,
+  title: string,
+  isStaff: boolean,
+) {
+  const renamed = await requireDb()
+    .update(topic)
+    .set({ title })
+    .where(
+      isStaff
+        ? and(eq(topic.id, topicId), isNull(topic.removedAt))
+        : and(isOwnTopic(userId, topicId), eq(topic.isLocked, false)),
+    )
+    .returning({ id: topic.id });
+  if (renamed.length === 0) {
+    throw new PostError("This title can't be changed any more.");
+  }
 }
 
 /** Closes or reopens a poll, for whoever started its topic. */

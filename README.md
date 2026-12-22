@@ -57,7 +57,6 @@ Ideas for later, in no order:
 
 - A Discord bot that works with the website
 - Posts from X shown on the site
-- An announcements page
 
 ### Testing boxes
 
@@ -89,7 +88,7 @@ account come back.
 
 ### Tests
 
-`npm test` runs the tests. The ones for bans and blocks need a Postgres server
+`npm test` runs the tests. The ones that need a database look for a Postgres server
 and are skipped without one. Point them at any that lets you create databases;
 they make their own and delete it again:
 

@@ -25,6 +25,7 @@ import {
   insertTopic,
   PostError,
   reportPost,
+  renameTopic,
   saveVote,
   setPollClosed,
   setTopicFlags,
@@ -136,6 +137,19 @@ export async function removeOwnPost(
     if (!isRowId(postId) || !board) return BAD_REQUEST;
     const isTopicGone = await deletePost(user.id, postId);
     if (isTopicGone) return { href: `/forum/${board.id}` };
+  });
+}
+
+export async function editTitle(
+  topicId: number,
+  input: string,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(topicId)) return BAD_REQUEST;
+    const title = parseTitle(input);
+    if (typeof title !== "string") return title;
+    await refuseBanned(user);
+    await renameTopic(user.id, topicId, title, await isModerator(user.id));
   });
 }
 

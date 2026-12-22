@@ -13,6 +13,8 @@ import {
 import { MAX_POST, MAX_POST_IMAGES } from "@/lib/forum";
 import { uploadImage } from "@/lib/forum-actions";
 import { shrinkImage } from "@/lib/shrink-image";
+import { applyEdit, FormatBar, shortcutFor } from "./format-bar";
+import { PostText } from "./post-text";
 
 const TOOL =
   "rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-60";
@@ -46,25 +48,10 @@ export function PostFields({
   const ref = textRef ?? ownRef;
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [isPreview, setIsPreview] = useState(false);
   const id = useId();
-
-  /** Puts marks around the selected text, or around the cursor. */
-  function wrap(mark: string) {
-    const area = ref.current;
-    if (!area) return;
-    const { selectionStart: start, selectionEnd: end } = area;
-    setBody(
-      body.slice(0, start) +
-        mark +
-        body.slice(start, end) +
-        mark +
-        body.slice(end),
-    );
-    requestAnimationFrame(() => {
-      area.focus();
-      area.setSelectionRange(start + mark.length, end + mark.length);
-    });
-  }
+  // Once a reply is up, the next one starts with writing.
+  if (isPreview && !body) setIsPreview(false);
 
   async function add(files: File[]) {
     const room = MAX_POST_IMAGES - images.length;
@@ -111,23 +98,43 @@ export function PostFields({
       <label htmlFor={id} className="block font-semibold">
         {label}
       </label>
-      <textarea
-        ref={ref}
-        id={id}
-        rows={7}
-        maxLength={MAX_POST}
-        value={body}
-        onChange={(event) => setBody(event.target.value)}
-        onPaste={paste}
-        className="mt-2 block w-full rounded-md border border-line bg-page px-3 py-2"
-      />
+      <div className="mt-2">
+        <FormatBar
+          areaRef={ref}
+          setBody={setBody}
+          canPreview={body.trim() !== ""}
+          isPreview={isPreview}
+          setIsPreview={setIsPreview}
+        />
+        {/* Only hidden, so that undo still works after a look. */}
+        <textarea
+          ref={ref}
+          id={id}
+          rows={8}
+          hidden={isPreview}
+          maxLength={MAX_POST}
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          onPaste={paste}
+          onKeyDown={(event) => {
+            const change = shortcutFor(event);
+            if (!change) return;
+            event.preventDefault();
+            applyEdit(event.currentTarget, change, setBody);
+          }}
+          className="block w-full rounded-b-md border border-line bg-page px-3 py-2"
+        />
+        {isPreview && (
+          <div
+            role="region"
+            aria-label="Preview"
+            className="min-h-52 rounded-b-md border border-line bg-panel px-3 py-2"
+          >
+            <PostText body={body} />
+          </div>
+        )}
+      </div>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" onClick={() => wrap("**")} className={TOOL}>
-          Bold
-        </button>
-        <button type="button" onClick={() => wrap("||")} className={TOOL}>
-          Spoiler
-        </button>
         <button
           type="button"
           disabled={isUploading || images.length >= MAX_POST_IMAGES}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BoardIcon } from "@/components/board-icon";
+import { ForumSearch } from "@/components/forum-search";
 import { TopicList } from "@/components/topic-list";
 import { getDb } from "@/db";
 import { BOARD_GROUPS } from "@/lib/forum";
@@ -22,6 +23,9 @@ export default function ForumPage() {
       <p className="mt-2 text-muted">
         Talk about anime, manga and almost anything else.
       </p>
+      <div className="mt-6 max-w-2xl">
+        <ForumSearch />
+      </div>
       <Suspense
         fallback={
           <div

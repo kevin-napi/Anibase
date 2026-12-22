@@ -9,11 +9,12 @@ const SERVER = process.env.TEST_DATABASE_URL;
 const NAME = `anibase_test_${randomBytes(6).toString("hex")}`;
 const DAY = 24 * 60 * 60 * 1000;
 
-describe("bans and blocks", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
+describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let admin: pg.Client;
   let pool: pg.Pool;
   let bans: typeof import("./ban-data");
   let friends: typeof import("./friend-data");
+  let forum: typeof import("./forum-data");
 
   before(async () => {
     admin = new pg.Client(SERVER);
@@ -27,6 +28,7 @@ describe("bans and blocks", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
     bans = await import("./ban-data");
     friends = await import("./friend-data");
+    forum = await import("./forum-data");
   });
 
   after(async () => {
@@ -37,7 +39,7 @@ describe("bans and blocks", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await admin.end();
   });
 
-  beforeEach(() => pool.query('truncate "user", ban cascade'));
+  beforeEach(() => pool.query('truncate "user", ban, topic cascade'));
 
   /** Adds a login without telling the ban code, as when that fails. */
   async function addLogin(userId: string, login: string) {
@@ -220,5 +222,89 @@ describe("bans and blocks", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     assert.equal(await friends.requestFriend("bob", "ann"), false);
     await friends.unblockPerson("ann", "bob");
     assert.equal(await friends.requestFriend("bob", "ann"), true);
+  });
+
+  const post = (body: string) => ({ body, images: [] });
+
+  test("search finds what was typed, and nothing it shouldn't", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    const a = await forum.insertTopic(
+      "ann",
+      "anime",
+      "Best openings",
+      post("Mine is 100% blue_bird"),
+      null,
+    );
+    const b = await forum.insertTopic(
+      "bob",
+      "manga",
+      "Quiet manga",
+      post("Any openings here?"),
+      null,
+    );
+    const reply = await forum.insertReply(
+      "bob",
+      a,
+      post("Yokohama is better"),
+      [],
+    );
+    const find = async (
+      words: string[],
+      board: string | null = null,
+      viewer: string | null = null,
+    ) => {
+      const { topics, total } = await forum.searchTopics(
+        { words, board },
+        1,
+        viewer,
+      );
+      assert.equal(total, topics.length);
+      return topics.map(({ id }) => id);
+    };
+    assert.deepEqual(await find(["OPENINGS"]), [a, b]); // Titles first.
+    assert.deepEqual(await find(["openings"], "manga"), [b]);
+    assert.deepEqual(await find(["best", "yokohama"]), [a]);
+    assert.deepEqual(await find(["quiet", "yokohama"]), []);
+    // Not as wildcards.
+    assert.deepEqual(await find(["100%"]), [a]);
+    assert.deepEqual(await find(["1%blue"]), []);
+    assert.deepEqual(await find(["blue_bird"]), [a]);
+    assert.deepEqual(await find(["bl_e"]), []);
+    assert.deepEqual(await find(["\\\\"]), []);
+    // Blocked people's and removed posts don't count.
+    await friends.blockPerson("ann", "bob");
+    assert.deepEqual(await find(["yokohama"], null, "ann"), []);
+    assert.deepEqual(await find(["yokohama"], null, "bob"), [a]);
+    await pool.query("update post set removed_at = now() where id = $1", [
+      reply,
+    ]);
+    assert.deepEqual(await find(["yokohama"]), []);
+    await pool.query("update topic set removed_at = now() where id = $1", [a]);
+    assert.deepEqual(await find(["openings"]), [b]);
+  });
+
+  test("titles change for their owner and for moderators only", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    const id = await forum.insertTopic("ann", "anime", "Old", post("a"), null);
+    const title = async () => (await forum.getTopic(id))?.title;
+    await assert.rejects(forum.renameTopic("bob", id, "Bob's", false));
+    await forum.renameTopic("ann", id, "Ann's", false);
+    assert.equal(await title(), "Ann's");
+    await forum.setTopicFlags(id, { isLocked: true });
+    await assert.rejects(forum.renameTopic("ann", id, "Later", false));
+    await forum.renameTopic("bob", id, "Tidied", true);
+    assert.equal(await title(), "Tidied");
+  });
+
+  test("a closed topic takes no votes", async () => {
+    await signUp("ann", "discord-1");
+    const poll = { question: "Q", options: ["a", "b"] };
+    const id = await forum.insertTopic("ann", "anime", "Poll", post("a"), poll);
+    await forum.saveVote("ann", id, 0);
+    await forum.setTopicFlags(id, { isLocked: true });
+    await assert.rejects(forum.saveVote("ann", id, 1));
+    assert.equal((await forum.getPoll(id, "ann"))?.choice, 0);
   });
 });

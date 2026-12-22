@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   BOARDS,
+  excerpt,
   pageFrom,
   parsePoll,
   parsePost,
   parseTitle,
   postHref,
+  searchWords,
+  splitAtWords,
   timeAgo,
 } from "./forum.ts";
 
@@ -84,4 +87,27 @@ test("titles and posts need something to see", () => {
     assert.ok("error" in parsePost({ body: blank, images: [] }));
   }
   assert.equal(parseTitle("👨‍👩‍👧 !?"), "👨‍👩‍👧 !?");
+});
+
+test("search words are cleaned up", () => {
+  assert.deepEqual(searchWords("  Best  best GIRL "), ["best", "girl"]);
+  assert.deepEqual(searchWords(["a"]), []);
+  assert.equal(searchWords("a b c d e f g h").length, 6);
+});
+
+test("excerpts are about the words, and pieces show where they are", () => {
+  const long = `${"before ".repeat(50)}needle ${"after ".repeat(50)}`;
+  const part = excerpt(long, ["needle"]);
+  assert.match(part, /^…before.*needle after.*…$/);
+  assert.ok(part.length < 210);
+  assert.equal(excerpt("short", ["x"]), "short");
+  assert.deepEqual(splitAtWords("A (b) a", ["a", "(b"]), [
+    "",
+    "A",
+    " ",
+    "(b",
+    ") ",
+    "a",
+    "",
+  ]);
 });

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ForumSearch } from "@/components/forum-search";
 import { PageLinks } from "@/components/page-links";
 import { TopicList } from "@/components/topic-list";
 import { getDb } from "@/db";
@@ -61,6 +62,9 @@ async function Board({ params, searchParams }: Props) {
             Start a topic
           </Link>
         )}
+      </div>
+      <div className="mb-6 max-w-2xl">
+        <ForumSearch board={board.id} />
       </div>
       {topics.length === 0 ? (
         <p>No topics here yet.{canStart && " Yours could be the first."}</p>
