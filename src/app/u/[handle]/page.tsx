@@ -8,6 +8,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
 import { BlockButton, FriendButtons } from "@/components/friend-buttons";
+import { ModeratorBadge } from "@/components/moderator-badge";
 import { ReportButton } from "@/components/report-button";
 import { ReviewTicket } from "@/components/review-ticket";
 import { SimilarityBar } from "@/components/similarity-bar";
@@ -82,13 +83,15 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   if (!profile) notFound();
 
   const { userId, name, bio, favorites, showList, showCollection } = profile;
-  const [viewer, stats, recent, counts, reviews] = await Promise.all([
-    getCurrentUser(),
-    showList ? getListStats(userId) : null,
-    showList ? getRecentEntries(userId, RECENT) : [],
-    showCollection ? getCollectionCounts(userId) : null,
-    getReviewsBy(userId, REVIEWS),
-  ]);
+  const [viewer, stats, recent, counts, reviews, isProfileOfModerator] =
+    await Promise.all([
+      getCurrentUser(),
+      showList ? getListStats(userId) : null,
+      showList ? getRecentEntries(userId, RECENT) : [],
+      showCollection ? getCollectionCounts(userId) : null,
+      getReviewsBy(userId, REVIEWS),
+      isModerator(userId),
+    ]);
   const isOwn = viewer?.id === userId;
   const visitor = isOwn ? null : viewer;
   const [friendship, visitorProfile, overlaps, isStaff] = await Promise.all([
@@ -136,7 +139,10 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                 <h1 className="font-display text-3xl leading-tight font-extrabold wrap-anywhere sm:text-5xl">
                   {name}
                 </h1>
-                <p className="mt-1 text-muted">@{profile.handle}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
+                  @{profile.handle}
+                  {isProfileOfModerator && <ModeratorBadge />}
+                </p>
                 {bio && (
                   <p className="mt-4 max-w-prose whitespace-pre-line wrap-anywhere">
                     {bio}

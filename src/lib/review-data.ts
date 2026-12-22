@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { listEntry, profile, review, user } from "@/db/schema";
+import { listEntry, profile, review, user, moderator } from "@/db/schema";
 import type { ListEntry } from "./list";
 import { parsePicture, type Picture } from "./profile";
 import type { ReviewInput } from "./review";
@@ -50,6 +50,7 @@ export type SignedReview = Review & {
   name: string;
   picture: Picture;
   loginImage: string | null;
+  isByModerator: boolean;
 };
 
 /** One page of reviews, newest first. Ones without a profile stay hidden. */
@@ -65,10 +66,12 @@ export async function getReviews(
       name: profile.name,
       picture: profile.picture,
       loginImage: user.image,
+      isByModerator: isNotNull(moderator.userId).mapWith(Boolean),
     })
     .from(review)
     .innerJoin(profile, eq(profile.userId, review.userId))
     .innerJoin(user, eq(user.id, review.userId))
+    .leftJoin(moderator, eq(moderator.userId, review.userId))
     .leftJoin(listEntry, ownEntry)
     .where(and(eq(review.mediaId, mediaId), isNull(review.removedAt)))
     .orderBy(desc(review.createdAt), review.userId)

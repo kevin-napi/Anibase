@@ -32,6 +32,7 @@ import {
   profile,
   topic,
   user,
+  moderator,
 } from "@/db/schema";
 import {
   NO_PROFILE,
@@ -213,6 +214,7 @@ export type Post = {
   id: number;
   userId: string;
   author: Author;
+  isByModerator: boolean;
   /** Empty once removed. */
   body: string;
   images: PostImage[];
@@ -248,11 +250,13 @@ export async function getPosts(topicId: number, page: number): Promise<Post[]> {
       createdAt: post.createdAt,
       editedAt: post.editedAt,
       removedAt: post.removedAt,
+      isByModerator: isNotNull(moderator.userId).mapWith(Boolean),
       ...AUTHOR_FIELDS,
     })
     .from(post)
     .innerJoin(user, eq(user.id, post.userId))
     .leftJoin(profile, eq(profile.userId, post.userId))
+    .leftJoin(moderator, eq(moderator.userId, post.userId))
     .where(eq(post.topicId, topicId))
     .orderBy(asc(post.id))
     .limit(POSTS_PER_PAGE)

@@ -6,6 +6,7 @@ import { cache, Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { BanNotice } from "@/components/ban-notice";
 import { Blocked } from "@/components/blocked";
+import { ModeratorBadge } from "@/components/moderator-badge";
 import { DecisionButtons } from "@/components/decision-buttons";
 import { MarkSeen } from "@/components/mark-seen";
 import { OwnPost } from "@/components/own-post";
@@ -270,6 +271,11 @@ function PostCard({
             </Link>
           ) : (
             <span className="text-muted">{name}</span>
+          )}
+          {author && post.isByModerator && (
+            <p className="my-1">
+              <ModeratorBadge />
+            </p>
           )}
           {post.userId === topic.userId && (
             <p className="text-sm text-muted">Started this topic</p>
