@@ -44,3 +44,28 @@ body {
     transition: none !important;
   }
 }
+
+/* Tickets: the notches punched at both ends of the line the stub tears along. */
+.ticket-body,
+.ticket-stub {
+  mask:
+    radial-gradient(circle 8px at var(--notch-a), #0000 95%, #000),
+    radial-gradient(circle 8px at var(--notch-b), #0000 95%, #000);
+  mask-composite: intersect;
+}
+.ticket-body {
+  --notch-a: 0 100%;
+  --notch-b: 100% 100%;
+}
+.ticket-stub {
+  --notch-a: 0 0;
+  --notch-b: 100% 0;
+}
+@media (width >= 40rem) {
+  .ticket-body {
+    --notch-a: 100% 0;
+  }
+  .ticket-stub {
+    --notch-b: 0 100%;
+  }
+}

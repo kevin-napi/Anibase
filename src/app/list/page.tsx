@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { ListRowButton } from "@/components/list-row-button";
+import { StubButton } from "@/components/stub-button";
+import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
 import { getAnimeByIds, MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
@@ -16,13 +16,14 @@ import {
   type ListStatus,
 } from "@/lib/list";
 import { getListCounts, getListPage } from "@/lib/list-data";
+import { ratingStub } from "@/lib/ticket";
 import type { AnimeSummary } from "@/lib/types";
 
 export const metadata: Metadata = { title: "My list" };
 
 export default function ListPage({ searchParams }: PageProps<"/list">) {
   return (
-    <div className="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
+    <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
       <h1 className="font-display text-4xl font-extrabold">My list</h1>
       <Suspense>
         <List searchParams={searchParams} />
@@ -91,7 +92,7 @@ async function List({
           </Link>
         </p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-2">
           {entries.map((entry) => (
             <Row
               key={entry.animeId}
@@ -137,53 +138,74 @@ function Row({
   isMissing: boolean;
 }) {
   const { animeId, status, score, progress } = entry;
-  const cover = anime?.coverImage.extraLarge;
+  const episodes = anime?.episodes;
   const title = anime ? displayTitle(anime.title) : `Anime ${animeId}`;
+  const isWatching = status === "watching" && progress < (episodes ?? Infinity);
+
+  let stub = <TicketStub stub={ratingStub(entry)} />;
+  if (isMissing) {
+    stub = (
+      <StubButton
+        animeId={animeId}
+        action="remove"
+        label={`Remove ${title}`}
+        stub={{ top: "Unavailable", main: "Remove", bottom: "" }}
+      />
+    );
+  } else if (isWatching) {
+    stub = (
+      <StubButton
+        animeId={animeId}
+        action="watched"
+        label={`Episode ${progress + 1}: tear off when watched`}
+        stub={{
+          top: "Episode",
+          main: String(progress + 1),
+          bottom: "Tear off when watched",
+        }}
+      />
+    );
+  }
+
   return (
     <li
-      className="flex items-center gap-4 py-4"
+      className={`group ${TICKET} sm:h-36`}
       style={accentStyle(anime?.coverImage.color ?? null)}
     >
-      <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-md bg-panel">
-        {cover && (
-          <Image
-            src={cover}
-            alt=""
-            fill
-            sizes="56px"
-            className="object-cover"
-          />
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        {isMissing ? (
-          <p>{title} is no longer available</p>
-        ) : (
-          <Link
-            href={`/anime/${animeId}`}
-            className="line-clamp-2 font-semibold hover:text-accent"
-          >
-            {title}
-          </Link>
-        )}
-        <p className="mt-1 text-sm text-muted">
-          {progress}
-          {anime?.episodes ? ` of ${anime.episodes}` : ""} episodes,{" "}
-          {score ? `rated ${score}` : "not rated"}
-        </p>
-      </div>
-      {isMissing ? (
-        <ListRowButton animeId={animeId} action="remove" label="Remove" />
-      ) : (
-        status === "watching" &&
-        progress < (anime?.episodes ?? Infinity) && (
-          <ListRowButton
-            animeId={animeId}
-            action="watched"
-            label={`Watched ep ${progress + 1}`}
-          />
-        )
-      )}
+      <TicketBody>
+        <CutImage
+          src={anime?.coverImage.extraLarge}
+          color={anime?.coverImage.color}
+          sizes="112px"
+          className="w-24 sm:w-28"
+        />
+        <div className="flex min-h-32 min-w-0 flex-1 flex-col py-4 pr-4 pl-2">
+          {isMissing ? (
+            <p>{title} is no longer available</p>
+          ) : (
+            <Link
+              href={`/anime/${animeId}`}
+              className="line-clamp-2 font-display text-lg leading-tight font-bold group-hover:text-accent after:absolute after:inset-0"
+            >
+              {title}
+            </Link>
+          )}
+          <p className="mt-auto pt-2 text-sm text-muted">
+            {progress}
+            {episodes ? ` of ${episodes}` : ""} episodes
+            {isWatching && score ? `, rated ${score}` : ""}
+          </p>
+          {episodes && (
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line">
+              <div
+                className="h-full bg-accent transition-[width] duration-300"
+                style={{ width: `${Math.min(progress / episodes, 1) * 100}%` }}
+              />
+            </div>
+          )}
+        </div>
+      </TicketBody>
+      {stub}
     </li>
   );
 }

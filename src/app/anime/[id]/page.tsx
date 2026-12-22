@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { GenrePills } from "@/components/genre-pills";
 import { ListPanel } from "@/components/list-panel";
 import { LoadError } from "@/components/load-error";
+import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
 import { getAnime } from "@/lib/anilist";
 import { displayTitle, humanize, plainDescription } from "@/lib/format";
+import { detailStub } from "@/lib/ticket";
 import type { AnimeDetail } from "@/lib/types";
 
 type Props = PageProps<"/anime/[id]">;
@@ -73,50 +76,64 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
       </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid gap-x-10 gap-y-8 md:grid-cols-[220px_1fr] md:grid-rows-[auto_1fr]">
-          <div className="relative -mt-24 aspect-[2/3] w-36 overflow-hidden rounded-md bg-panel md:w-full">
-            {anime.coverImage.extraLarge && (
-              <Image
-                src={anime.coverImage.extraLarge}
-                alt={`${title} cover art`}
-                fill
-                sizes="220px"
-                className="object-cover"
-              />
-            )}
-          </div>
-
-          <div className="md:col-start-2 md:row-span-2 md:row-start-1 md:pt-8">
-            <h1 className="font-display text-4xl font-extrabold text-balance sm:text-5xl">
-              {title}
-            </h1>
-            {anime.title.romaji && anime.title.romaji !== title && (
-              <p className="mt-2 text-muted">{anime.title.romaji}</p>
-            )}
-            <div className="mt-4">
-              <GenrePills genres={anime.genres} />
+        <div className={`${TICKET} -mt-20 sm:-mt-28 sm:min-h-80`}>
+          <TicketBody>
+            <CutImage
+              src={anime.coverImage.extraLarge}
+              alt={`${title} cover art`}
+              color={anime.coverImage.color}
+              sizes="(min-width: 640px) 240px, 128px"
+              preload
+              className="w-32 sm:w-60"
+            />
+            <div className="flex min-w-0 flex-1 flex-col py-5 pr-4 pl-2 sm:py-7 sm:pr-8 sm:pl-4">
+              <h1 className="font-display text-2xl leading-tight font-extrabold text-balance wrap-anywhere sm:text-4xl lg:text-5xl">
+                {title}
+              </h1>
+              {anime.title.romaji && anime.title.romaji !== title && (
+                <p className="mt-2 text-sm text-muted sm:text-base">
+                  {anime.title.romaji}
+                </p>
+              )}
+              <div className="mt-4 mb-6">
+                <GenrePills genres={anime.genres} />
+              </div>
+              <div className="mt-auto flex flex-wrap gap-x-6 gap-y-2">
+                {anime.trailer?.site === "youtube" && anime.trailer.id && (
+                  <a
+                    className="underline hover:text-accent"
+                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(anime.trailer.id)}`}
+                  >
+                    Watch the trailer
+                  </a>
+                )}
+                <a className="underline hover:text-accent" href={anime.siteUrl}>
+                  View on AniList
+                </a>
+              </div>
             </div>
-            <Suspense fallback={<div className="mt-6 h-40" />}>
+          </TicketBody>
+          <Suspense
+            fallback={
+              <TicketStub
+                stub={{ top: "", main: "", bottom: "" }}
+                className="min-h-11 lg:w-44"
+              />
+            }
+          >
+            <DetailStub anime={anime} />
+          </Suspense>
+        </div>
+
+        <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-[1fr_200px]">
+          <div className="min-w-0">
+            <Suspense fallback={<div className="mb-8 h-44" />}>
               <ListPanel animeId={anime.id} episodes={anime.episodes} />
             </Suspense>
-            <p className="mt-6 max-w-prose leading-relaxed whitespace-pre-line">
+            <p className="max-w-prose leading-relaxed whitespace-pre-line">
               {plainDescription(anime.description) || "No synopsis yet."}
             </p>
-            <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
-              {anime.trailer?.site === "youtube" && anime.trailer.id && (
-                <a
-                  className="underline hover:text-accent"
-                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(anime.trailer.id)}`}
-                >
-                  Watch the trailer
-                </a>
-              )}
-              <a className="underline hover:text-accent" href={anime.siteUrl}>
-                View on AniList
-              </a>
-            </div>
           </div>
-
           <Facts anime={anime} />
         </div>
 
@@ -143,6 +160,12 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
   );
 }
 
+async function DetailStub({ anime }: { anime: AnimeDetail }) {
+  // Countdowns depend on the current time, so they can't be prerendered.
+  if (anime.nextAiringEpisode) await connection();
+  return <TicketStub stub={detailStub(anime)} className="lg:w-44" />;
+}
+
 function Facts({ anime }: { anime: AnimeDetail }) {
   const facts: [string, string | number | null | undefined][] = [
     ["AniList score", anime.averageScore && `${anime.averageScore}%`],
@@ -161,7 +184,7 @@ function Facts({ anime }: { anime: AnimeDetail }) {
     ["On lists", anime.popularity?.toLocaleString("en-US")],
   ];
   return (
-    <dl className="grid grid-cols-2 content-start gap-4 text-sm md:col-start-1 md:grid-cols-1">
+    <dl className="grid grid-cols-2 content-start gap-4 text-sm md:grid-cols-1">
       {facts.map(
         ([label, value]) =>
           value && (
@@ -182,19 +205,16 @@ function Characters({ edges }: Pick<AnimeDetail["characters"], "edges">) {
       <h2 className="mb-5 font-display text-2xl font-bold">Characters</h2>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {edges.map(({ node, role, voiceActors }) => (
-          <li key={node.id} className="flex gap-4">
-            <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-md bg-panel">
-              {node.image.large && (
-                <Image
-                  src={node.image.large}
-                  alt=""
-                  fill
-                  sizes="64px"
-                  className="object-cover"
-                />
-              )}
-            </div>
-            <div className="min-w-0 self-center">
+          <li
+            key={node.id}
+            className="flex overflow-hidden rounded-lg bg-panel"
+          >
+            <CutImage
+              src={node.image.large}
+              sizes="80px"
+              className="h-28 w-20"
+            />
+            <div className="min-w-0 self-center py-3 pr-4 pl-2">
               <p className="font-semibold">{node.name.full}</p>
               <p className="text-sm text-muted">{humanize(role)}</p>
               {voiceActors[0] && (
@@ -215,9 +235,8 @@ function DetailSkeleton() {
     <div role="status" className="animate-pulse">
       <span className="sr-only">Loading anime details</span>
       <div className="h-48 bg-panel sm:h-80" />
-      <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6">
-        <div className="h-12 max-w-xl rounded-md bg-panel" />
-        <div className="mt-6 h-40 max-w-prose rounded-md bg-panel" />
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="relative -mt-20 h-72 rounded-lg border border-ink bg-panel sm:-mt-28 sm:h-80" />
       </div>
     </div>
   );

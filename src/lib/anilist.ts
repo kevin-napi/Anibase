@@ -127,6 +127,7 @@ export async function getAnime(id: number): Promise<AnimeDetail | null> {
         duration
         popularity
         source
+        startDate { year month day }
         studios(isMain: true) { nodes { id name } }
         trailer { id site }
         characters(sort: [ROLE, RELEVANCE, ID], perPage: 12) {

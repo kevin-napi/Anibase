@@ -1,5 +1,6 @@
 import { humanize, timeUntil } from "./format.ts";
-import type { AnimePreview } from "./types";
+import type { ListEntry } from "./list.ts";
+import type { AnimeDetail, AnimePreview } from "./types";
 
 /** Three lines on a ticket's stub; the middle one is printed large. */
 export type Stub = { top: string; main: string; bottom: string };
@@ -65,4 +66,36 @@ export function premiereStub({
     main: "TBA",
     bottom: season && seasonYear ? `${humanize(season)} ${seasonYear}` : "",
   };
+}
+
+/** An anime page's stub: the premiere, the next episode, or else the score. */
+export function detailStub(anime: AnimeDetail, now?: number): Stub {
+  if (anime.status === "NOT_YET_RELEASED") return premiereStub(anime);
+  if (anime.nextAiringEpisode) return airingStub(anime, now);
+  return {
+    top: "AniList score",
+    main: anime.averageScore ? `${anime.averageScore}%` : "?",
+    bottom: anime.averageScore ? humanize(anime.status ?? "") : "No score yet",
+  };
+}
+
+/** The average rating from Anibase users. */
+export function communityStub(
+  score: { average: number; ratings: number } | null,
+): Stub {
+  if (!score) {
+    return { top: "Anibase score", main: "?", bottom: "No ratings yet" };
+  }
+  return {
+    top: "Anibase score",
+    main: score.average.toFixed(1),
+    bottom: `${score.ratings} ${score.ratings === 1 ? "rating" : "ratings"}`,
+  };
+}
+
+/** Someone's own rating. */
+export function ratingStub({ score }: Pick<ListEntry, "score">): Stub {
+  return score
+    ? { top: "You rated it", main: String(score), bottom: "out of 10" }
+    : { top: "Your rating", main: "?", bottom: "Not rated" };
 }

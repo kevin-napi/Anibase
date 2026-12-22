@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { airingStub, premiereStub, sourceCredit } from "./ticket.ts";
-import type { AnimePreview } from "./types";
+import {
+  airingStub,
+  communityStub,
+  detailStub,
+  premiereStub,
+  ratingStub,
+  sourceCredit,
+} from "./ticket.ts";
+import type { AnimeDetail, AnimePreview } from "./types";
 
 const anime = (values: Partial<AnimePreview>) =>
   ({
@@ -43,4 +50,41 @@ test("source credits read naturally and skip unknown sources", () => {
   assert.equal(sourceCredit("ORIGINAL"), "original story");
   assert.equal(sourceCredit("OTHER"), null);
   assert.equal(sourceCredit(null), null);
+});
+
+test("an anime page's stub fits where the show is in its run", () => {
+  const stub = (values: Partial<AnimeDetail>) =>
+    Object.values(detailStub({ ...anime({}), ...values } as AnimeDetail, 0));
+  const next = { episode: 1, airingAt: 3600 };
+  assert.deepEqual(
+    stub({
+      status: "NOT_YET_RELEASED",
+      nextAiringEpisode: next,
+      startDate: { year: 2027, month: 1, day: 9 },
+    }),
+    ["January", "9", "2027"],
+  );
+  assert.deepEqual(stub({ status: "RELEASING", nextAiringEpisode: next }), [
+    "Episode",
+    "1",
+    "in 1h 0m",
+  ]);
+  assert.deepEqual(stub({ status: "FINISHED", averageScore: 86 }), [
+    "AniList score",
+    "86%",
+    "Finished",
+  ]);
+  assert.equal(stub({ status: "FINISHED", averageScore: null })[1], "?");
+});
+
+test("rating stubs", () => {
+  assert.deepEqual(Object.values(communityStub({ average: 7.5, ratings: 2 })), [
+    "Anibase score",
+    "7.5",
+    "2 ratings",
+  ]);
+  assert.equal(communityStub({ average: 9, ratings: 1 }).bottom, "1 rating");
+  assert.equal(communityStub(null).main, "?");
+  assert.equal(ratingStub({ score: 9 }).main, "9");
+  assert.equal(ratingStub({ score: null }).bottom, "Not rated");
 });

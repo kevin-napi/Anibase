@@ -21,13 +21,7 @@ export type AnimeSummary = {
 
 /** What a ticket shows on top of the summary. */
 export type AnimePreview = AnimeSummary &
-  Pick<AnimeDetail, "source" | "studios"> & {
-    startDate: {
-      year: number | null;
-      month: number | null;
-      day: number | null;
-    };
-  };
+  Pick<AnimeDetail, "source" | "studios" | "startDate">;
 
 export type AnimeDetail = AnimeSummary & {
   siteUrl: string;
@@ -35,6 +29,7 @@ export type AnimeDetail = AnimeSummary & {
   duration: number | null;
   popularity: number | null;
   source: string | null;
+  startDate: { year: number | null; month: number | null; day: number | null };
   studios: { nodes: { id: number; name: string }[] };
   trailer: { id: string | null; site: string | null } | null;
   characters: {
