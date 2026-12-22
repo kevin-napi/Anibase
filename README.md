@@ -50,6 +50,14 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 11. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
+### Back burner
+
+Ideas for later, in no order:
+
+- A Discord bot that works with the website
+- Posts from X shown on the site
+- An announcements page
+
 ### Testing boxes
 
 Under `npm run dev`, the daily box page also has free test boxes and a check of
