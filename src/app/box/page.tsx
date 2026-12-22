@@ -4,6 +4,8 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { CharacterCard, rarityStyle } from "@/components/character-card";
 import { DailyBox } from "@/components/daily-box";
+import { StreakStrip } from "@/components/streak";
+import { TradeIn } from "@/components/trade-in";
 import { MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
 import { timeUntil } from "@/lib/format";
@@ -15,9 +17,12 @@ import {
   type Rarity,
 } from "@/lib/loot";
 import {
+  countTradeable,
   getBox,
   getCollectionCounts,
   getCollectionPage,
+  getStreak,
+  hasOpenedBox,
 } from "@/lib/loot-data";
 
 export const metadata: Metadata = { title: "Daily box" };
@@ -51,7 +56,12 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
 
   const now = new Date();
   const day = boxDay(now);
-  const counts = await getCollectionCounts(user.id);
+  const [counts, streak, tradeable, isOpened] = await Promise.all([
+    getCollectionCounts(user.id),
+    getStreak(user.id, day),
+    countTradeable(user.id),
+    hasOpenedBox(user.id, day),
+  ]);
   const total = RARITIES.reduce((sum, key) => sum + (counts[key] ?? 0), 0);
   const lastPage = Math.max(1, Math.ceil(total / MAX_IDS));
   const requested = Math.trunc(Number(params.page)) || 1;
@@ -65,11 +75,13 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
 
   return (
     <>
+      <StreakStrip streak={streak} isOpened={isOpened} />
       <div className="mt-8">
         {today ? (
           <DailyBox
             key={`${user.id} ${day}`}
             opened={today.cards}
+            isDouble={streak.isDoubleToday}
             nextBoxIn={timeUntil(nextBoxAt(now), now.getTime()) ?? "a moment"}
           />
         ) : (
@@ -79,6 +91,8 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
           </p>
         )}
       </div>
+
+      {isOpened && <TradeIn key={user.id} available={tradeable} />}
 
       <section className="mt-14">
         <h2 className="font-display text-2xl font-bold">Your collection</h2>

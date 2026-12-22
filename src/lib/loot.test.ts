@@ -4,9 +4,11 @@ import {
   boxDay,
   fillBox,
   nextBoxAt,
+  parseTrade,
   RARITIES,
   RARITY_INFO,
   rollRarity,
+  streakOf,
   type Candidate,
   type RandomInt,
 } from "./loot.ts";
@@ -108,4 +110,64 @@ test("boxes renew at midnight UTC", () => {
   const newYearsEve = new Date("2026-12-31T23:59:59Z");
   assert.equal(boxDay(newYearsEve), "2026-12-31");
   assert.equal(nextBoxAt(newYearsEve), Date.UTC(2027, 0, 1) / 1000);
+});
+
+test("a double box holds ten different characters", async () => {
+  const batch = Array.from({ length: 12 }, (_, i) => candidate(i, 0));
+  const cards = await fillBox(
+    () => 0,
+    {
+      ranked: async () => [],
+      sample: async () => batch,
+      lastRankedFavourites: 235,
+    },
+    10,
+  );
+  assert.equal(new Set(cards.map((card) => card.id)).size, 10);
+});
+
+/** The given days of December 2026, newest first. */
+const december = (...days: number[]) =>
+  days.map((day) => `2026-12-${String(day).padStart(2, "0")}`);
+
+test("every seventh box of a streak is double", () => {
+  const today = "2026-12-22";
+  assert.deepEqual(streakOf([], today), {
+    length: 0,
+    progress: 0,
+    isDoubleToday: false,
+  });
+  // Six so far, today's still to open.
+  assert.deepEqual(streakOf(december(21, 20, 19, 18, 17, 16), today), {
+    length: 6,
+    progress: 6,
+    isDoubleToday: true,
+  });
+  assert.deepEqual(streakOf(december(22, 21, 20, 19, 18, 17, 16), today), {
+    length: 7,
+    progress: 7,
+    isDoubleToday: true,
+  });
+  const eighth = streakOf(december(22, 21, 20, 19, 18, 17, 16, 15), today);
+  assert.deepEqual([eighth.progress, eighth.isDoubleToday], [1, false]);
+});
+
+test("a streak survives one missed day, not two", () => {
+  const today = "2026-12-22";
+  assert.equal(streakOf(december(20, 18, 17), today).length, 3);
+  assert.equal(streakOf(december(19, 18, 17), today).length, 0);
+  assert.equal(streakOf(december(22, 21, 18, 17), today).length, 2);
+  assert.equal(streakOf(["2026-12-31"], "2027-01-01").length, 1);
+});
+
+test("a trade needs exactly ten different cards", () => {
+  const keys = Array.from({ length: 10 }, (_, i) => `2026-12-22:${i}`);
+  assert.deepEqual(parseTrade(keys)?.[9], { day: "2026-12-22", slot: 9 });
+  assert.equal(parseTrade(keys.slice(1)), null);
+  assert.equal(parseTrade([...keys, "2026-12-21:0"]), null);
+  assert.equal(parseTrade([...keys.slice(1), keys[1]]), null);
+  assert.equal(parseTrade([...keys, keys[0]]), null);
+  assert.equal(parseTrade([...keys.slice(1), "2026-99-99:0"]), null);
+  assert.equal(parseTrade([...keys.slice(1), "x"]), null);
+  assert.equal(parseTrade("2026-12-22:0"), null);
 });

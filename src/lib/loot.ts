@@ -52,6 +52,10 @@ export const RARITY_INFO: Record<Rarity, RarityInfo> = {
 };
 
 export const BOX_SIZE = 5;
+/** How many cards buy one more box. */
+export const TRADE_SIZE = 10;
+/** Every seventh box of a streak holds twice as many cards. */
+export const STREAK_GOAL = 7;
 
 /** The popularity ranking is read in pages of 50; both ends are included. */
 export const RANK_PAGE_SIZE = 50;
@@ -101,6 +105,7 @@ export function rollRarity(random: RandomInt): Rarity {
 export async function fillBox(
   random: RandomInt,
   source: CandidateSource,
+  size = BOX_SIZE,
 ): Promise<LootCard[]> {
   const cards: LootCard[] = [];
   const pool: Candidate[] = [];
@@ -114,7 +119,7 @@ export async function fillBox(
     return true;
   }
 
-  for (let slot = 0; slot < BOX_SIZE; slot++) {
+  for (let slot = 0; slot < size; slot++) {
     const rarity = rollRarity(random);
     const pages = RANK_PAGES[rarity];
     if (pages) {
@@ -150,4 +155,56 @@ export function nextBoxAt(date: Date): number {
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1) /
     1000
   );
+}
+
+export type Streak = {
+  /** Boxes opened in a row, counting today's once it's open. */
+  length: number;
+  /** Boxes opened towards the next double box: 1 to 7, or 0 before the first. */
+  progress: number;
+  /** Whether today's box, opened or not, is a double one. */
+  isDoubleToday: boolean;
+};
+
+/**
+ * Missing one day keeps a streak going; missing two in a row ends it.
+ * Takes the days boxes were opened, newest first.
+ */
+export function streakOf(days: string[], today: string): Streak {
+  const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
+  let length = 0;
+  let previous = dayNumber(today);
+  for (const day of days.map(dayNumber)) {
+    if (previous - day > 2) break;
+    length++;
+    previous = day;
+  }
+  const withToday = days[0] === today ? length : length + 1;
+  return {
+    length,
+    progress: length === 0 ? 0 : ((length - 1) % STREAK_GOAL) + 1,
+    isDoubleToday: withToday % STREAK_GOAL === 0,
+  };
+}
+
+/** Names one copy of a card: the box it came from and its place in there. */
+export type CopyKey = `${string}:${number}`;
+
+/** A card someone can trade in. */
+export type TradeCard = LootCard & { key: CopyKey; isSpare: boolean };
+
+/** Checks which cards the browser asks to trade: exactly ten different ones. */
+export function parseTrade(
+  value: unknown,
+): { day: string; slot: number }[] | null {
+  if (!Array.isArray(value) || new Set(value).size !== TRADE_SIZE) return null;
+  const copies = value.flatMap((key) => {
+    const match = /^(\d{4}-\d{2}-\d{2}):(\d{1,4})$/.exec(String(key));
+    return match && !Number.isNaN(Date.parse(match[1]))
+      ? [{ day: match[1], slot: Number(match[2]) }]
+      : [];
+  });
+  return copies.length === value.length && value.length === TRADE_SIZE
+    ? copies
+    : null;
 }

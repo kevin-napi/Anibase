@@ -1,8 +1,19 @@
 import "server-only";
 import { randomInt } from "node:crypto";
-import { and, count, countDistinct, desc, eq, max } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  isNull,
+  max,
+  or,
+  sql,
+  TransactionRollbackError,
+} from "drizzle-orm";
 import { getDb } from "@/db";
-import { lootBox, lootCharacter } from "@/db/schema";
+import { lootBox, lootCharacter, profile } from "@/db/schema";
 import {
   getCharacterLimits,
   getCharactersByIds,
@@ -10,7 +21,16 @@ import {
   MAX_IDS,
   sampleCharacters,
 } from "./anilist";
-import { fillBox, type LootCard, type Rarity } from "./loot";
+import {
+  BOX_SIZE,
+  fillBox,
+  streakOf,
+  TRADE_SIZE,
+  type LootCard,
+  type Rarity,
+  type Streak,
+  type TradeCard,
+} from "./loot";
 
 // Callers must pass the id of the signed-in user, never one from the browser.
 
@@ -19,6 +39,10 @@ function requireDb() {
   if (!db) throw new Error("DATABASE_URL is not set");
   return db;
 }
+
+/** Leaves out cards that were traded away. */
+const isOwnedBy = (userId: string) =>
+  and(eq(lootCharacter.userId, userId), isNull(lootCharacter.tradedAt));
 
 type Owned = { characterId: number; rarity: Rarity };
 
@@ -50,9 +74,43 @@ export async function getBox(
       rarity: lootCharacter.rarity,
     })
     .from(lootCharacter)
-    .where(and(eq(lootCharacter.userId, userId), eq(lootCharacter.day, day)))
+    .where(
+      and(
+        eq(lootCharacter.userId, userId),
+        eq(lootCharacter.day, day),
+        eq(lootCharacter.trade, 0),
+      ),
+    )
     .orderBy(lootCharacter.slot);
   return rows.length > 0 ? toCards(rows) : null;
+}
+
+async function drawCards(size: number): Promise<LootCard[]> {
+  const { newestId, lastRankedFavourites } = await getCharacterLimits();
+  return fillBox(
+    (limit) => randomInt(limit),
+    {
+      ranked: getRankedCharacters,
+      sample: () =>
+        sampleCharacters(
+          Array.from({ length: MAX_IDS }, () => randomInt(1, newestId + 1)),
+        ),
+      lastRankedFavourites,
+    },
+    size,
+  );
+}
+
+export async function getStreak(userId: string, day: string): Promise<Streak> {
+  const rows = await requireDb()
+    .select({ day: lootBox.day })
+    .from(lootBox)
+    .where(eq(lootBox.userId, userId))
+    .orderBy(desc(lootBox.day));
+  return streakOf(
+    rows.map((row) => row.day),
+    day,
+  );
 }
 
 /** Opens a day's box, or returns the same cards again if it's already open. */
@@ -63,15 +121,8 @@ export async function openBox(
   const opened = await getBox(userId, day);
   if (opened) return opened;
 
-  const { newestId, lastRankedFavourites } = await getCharacterLimits();
-  const cards = await fillBox((limit) => randomInt(limit), {
-    ranked: getRankedCharacters,
-    sample: () =>
-      sampleCharacters(
-        Array.from({ length: MAX_IDS }, () => randomInt(1, newestId + 1)),
-      ),
-    lastRankedFavourites,
-  });
+  const { isDoubleToday } = await getStreak(userId, day);
+  const cards = await drawCards(isDoubleToday ? 2 * BOX_SIZE : BOX_SIZE);
 
   const saved = await requireDb().transaction(async (tx) => {
     const box = await tx
@@ -102,7 +153,7 @@ export async function getCollectionCounts(
   const best = requireDb()
     .select({ rarity: max(lootCharacter.rarity).as("rarity") })
     .from(lootCharacter)
-    .where(eq(lootCharacter.userId, userId))
+    .where(isOwnedBy(userId))
     .groupBy(lootCharacter.characterId)
     .as("best");
   const rows = await requireDb()
@@ -124,10 +175,10 @@ export async function getCollectionPage(
     .select({
       characterId: lootCharacter.characterId,
       rarity,
-      copies: countDistinct(lootCharacter.day),
+      copies: count(),
     })
     .from(lootCharacter)
-    .where(eq(lootCharacter.userId, userId))
+    .where(isOwnedBy(userId))
     .groupBy(lootCharacter.characterId)
     .orderBy(
       desc(rarity),
@@ -137,4 +188,136 @@ export async function getCollectionPage(
     .limit(MAX_IDS)
     .offset((page - 1) * MAX_IDS);
   return toCards(rows.map((row) => ({ ...row, rarity: row.rarity as Rarity })));
+}
+
+/**
+ * Every copy someone can trade. Spares are the less rare copies. The last copy
+ * of the character in their profile picture has to stay.
+ */
+function tradeableCopies(userId: string) {
+  const copies = requireDb()
+    .select({
+      day: lootCharacter.day,
+      slot: lootCharacter.slot,
+      characterId: lootCharacter.characterId,
+      rarity: lootCharacter.rarity,
+      isSpare: sql<boolean>`row_number() over (
+        partition by ${lootCharacter.characterId}
+        order by ${lootCharacter.rarity} desc, ${lootCharacter.day}, ${lootCharacter.slot}
+      ) > 1`.as("is_spare"),
+    })
+    .from(lootCharacter)
+    .where(isOwnedBy(userId))
+    .as("copies");
+  const picture = requireDb()
+    .select({ picture: profile.picture })
+    .from(profile)
+    .where(eq(profile.userId, userId));
+  const isPicture = sql`coalesce((${picture}) = 'character:' || ${copies.characterId}, false)`;
+  return { copies, canTrade: sql`(${copies.isSpare} or not ${isPicture})` };
+}
+
+export async function countTradeable(userId: string): Promise<number> {
+  const { copies, canTrade } = tradeableCopies(userId);
+  const [row] = await requireDb()
+    .select({ count: count() })
+    .from(copies)
+    .where(canTrade);
+  return row.count;
+}
+
+/** The first cards to consider trading: spares, then the most common. */
+export async function getTradeChoices(userId: string): Promise<TradeCard[]> {
+  const { copies, canTrade } = tradeableCopies(userId);
+  const rows = await requireDb()
+    .select()
+    .from(copies)
+    .where(canTrade)
+    .orderBy(desc(copies.isSpare), asc(copies.rarity), copies.day, copies.slot)
+    .limit(MAX_IDS);
+  return (await toCards(rows)).map(({ day, slot, ...card }) => ({
+    ...card,
+    key: `${day}:${slot}`,
+  }));
+}
+
+export type Trade =
+  | { cards: LootCard[] }
+  | { refused: "unavailable" | "box unopened" };
+
+/** Swaps ten cards for a new box, in one go or not at all. */
+export async function tradeCards(
+  userId: string,
+  today: string,
+  chosen: { day: string; slot: number }[],
+): Promise<Trade> {
+  // Checked before drawing, so bad requests don't cost AniList requests.
+  if (!(await hasOpenedBox(userId, today))) return { refused: "box unopened" };
+  const { copies, canTrade } = tradeableCopies(userId);
+  const available = await requireDb()
+    .select({ day: copies.day })
+    .from(copies)
+    .where(
+      and(
+        canTrade,
+        or(
+          ...chosen.map(({ day, slot }) =>
+            and(eq(copies.day, day), eq(copies.slot, slot)),
+          ),
+        ),
+      ),
+    );
+  if (available.length !== TRADE_SIZE) return { refused: "unavailable" };
+
+  const cards = await drawCards(BOX_SIZE);
+  const trade = requireDb().transaction(async (tx) => {
+    // Trades on the same day take turns, so slots and cards can't clash.
+    await tx
+      .select({ day: lootBox.day })
+      .from(lootBox)
+      .where(and(eq(lootBox.userId, userId), eq(lootBox.day, today)))
+      .for("update");
+    const given = await tx
+      .update(lootCharacter)
+      .set({ tradedAt: new Date() })
+      .where(
+        and(
+          isOwnedBy(userId),
+          or(
+            ...chosen.map(({ day, slot }) =>
+              and(eq(lootCharacter.day, day), eq(lootCharacter.slot, slot)),
+            ),
+          ),
+        ),
+      )
+      .returning({ slot: lootCharacter.slot });
+    // Another tab traded some of these first, so give the rest back.
+    if (given.length !== TRADE_SIZE) tx.rollback();
+    const [last] = await tx
+      .select({
+        slot: max(lootCharacter.slot),
+        trade: max(lootCharacter.trade),
+      })
+      .from(lootCharacter)
+      .where(
+        and(eq(lootCharacter.userId, userId), eq(lootCharacter.day, today)),
+      );
+    await tx.insert(lootCharacter).values(
+      cards.map(({ id, rarity }, index) => ({
+        userId,
+        day: today,
+        slot: (last.slot ?? -1) + 1 + index,
+        characterId: id,
+        rarity,
+        trade: (last.trade ?? 0) + 1,
+      })),
+    );
+    return { cards };
+  });
+  return trade.catch((error) => {
+    if (error instanceof TransactionRollbackError) {
+      return { refused: "unavailable" as const };
+    }
+    throw error;
+  });
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry, lootCharacter, profile, user } from "@/db/schema";
 import { getCharactersByIds } from "./anilist";
@@ -105,6 +105,7 @@ export async function ownsCharacter(userId: string, characterId: number) {
       and(
         eq(lootCharacter.userId, userId),
         eq(lootCharacter.characterId, characterId),
+        isNull(lootCharacter.tradedAt),
       ),
     )
     .limit(1);

@@ -148,6 +148,10 @@ export const lootCharacter = pgTable(
     slot: smallint("slot").notNull(),
     characterId: integer("character_id").notNull(),
     rarity: rarity("rarity").notNull(),
+    /** 0 for the daily box, then 1, 2... for that day's trade-in boxes. */
+    trade: smallint("trade").notNull().default(0),
+    /** Set once traded away. Kept, so the day's box still shows its cards. */
+    tradedAt: timestamptz("traded_at"),
   },
   (table) => [
     primaryKey({ columns: [table.userId, table.day, table.slot] }),
