@@ -334,6 +334,26 @@ export const postReport = pgTable(
   (table) => [primaryKey({ columns: [table.postId, table.reporterId] })],
 );
 
+/** Tells someone about a reply: to their topic, or quoting them. */
+export const notification = pgTable(
+  "notification",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** The reply. */
+    postId: integer("post_id")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    isQuote: boolean("is_quote").notNull(),
+    readAt: timestamptz("read_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.postId] }),
+    index("notification_post_idx").on(table.postId),
+  ],
+);
+
 /** A topic's poll. One each. */
 export const poll = pgTable("poll", {
   topicId: integer("topic_id")

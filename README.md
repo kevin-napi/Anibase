@@ -46,7 +46,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 9. **Friends:** add each other from profiles or by username, with a similarity
    bar that compares the anime both have watched (done)
 10. **Forum:** boards with topics and replies, images, spoilers, quotes and
-    polls; the boards are listed in `src/lib/forum.ts` (done)
+    polls; the boards are listed in `src/lib/forum.ts`. A bell tells people when
+    someone replies to their topic or quotes them (done)
 11. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
@@ -57,6 +58,7 @@ Ideas for later, in no order:
 - A Discord bot that works with the website
 - Posts from X shown on the site
 - An announcements page
+- A logo
 
 ### Testing boxes
 

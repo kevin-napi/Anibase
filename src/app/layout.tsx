@@ -41,14 +41,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="flex min-h-full flex-col font-sans">
         <header className="relative z-10 bg-sky text-fg">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
-            <Link href="/" className="font-display text-2xl font-extrabold">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
+            <Link
+              href="/"
+              className="font-display text-xl font-extrabold min-[380px]:text-2xl"
+            >
               Anibase
             </Link>
             <Form
               action="/search"
               role="search"
-              className="order-last w-full sm:order-none sm:w-52 xl:w-64"
+              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-36 xl:w-64"
             >
               <input
                 type="search"
@@ -59,7 +62,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 className="w-full rounded-md bg-panel px-3 py-2 text-fg placeholder:text-muted"
               />
             </Form>
-            <nav className="order-last flex w-full flex-wrap justify-between gap-x-2 text-sm font-semibold sm:justify-start sm:gap-x-6 lg:order-none lg:ml-auto lg:w-auto lg:gap-x-4 xl:gap-x-6">
+            <nav className="order-last flex w-full flex-wrap justify-between gap-x-1.5 text-sm font-semibold sm:justify-start sm:gap-x-6 lg:order-none lg:ml-auto lg:w-auto lg:gap-x-4 xl:gap-x-6">
               {NAV.map((item) => (
                 <Link
                   key={item.href}
@@ -70,7 +73,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </Link>
               ))}
             </nav>
-            <div className="ml-auto flex h-9 min-w-9 items-center gap-3 lg:ml-0 lg:gap-4">
+            <div className="ml-auto flex h-9 min-w-9 items-center gap-2.5 sm:gap-3 lg:ml-0 lg:gap-4">
               <ThemeToggle />
               <Suspense>
                 <UserMenu />

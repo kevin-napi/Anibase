@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MAX_QUOTES } from "@/lib/forum";
 import { reply } from "@/lib/forum-actions";
 import { quotePost } from "@/lib/post-text";
 import { PostFields, type DraftImage } from "./post-fields";
@@ -8,13 +9,25 @@ import { useForumAction } from "./use-forum-action";
 
 const QUOTE = "anibase:quote";
 
+type Quote = { postId: number; text: string };
+
 /** Adds someone's words to the reply at the bottom of the page. */
-export function QuoteButton({ name, body }: { name: string; body: string }) {
+export function QuoteButton({
+  postId,
+  name,
+  body,
+}: {
+  postId: number;
+  name: string;
+  body: string;
+}) {
   return (
     <button
       onClick={() =>
         window.dispatchEvent(
-          new CustomEvent(QUOTE, { detail: quotePost(name, body) }),
+          new CustomEvent<Quote>(QUOTE, {
+            detail: { postId, text: quotePost(name, body) },
+          }),
         )
       }
       className="text-sm text-muted underline hover:text-accent-ink"
@@ -26,6 +39,7 @@ export function QuoteButton({ name, body }: { name: string; body: string }) {
 
 export function ReplyForm({ topicId }: { topicId: number }) {
   const [body, setBody] = useState("");
+  const [quotes, setQuotes] = useState<Quote[]>([]);
   const [images, setImages] = useState<DraftImage[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -33,10 +47,11 @@ export function ReplyForm({ topicId }: { topicId: number }) {
 
   useEffect(() => {
     function quote(event: Event) {
-      const { detail } = event as CustomEvent<string>;
+      const { detail } = event as CustomEvent<Quote>;
       setBody((current) =>
-        current.trim() ? `${current.trimEnd()}\n\n${detail}` : detail,
+        current.trim() ? `${current.trimEnd()}\n\n${detail.text}` : detail.text,
       );
+      setQuotes((current) => [...current, detail]);
       textRef.current?.focus();
     }
     window.addEventListener(QUOTE, quote);
@@ -45,10 +60,21 @@ export function ReplyForm({ topicId }: { topicId: number }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    // Quotes that were taken out again don't count. Their first line is enough.
+    const kept = quotes.filter(({ text }) =>
+      body.includes(text.split("\n")[0]),
+    );
+    const quotedIds = [...new Set(kept.map(({ postId }) => postId))];
     run(
-      () => reply(topicId, { body, images: images.map(({ id }) => id) }),
+      () =>
+        reply(
+          topicId,
+          { body, images: images.map(({ id }) => id) },
+          quotedIds.slice(0, MAX_QUOTES),
+        ),
       () => {
         setBody("");
+        setQuotes([]);
         setImages([]);
       },
     );

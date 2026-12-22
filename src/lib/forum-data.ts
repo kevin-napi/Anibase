@@ -21,6 +21,7 @@ import {
 import { getDb } from "@/db";
 import {
   image,
+  notification,
   poll,
   pollOption,
   pollVote,
@@ -267,6 +268,15 @@ export async function getPosts(topicId: number, page: number): Promise<Post[]> {
   );
 }
 
+/**
+ * How many posts come before one in its topic. Spelled out: Drizzle leaves the
+ * table off here, which would compare each earlier post with itself.
+ */
+export const POSTS_BEFORE =
+  sql`(select count(*) from post earlier where earlier.topic_id = "post"."topic_id" and earlier.id < "post"."id")`.mapWith(
+    Number,
+  );
+
 /** Which topic a post is in and how many posts come before it. */
 export async function findPost(
   id: number,
@@ -274,12 +284,7 @@ export async function findPost(
   const [row] = await requireDb()
     .select({
       topicId: post.topicId,
-      // Spelled out: Drizzle leaves the table off here, which would compare
-      // each earlier post with itself.
-      before:
-        sql`(select count(*) from post earlier where earlier.topic_id = "post"."topic_id" and earlier.id < "post"."id")`.mapWith(
-          Number,
-        ),
+      before: POSTS_BEFORE,
     })
     .from(post)
     .where(eq(post.id, id));
@@ -381,10 +386,12 @@ export async function insertTopic(
   });
 }
 
+/** Also notifies whoever started the topic and the writers of quoted posts. */
 export async function insertReply(
   userId: string,
   topicId: number,
   { body, images }: PostInput,
+  quotedIds: number[],
 ): Promise<number> {
   return requireDb().transaction(async (tx) => {
     const open = await tx
@@ -397,7 +404,7 @@ export async function insertReply(
           isNull(topic.removedAt),
         ),
       )
-      .returning({ id: topic.id });
+      .returning({ starterId: topic.userId });
     if (open.length === 0) {
       throw new PostError("This topic is closed for new replies.");
     }
@@ -406,6 +413,29 @@ export async function insertReply(
       .values({ topicId, userId, body })
       .returning({ postId: post.id });
     await attachImages(tx, userId, postId, images);
+
+    const quoted = await tx
+      .selectDistinct({ userId: post.userId })
+      .from(post)
+      .where(
+        and(
+          eq(post.topicId, topicId),
+          inArray(post.id, quotedIds),
+          isNull(post.removedAt),
+        ),
+      );
+    const people = new Map<string, boolean>(); // To whether they're quoted.
+    const [{ starterId }] = open;
+    if (starterId) people.set(starterId, false);
+    for (const person of quoted) people.set(person.userId, true);
+    people.delete(userId);
+    if (people.size > 0) {
+      await tx
+        .insert(notification)
+        .values(
+          [...people].map(([id, isQuote]) => ({ userId: id, postId, isQuote })),
+        );
+    }
     return postId;
   });
 }

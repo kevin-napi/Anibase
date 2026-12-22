@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { DecisionButtons } from "@/components/decision-buttons";
+import { MarkSeen } from "@/components/mark-seen";
 import { OwnPost } from "@/components/own-post";
 import { PageLinks } from "@/components/page-links";
 import { AddPoll, PollBox } from "@/components/poll-box";
@@ -30,6 +31,7 @@ import {
   type Post,
   type Topic,
 } from "@/lib/forum-data";
+import { getUnseen } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
 import { isModerator } from "@/lib/report-data";
 
@@ -83,6 +85,13 @@ async function TopicDetails({ params, searchParams }: Props) {
     return [];
   });
 
+  const unseen = user
+    ? await getUnseen(
+        user.id,
+        posts.map((post) => post.id),
+      )
+    : [];
+
   const signInHref = user ? null : `/sign-in?next=/forum/topic/${id}`;
   const isOwner = user !== null && user.id === topic.userId;
   const pages = (label: string) => (
@@ -96,6 +105,7 @@ async function TopicDetails({ params, searchParams }: Props) {
 
   return (
     <>
+      {unseen.length > 0 && <MarkSeen postIds={unseen} />}
       <p>
         <Link href="/forum" className="underline hover:text-accent-ink">
           Forum
@@ -290,7 +300,7 @@ function PostCard({
           <div className="mt-4 flex flex-wrap items-start gap-x-5">
             {canReply && body && (
               <div className="mt-4">
-                <QuoteButton name={name} body={body} />
+                <QuoteButton postId={id} name={name} body={body} />
               </div>
             )}
             <ReportButton

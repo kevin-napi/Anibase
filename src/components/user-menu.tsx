@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { countRequests } from "@/lib/friend-data";
 import { boxDay } from "@/lib/loot";
 import { hasOpenedBox } from "@/lib/loot-data";
+import { countUnread } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrl } from "@/lib/profile-data";
 import { countOpenReports } from "@/lib/report-data";
 import { Avatar } from "./avatar";
@@ -29,13 +30,14 @@ export async function UserMenu() {
       </Link>
     );
   }
-  const [isBoxReady, profile, reports, requests] = await Promise.all([
+  const [isBoxReady, profile, reports, requests, unread] = await Promise.all([
     hasOpenedBox(user.id, boxDay(new Date()))
       .then((opened) => !opened)
       .catch(orFallback(false)),
     getOwnProfile(user.id).catch(orFallback(null)),
     countOpenReports(user.id).catch(orFallback(null)),
     countRequests(user.id).catch(orFallback(0)),
+    countUnread(user.id).catch(orFallback(0)),
   ]);
   // The picture people chose for their profile is theirs here too.
   const image = profile
@@ -45,7 +47,23 @@ export async function UserMenu() {
     Boolean,
   );
   return (
-    <div className="flex items-center gap-3 sm:gap-4">
+    <div className="flex items-center gap-2.5 sm:gap-4">
+      <Link
+        href="/notifications"
+        aria-label={
+          unread ? `Notifications, ${unread} unread` : "Notifications"
+        }
+        className="relative grid size-8 place-items-center rounded-full bg-panel transition-transform hover:rotate-12"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden className="size-5 fill-current">
+          <path d="M12 2a2 2 0 0 0-2 2v.3A7 7 0 0 0 5 11v5l-2 3h18l-2-3v-5a7 7 0 0 0-5-6.7V4a2 2 0 0 0-2-2zM9.5 20.5a2.5 2.5 0 0 0 5 0z" />
+        </svg>
+        {unread > 0 && (
+          <span className="absolute -top-1 -right-1.5 grid h-4.5 min-w-4.5 place-items-center rounded-full border border-ink bg-sun px-1 text-xs leading-none font-bold text-ink">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </Link>
       <Link
         href="/box"
         className="relative text-sm font-semibold hover:underline"

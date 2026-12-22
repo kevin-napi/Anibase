@@ -3,8 +3,10 @@
 import { refresh } from "next/cache";
 import { getCurrentUser, type CurrentUser } from "./auth";
 import {
+  areRowIds,
   findBoard,
   isRowId,
+  MAX_QUOTES,
   parsePoll,
   parsePost,
   parseTitle,
@@ -94,14 +96,17 @@ export async function startTopic(
 export async function reply(
   topicId: number,
   input: PostInput,
+  quotedIds: number[],
 ): Promise<ForumResult> {
   return run(async (user) => {
-    if (!isRowId(topicId)) return BAD_REQUEST;
+    if (!isRowId(topicId) || !areRowIds(quotedIds, MAX_QUOTES)) {
+      return BAD_REQUEST;
+    }
     const post = parsePost(input);
     if ("error" in post) return post;
     const error = await whyNotPost(user, false);
     if (error) return { error };
-    const id = await insertReply(user.id, topicId, post);
+    const id = await insertReply(user.id, topicId, post, quotedIds);
     const place = await findPost(id);
     return { href: postHref(topicId, id, place?.before ?? 0) };
   });

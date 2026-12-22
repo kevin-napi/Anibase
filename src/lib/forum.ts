@@ -86,6 +86,8 @@ export const MIN_TITLE = 3;
 export const MAX_TITLE = 120;
 export const MAX_POST = 10_000;
 export const MAX_POST_IMAGES = 4;
+/** How many quoted posts in one reply count for notifications. */
+export const MAX_QUOTES = 5;
 
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 10;
@@ -168,6 +170,10 @@ export function isRowId(value: unknown): value is number {
   return (
     Number.isInteger(value) && Number(value) > 0 && Number(value) < 2 ** 31
   );
+}
+
+export function areRowIds(value: unknown, max: number): value is number[] {
+  return Array.isArray(value) && value.length <= max && value.every(isRowId);
 }
 
 export const lastPageOf = (total: number, pageSize: number) =>
