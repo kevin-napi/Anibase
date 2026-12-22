@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  currentSeason,
+  displayTitle,
+  humanize,
+  nextSeason,
+  plainDescription,
+  timeUntil,
+} from "./format.ts";
+
+test("seasons follow calendar quarters and roll over the year", () => {
+  assert.deepEqual(currentSeason(new Date("2026-03-31T23:59:59Z")), {
+    season: "WINTER",
+    year: 2026,
+  });
+  const fall = currentSeason(new Date("2026-12-22T00:00:00Z"));
+  assert.deepEqual(fall, { season: "FALL", year: 2026 });
+  assert.deepEqual(nextSeason(fall), { season: "WINTER", year: 2027 });
+});
+
+test("titles fall back from English to romaji", () => {
+  assert.equal(displayTitle({ english: null, romaji: "Mushishi" }), "Mushishi");
+  assert.equal(displayTitle({ english: null, romaji: null }), "Untitled");
+});
+
+test("enum values become readable", () => {
+  assert.equal(humanize("NOT_YET_RELEASED"), "Not yet released");
+  assert.equal(humanize("TV_SHORT"), "TV short");
+});
+
+test("descriptions lose markup, entities and spoilers", () => {
+  assert.equal(
+    plainDescription("A <i>quiet</i> tale.<br><br>\n~!He dies.!~Tom &amp; Jo"),
+    "A quiet tale.\n\nTom & Jo",
+  );
+  assert.equal(plainDescription(null), "");
+});
+
+test("timeUntil picks a unit and hides past times", () => {
+  assert.equal(timeUntil(90, 0), "2m");
+  assert.equal(timeUntil(3 * 3600, 0), "3h");
+  assert.equal(timeUntil(49 * 3600, 0), "2d");
+  assert.equal(timeUntil(0, 1000), null);
+});
