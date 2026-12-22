@@ -1,0 +1,116 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { AuthError } from "@/components/auth-error";
+import { Avatar } from "@/components/avatar";
+import { enabledProviders, getAuth, getCurrentUser } from "@/lib/auth";
+import {
+  connectLogin,
+  deleteAccount,
+  disconnectLogin,
+  signOut,
+} from "@/lib/auth-actions";
+import { PROVIDER_LABELS, PROVIDERS } from "@/lib/providers";
+
+export const metadata: Metadata = { title: "Your account" };
+
+const BUTTON =
+  "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent";
+
+export default function AccountPage({ searchParams }: PageProps<"/account">) {
+  return (
+    <div className="mx-auto max-w-xl px-4 pt-12">
+      <h1 className="font-display text-4xl font-extrabold">Your account</h1>
+      <Suspense>
+        <Account searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Account({
+  searchParams,
+}: Pick<PageProps<"/account">, "searchParams">) {
+  const { error } = await searchParams;
+  const user = await getCurrentUser();
+  const auth = getAuth();
+  if (!user || !auth) redirect("/sign-in");
+
+  const accounts = await auth.api.listUserAccounts({
+    headers: await headers(),
+  });
+  const connected = new Map(
+    accounts.map((account) => [account.providerId, account.id]),
+  );
+  const enabled = enabledProviders();
+  const providers = PROVIDERS.filter(
+    (provider) => connected.has(provider) || enabled.includes(provider),
+  );
+
+  return (
+    <>
+      <AuthError code={error} />
+      <div className="mt-8 flex flex-wrap items-center gap-4">
+        <Avatar name={user.name} image={user.image} size={64} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-lg font-semibold">{user.name}</p>
+          <p className="truncate text-muted">{user.email}</p>
+        </div>
+        <form action={signOut}>
+          <button className={BUTTON}>Sign out</button>
+        </form>
+      </div>
+
+      <h2 className="mt-12 font-display text-2xl font-bold">
+        Connected logins
+      </h2>
+      <p className="mt-2 text-muted">
+        You can sign in with any login connected here.
+      </p>
+      <ul className="mt-4 divide-y divide-line border-y border-line">
+        {providers.map((provider) => {
+          const accountId = connected.get(provider);
+          return (
+            <li
+              key={provider}
+              className="flex min-h-16 items-center justify-between gap-4 py-3"
+            >
+              <span className="font-semibold">{PROVIDER_LABELS[provider]}</span>
+              {accountId === undefined ? (
+                <form action={connectLogin}>
+                  <button name="provider" value={provider} className={BUTTON}>
+                    Connect
+                  </button>
+                </form>
+              ) : accounts.length > 1 ? (
+                <form action={disconnectLogin}>
+                  <button name="accountId" value={accountId} className={BUTTON}>
+                    Disconnect
+                  </button>
+                </form>
+              ) : (
+                <span className="text-sm text-muted">Your only login</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <details className="mt-12">
+        <summary className="cursor-pointer text-muted hover:text-paper">
+          Delete account
+        </summary>
+        <p className="mt-3">
+          This permanently deletes your Anibase account and everything saved to
+          it. It can&apos;t be undone.
+        </p>
+        <form action={deleteAccount} className="mt-4">
+          <button className="rounded-md bg-red-700 px-4 py-2 font-semibold hover:bg-red-600">
+            Permanently delete my account
+          </button>
+        </form>
+      </details>
+    </>
+  );
+}

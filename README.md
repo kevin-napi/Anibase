@@ -19,12 +19,19 @@ Then open http://localhost:3000.
 | `npm test` | Unit tests |
 | `npm run lint` | ESLint |
 | `npm run build` | Type check and production build |
+| `npm run db:generate` | Create a migration after editing `src/db/schema.ts` |
+| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+
+### Accounts
+
+Browsing needs no setup. To turn on sign-in, copy `.env.example` to
+`.env.local`, fill it in, then run `npm run db:migrate`.
 
 ## Roadmap
 
 1. **Browse:** home page and anime detail pages (done)
 2. **Find:** search and filters (done), seasonal calendar
-3. **Accounts:** Discord and Google login, watchlists and ratings
+3. **Accounts:** Discord and Google login (done), watchlists and ratings
 4. **Lootboxes:** collectable characters, rarer the more popular they are
 
 ## Data rules

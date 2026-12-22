@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { AuthError } from "@/components/auth-error";
+import { enabledProviders, getCurrentUser } from "@/lib/auth";
+import { signIn } from "@/lib/auth-actions";
+import { PROVIDER_LABELS } from "@/lib/providers";
+
+export const metadata: Metadata = { title: "Sign in" };
+
+export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
+  return (
+    <div className="mx-auto max-w-sm px-4 pt-20">
+      <h1 className="font-display text-4xl font-extrabold">
+        Sign in to Anibase
+      </h1>
+      <p className="mt-3 text-muted">
+        New here? Signing in creates your account.
+      </p>
+      <Suspense>
+        <SignInOptions searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function SignInOptions({
+  searchParams,
+}: Pick<PageProps<"/sign-in">, "searchParams">) {
+  const { error } = await searchParams;
+  if (await getCurrentUser()) redirect("/account");
+
+  const providers = enabledProviders();
+  return (
+    <>
+      <AuthError code={error} />
+      {providers.length === 0 && (
+        <p className="mt-6">Sign-in isn&apos;t available yet.</p>
+      )}
+      <form action={signIn} className="mt-6 grid gap-3">
+        {providers.map((provider) => (
+          <button
+            key={provider}
+            name="provider"
+            value={provider}
+            className="rounded-md bg-paper px-5 py-3 font-semibold text-ink hover:bg-accent"
+          >
+            Continue with {PROVIDER_LABELS[provider]}
+          </button>
+        ))}
+      </form>
+    </>
+  );
+}
