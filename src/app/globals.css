@@ -1,12 +1,16 @@
 @import "tailwindcss";
 
+/* Not inline, so an anime's own color can replace it: see lib/accent.ts. */
+@theme {
+  --color-accent: #ffc845;
+}
+
 @theme inline {
   --color-ink: #0e1a20;
   --color-panel: #17272f;
   --color-line: #2a3e48;
   --color-paper: #edf3f2;
   --color-muted: #9db0b5;
-  --color-accent: #ffc845;
   --font-sans: var(--font-body);
   --font-display: var(--font-heading);
 }

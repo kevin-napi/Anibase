@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { GenrePills } from "@/components/genre-pills";
 import { ListPanel } from "@/components/list-panel";
 import { LoadError } from "@/components/load-error";
+import { accentStyle } from "@/lib/accent";
 import { getAnime } from "@/lib/anilist";
 import { displayTitle, humanize, plainDescription } from "@/lib/format";
-import { GENRES, searchHref } from "@/lib/search";
 import type { AnimeDetail } from "@/lib/types";
 
 type Props = PageProps<"/anime/[id]">;
@@ -56,7 +56,7 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
   );
 
   return (
-    <article>
+    <article style={accentStyle(anime.coverImage.color)}>
       <div
         className={`relative bg-panel ${anime.bannerImage ? "h-48 sm:h-80" : "h-32"}`}
       >
@@ -93,22 +93,9 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
             {anime.title.romaji && anime.title.romaji !== title && (
               <p className="mt-2 text-muted">{anime.title.romaji}</p>
             )}
-            {anime.genres.length > 0 && (
-              <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-accent">
-                {GENRES.filter((genre) => anime.genres.includes(genre)).map(
-                  (genre) => (
-                    <li key={genre}>
-                      <Link
-                        href={searchHref({ genre })}
-                        className="hover:underline"
-                      >
-                        {genre}
-                      </Link>
-                    </li>
-                  ),
-                )}
-              </ul>
-            )}
+            <div className="mt-4">
+              <GenrePills genres={anime.genres} />
+            </div>
             <Suspense fallback={<div className="mt-6 h-40" />}>
               <ListPanel animeId={anime.id} episodes={anime.episodes} />
             </Suspense>
@@ -144,9 +131,7 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
               {related.map(({ node, relationType }) => (
                 <AnimeCard
                   key={node.id}
-                  id={node.id}
-                  title={node.title}
-                  coverImage={node.coverImage}
+                  anime={node}
                   meta={humanize(relationType)}
                 />
               ))}

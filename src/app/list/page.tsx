@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { ListRowButton } from "@/components/list-row-button";
+import { accentStyle } from "@/lib/accent";
 import { getAnimeByIds, MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
 import { displayTitle } from "@/lib/format";
@@ -139,7 +140,10 @@ function Row({
   const cover = anime?.coverImage.extraLarge;
   const title = anime ? displayTitle(anime.title) : `Anime ${animeId}`;
   return (
-    <li className="flex items-center gap-4 py-4">
+    <li
+      className="flex items-center gap-4 py-4"
+      style={accentStyle(anime?.coverImage.color ?? null)}
+    >
       <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-md bg-panel">
         {cover && (
           <Image

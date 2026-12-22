@@ -1,37 +1,43 @@
 import Image from "next/image";
 import Link from "next/link";
+import { accentStyle } from "@/lib/accent";
 import { displayTitle } from "@/lib/format";
 import type { Cover, Title } from "@/lib/types";
+import { GenrePills } from "./genre-pills";
 
 type Props = {
-  id: number;
-  title: Title;
-  coverImage: Cover;
+  anime: { id: number; title: Title; coverImage: Cover; genres?: string[] };
   meta?: string;
 };
 
-export function AnimeCard({ id, title, coverImage, meta }: Props) {
+export function AnimeCard({ anime, meta }: Props) {
+  const { id, title, coverImage, genres = [] } = anime;
   return (
-    <Link href={`/anime/${id}`} className="group block">
-      <div
-        className="relative aspect-[2/3] overflow-hidden rounded-md bg-panel"
-        style={{ backgroundColor: coverImage.color ?? undefined }}
-      >
-        {coverImage.extraLarge && (
-          <Image
-            src={coverImage.extraLarge}
-            alt=""
-            fill
-            sizes="(min-width: 1024px) 200px, (min-width: 640px) 25vw, 45vw"
-            className="object-cover transition-opacity group-hover:opacity-80"
-          />
-        )}
+    <div style={accentStyle(coverImage.color)}>
+      <Link href={`/anime/${id}`} className="group block">
+        <div
+          className="relative aspect-[2/3] overflow-hidden rounded-md bg-panel ring-accent transition-shadow group-hover:ring-3"
+          style={{ backgroundColor: coverImage.color ?? undefined }}
+        >
+          {coverImage.extraLarge && (
+            <Image
+              src={coverImage.extraLarge}
+              alt=""
+              fill
+              sizes="(min-width: 1024px) 200px, (min-width: 640px) 25vw, 45vw"
+              className="object-cover"
+            />
+          )}
+        </div>
+        <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-accent">
+          {displayTitle(title)}
+        </h3>
+        {meta && <p className="mt-0.5 text-sm text-muted">{meta}</p>}
+      </Link>
+      <div className="mt-2">
+        <GenrePills genres={genres} limit={2} />
       </div>
-      <h3 className="mt-2 line-clamp-2 text-sm font-semibold group-hover:text-accent">
-        {displayTitle(title)}
-      </h3>
-      {meta && <p className="mt-0.5 text-sm text-muted">{meta}</p>}
-    </Link>
+    </div>
   );
 }
 

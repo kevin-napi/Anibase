@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
+import { accentStyle } from "@/lib/accent";
 import { getHomeData, type HomeData } from "@/lib/anilist";
 import {
   displayTitle,
@@ -76,7 +77,10 @@ function upcomingMeta({ season, seasonYear }: AnimeSummary) {
 
 function Hero({ anime }: { anime: AnimeSummary }) {
   return (
-    <section className="relative isolate overflow-hidden">
+    <section
+      className="relative isolate overflow-hidden"
+      style={accentStyle(anime.coverImage.color)}
+    >
       {anime.bannerImage && (
         <Image
           src={anime.bannerImage}
@@ -126,16 +130,12 @@ function Section({
       ) : (
         <div className={CARD_GRID}>
           {anime.map((item) => (
-            <AnimeCard key={item.id} {...cardProps(item)} meta={meta(item)} />
+            <AnimeCard key={item.id} anime={item} meta={meta(item)} />
           ))}
         </div>
       )}
     </section>
   );
-}
-
-function cardProps({ id, title, coverImage }: AnimeSummary) {
-  return { id, title, coverImage };
 }
 
 function HomeSkeleton() {

@@ -177,9 +177,7 @@ async function Results({ filters }: { filters: SearchFilters }) {
           {anime.map((item) => (
             <AnimeCard
               key={item.id}
-              id={item.id}
-              title={item.title}
-              coverImage={item.coverImage}
+              anime={item}
               meta={[item.seasonYear, scoreSummary(item)]
                 .filter(Boolean)
                 .join(", ")}
