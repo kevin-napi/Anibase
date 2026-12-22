@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { LoadError } from "@/components/load-error";
 import { getAnime } from "@/lib/anilist";
 import { displayTitle, humanize, plainDescription } from "@/lib/format";
+import { GENRES, searchHref } from "@/lib/search";
 import type { AnimeDetail } from "@/lib/types";
 
 type Props = PageProps<"/anime/[id]">;
@@ -91,7 +93,20 @@ async function AnimeDetails({ params }: Pick<Props, "params">) {
               <p className="mt-2 text-muted">{anime.title.romaji}</p>
             )}
             {anime.genres.length > 0 && (
-              <p className="mt-4 text-accent">{anime.genres.join(", ")}</p>
+              <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-accent">
+                {GENRES.filter((genre) => anime.genres.includes(genre)).map(
+                  (genre) => (
+                    <li key={genre}>
+                      <Link
+                        href={searchHref({ genre })}
+                        className="hover:underline"
+                      >
+                        {genre}
+                      </Link>
+                    </li>
+                  ),
+                )}
+              </ul>
             )}
             <p className="mt-6 max-w-prose leading-relaxed whitespace-pre-line">
               {plainDescription(anime.description) || "No synopsis yet."}

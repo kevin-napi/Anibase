@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
+import Form from "next/form";
 import Link from "next/link";
 import "./globals.css";
 
@@ -15,6 +16,7 @@ export const metadata: Metadata = {
 };
 
 const NAV = [
+  { href: "/search", label: "Browse" },
   { href: "/#trending", label: "Trending" },
   { href: "/#airing", label: "Airing" },
   { href: "/#upcoming", label: "Upcoming" },
@@ -28,11 +30,25 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col font-sans">
         <header className="border-b border-line">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-3 sm:gap-x-6 px-4 py-4 sm:px-6">
             <Link href="/" className="font-display text-2xl font-extrabold">
               Anibase
             </Link>
-            <nav className="flex gap-4 text-sm text-muted sm:gap-6">
+            <Form
+              action="/search"
+              role="search"
+              className="order-last w-full sm:order-none sm:w-64"
+            >
+              <input
+                type="search"
+                name="q"
+                maxLength={100}
+                aria-label="Search anime"
+                placeholder="Search anime"
+                className="w-full rounded-md border border-line bg-panel px-3 py-2 placeholder:text-muted"
+              />
+            </Form>
+            <nav className="ml-auto flex gap-3 text-sm text-muted sm:gap-6">
               {NAV.map((item) => (
                 <Link
                   key={item.href}

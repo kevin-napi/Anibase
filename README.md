@@ -22,8 +22,8 @@ Then open http://localhost:3000.
 
 ## Roadmap
 
-1. **Browse:** home page and anime detail pages
-2. **Find:** search, filters and a seasonal calendar
+1. **Browse:** home page and anime detail pages (done)
+2. **Find:** search and filters (done), seasonal calendar
 3. **Accounts:** Discord and Google login, watchlists and ratings
 4. **Lootboxes:** collectable characters, rarer the more popular they are
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { currentSeason, nextSeason } from "./format";
+import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import type { AnimeDetail, AnimeSummary } from "./types";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
@@ -38,7 +39,9 @@ async function query<T>(
   const json: { data: T | null; errors?: { message: string }[] } =
     await res.json();
   if (json.errors?.length || !json.data) {
-    throw new Error(`AniList: ${json.errors?.[0]?.message ?? "empty response"}`);
+    throw new Error(
+      `AniList: ${json.errors?.[0]?.message ?? "empty response"}`,
+    );
   }
   return json.data;
 }
@@ -120,4 +123,55 @@ export async function getAnime(id: number): Promise<AnimeDetail | null> {
     { id },
   );
   return data?.Media ?? null;
+}
+
+const SORT_ORDERS: Record<SearchFilters["sort"], string> = {
+  popular: "POPULARITY_DESC",
+  score: "SCORE_DESC",
+  trending: "TRENDING_DESC",
+  newest: "START_DATE_DESC",
+};
+
+export type SearchResults = { anime: AnimeSummary[]; hasNextPage: boolean };
+
+export async function searchAnime(
+  filters: SearchFilters,
+): Promise<SearchResults> {
+  // Titles match case-insensitively, so share cache entries between casings.
+  return cachedSearch({ ...filters, q: filters.q?.toLowerCase() });
+}
+
+async function cachedSearch(filters: SearchFilters): Promise<SearchResults> {
+  "use cache";
+  cacheLife("hours");
+
+  const { q, genre, season, year, format, status, sort, page } = filters;
+  // Undefined variables are left out of the JSON, which AniList reads as
+  // "don't filter on this".
+  const data = await query<{
+    Page: { pageInfo: { hasNextPage: boolean }; media: AnimeSummary[] };
+  }>(
+    `query ($page: Int, $perPage: Int, $search: String, $genre: String, $season: MediaSeason, $year: Int, $format: MediaFormat, $status: MediaStatus, $sort: [MediaSort]) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo { hasNextPage }
+        media(type: ANIME, isAdult: false, search: $search, genre: $genre, season: $season, seasonYear: $year, format: $format, status: $status, sort: $sort) { ${SUMMARY_FIELDS} }
+      }
+    }`,
+    {
+      page,
+      perPage: PAGE_SIZE,
+      search: q,
+      genre,
+      season,
+      year,
+      format,
+      status,
+      sort: [SORT_ORDERS[sort]],
+    },
+  );
+  if (!data) throw new Error("AniList returned no search results");
+  return {
+    anime: data.Page.media,
+    hasNextPage: data.Page.pageInfo.hasNextPage && page < MAX_PAGE,
+  };
 }

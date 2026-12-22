@@ -1,4 +1,4 @@
-import type { Season, Title } from "./types";
+import type { AnimeSummary, Season, Title } from "./types";
 
 const SEASONS: Season[] = ["WINTER", "SPRING", "SUMMER", "FALL"];
 const ACRONYMS = new Set(["TV", "OVA", "ONA"]);
@@ -31,6 +31,16 @@ export function humanize(value: string): string {
     .map((word) => (ACRONYMS.has(word) ? word : word.toLowerCase()))
     .join(" ");
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** "87%, TV" */
+export function scoreSummary({
+  averageScore,
+  format,
+}: Pick<AnimeSummary, "averageScore" | "format">): string {
+  return [averageScore && `${averageScore}%`, format && humanize(format)]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** AniList descriptions mix in HTML tags and ~!spoiler!~ markers. */

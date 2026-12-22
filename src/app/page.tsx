@@ -9,6 +9,7 @@ import {
   displayTitle,
   humanize,
   plainDescription,
+  scoreSummary,
   timeUntil,
 } from "@/lib/format";
 import type { AnimeSummary } from "@/lib/types";
@@ -42,7 +43,7 @@ async function Home() {
           id="trending"
           title="Trending now"
           anime={trending}
-          meta={scoreMeta}
+          meta={scoreSummary}
         />
         <Section
           id="airing"
@@ -61,16 +62,10 @@ async function Home() {
   );
 }
 
-function scoreMeta({ averageScore, format }: AnimeSummary) {
-  return [averageScore && `${averageScore}%`, format && humanize(format)]
-    .filter(Boolean)
-    .join(", ");
-}
-
 function airingMeta(anime: AnimeSummary) {
   const next = anime.nextAiringEpisode;
   const wait = next && timeUntil(next.airingAt);
-  return wait ? `Episode ${next.episode} in ${wait}` : scoreMeta(anime);
+  return wait ? `Episode ${next.episode} in ${wait}` : scoreSummary(anime);
 }
 
 function upcomingMeta({ season, seasonYear }: AnimeSummary) {
