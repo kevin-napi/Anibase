@@ -7,7 +7,7 @@ export function Avatar({ name, image, size }: Props) {
     return (
       <span
         aria-hidden
-        className="grid place-items-center rounded-full bg-panel font-semibold"
+        className="grid place-items-center rounded-full border border-line bg-panel font-semibold"
         style={{ width: size, height: size }}
       >
         {name.charAt(0).toUpperCase()}

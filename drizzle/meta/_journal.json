@@ -43,6 +43,13 @@
       "when": 1797924680458,
       "tag": "0005_manga_lists",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797924985696,
+      "tag": "0006_reviews",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { GenrePills } from "@/components/genre-pills";
 import { ListPanel } from "@/components/list-panel";
 import { LoadError } from "@/components/load-error";
+import { Reviews } from "@/components/reviews";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
 import { getMedia } from "@/lib/anilist";
@@ -20,12 +21,15 @@ import {
 import { detailStub, scoreStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 
-type Props = { kind: MediaKind; params: Promise<{ id: string }> };
+type MetadataProps = { kind: MediaKind; params: Promise<{ id: string }> };
+type Props = MetadataProps & {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 export async function mediaMetadata({
   kind,
   params,
-}: Props): Promise<Metadata> {
+}: MetadataProps): Promise<Metadata> {
   const id = parseId((await params).id);
   const media = id && (await getMedia(kind, id).catch(() => null));
   if (!media) return { title: humanize(kind) };
@@ -45,7 +49,7 @@ export function MediaPage(props: Props) {
   );
 }
 
-async function MediaDetails({ kind, params }: Props) {
+async function MediaDetails({ kind, params, searchParams }: Props) {
   const id = parseId((await params).id);
   if (!id) notFound();
 
@@ -144,6 +148,10 @@ async function MediaDetails({ kind, params }: Props) {
         </div>
 
         <Characters edges={anime.characters.edges} />
+
+        <Suspense>
+          <Reviews kind={kind} media={anime} searchParams={searchParams} />
+        </Suspense>
 
         {related.length > 0 && (
           <section className="mt-14">

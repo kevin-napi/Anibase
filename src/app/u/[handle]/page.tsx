@@ -7,11 +7,14 @@ import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
+import { ReviewTicket } from "@/components/review-ticket";
 import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
 import { getMediaByIds } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
-import { STATUS_LABELS } from "@/lib/list";
+import { displayTitle, humanize } from "@/lib/format";
+import { mediaLength, STATUS_LABELS } from "@/lib/list";
+import { getReviewsBy } from "@/lib/review-data";
 import { getCollectionCounts, getCollectionPage } from "@/lib/loot-data";
 import { parseHandle } from "@/lib/profile";
 import {
@@ -26,6 +29,7 @@ type Props = PageProps<"/u/[handle]">;
 
 const RECENT = 12;
 const BEST_CARDS = 10;
+const REVIEWS = 5;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const handle = parseHandle((await params).handle);
@@ -68,13 +72,19 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   if (!profile) notFound();
 
   const { userId, name, bio, favorites, showList, showCollection } = profile;
-  const [viewer, stats, recent, counts] = await Promise.all([
+  const [viewer, stats, recent, counts, reviews] = await Promise.all([
     getCurrentUser(),
     showList ? getListStats(userId) : null,
     showList ? getRecentEntries(userId, RECENT) : [],
     showCollection ? getCollectionCounts(userId) : null,
+    getReviewsBy(userId, REVIEWS),
   ]);
-  const ids = [...new Set([...favorites, ...recent.map((e) => e.mediaId)])];
+  const ids = [
+    ...new Set([
+      ...favorites,
+      ...[...recent, ...reviews].map((item) => item.mediaId),
+    ]),
+  ];
   const [anime, picture, cards] = await Promise.all([
     orElse(getMediaByIds(ids), new Map()),
     orElse(pictureUrl(profile.picture, profile.loginImage), null),
@@ -211,6 +221,38 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                 })}
               </div>
             )}
+          </section>
+        )}
+
+        {reviews.length > 0 && (
+          <section className="mt-14">
+            <h2 className="mb-5 font-display text-2xl font-bold">
+              Latest reviews
+            </h2>
+            <ul className="space-y-5">
+              {reviews.map((review) => {
+                const { kind, mediaId } = review;
+                const item = anime.get(mediaId);
+                return (
+                  <ReviewTicket
+                    key={mediaId}
+                    review={review}
+                    length={item ? mediaLength(kind, item) : null}
+                  >
+                    <h3 className="font-display text-lg leading-tight font-bold">
+                      <Link
+                        href={`/${kind}/${mediaId}#reviews`}
+                        className="hover:text-accent-ink"
+                      >
+                        {item
+                          ? displayTitle(item.title)
+                          : `${humanize(kind)} ${mediaId}`}
+                      </Link>
+                    </h3>
+                  </ReviewTicket>
+                );
+              })}
+            </ul>
           </section>
         )}
 

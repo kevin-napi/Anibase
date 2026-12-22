@@ -1,4 +1,5 @@
 import { isMediaId } from "./list.ts";
+import { cleanText } from "./text.ts";
 
 export const MAX_FAVORITES = 5;
 export const MAX_BIO = 300;
@@ -54,15 +55,6 @@ export function pictureValue(picture: Picture): string {
     : picture.from;
 }
 
-/** Drops control characters and ones that reorder or hide text. */
-function cleanText(value: unknown): string {
-  return String(value ?? "")
-    .normalize("NFC")
-    .replace(/\r\n?/g, "\n")
-    .replace(/[^\P{C}\n\u200d]/gu, "")
-    .trim();
-}
-
 /** Checks a submitted profile form. */
 export function parseProfile(form: FormData): Profile | { error: string } {
   const handle = parseHandle(form.get("handle"));
@@ -75,7 +67,7 @@ export function parseProfile(form: FormData): Profile | { error: string } {
   if (RESERVED.has(handle)) return { error: "That username is reserved." };
 
   const name = cleanText(form.get("name")).replace(/\s+/g, " ");
-  const bio = cleanText(form.get("bio")).replace(/\n{3,}/g, "\n\n");
+  const bio = cleanText(form.get("bio"));
   if ([...name].length > MAX_NAME) {
     return { error: `Keep your display name to ${MAX_NAME} characters.` };
   }

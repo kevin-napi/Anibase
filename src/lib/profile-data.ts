@@ -71,6 +71,21 @@ export async function pictureUrl(
   return characters.get(picture.id)?.image ?? null;
 }
 
+/** The same for several people at once, in order, in one AniList request. */
+export async function pictureUrls(
+  people: { picture: Picture; loginImage: string | null }[],
+): Promise<(string | null)[]> {
+  const ids = people.flatMap(({ picture }) =>
+    picture.from === "character" ? [picture.id] : [],
+  );
+  const characters = await getCharactersByIds([...new Set(ids)]);
+  return people.map(({ picture, loginImage }) => {
+    if (picture.from === "login") return loginImage;
+    if (picture.from === "initial") return null;
+    return characters.get(picture.id)?.image ?? null;
+  });
+}
+
 /** Returns false when someone else has the username. */
 export async function saveProfile(
   userId: string,

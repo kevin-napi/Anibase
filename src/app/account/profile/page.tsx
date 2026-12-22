@@ -96,8 +96,9 @@ async function EditProfile() {
             Take down your profile
           </summary>
           <p className="mt-3">
-            This deletes your public page and frees your username. Your list and
-            collection stay in your account.
+            This deletes your public page and frees your username. Your reviews
+            are hidden until you make a new one. Your list and collection stay
+            in your account.
           </p>
           <form action={removeProfile} className="mt-4">
             <button className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600">

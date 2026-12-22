@@ -186,3 +186,23 @@ export const profile = pgTable("profile", {
   createdAt: timestamptz("created_at").notNull().defaultNow(),
   updatedAt: timestamptz("updated_at").notNull().defaultNow(),
 });
+
+/** What someone wrote about an anime or manga. One each; shown with a profile. */
+export const review = pgTable(
+  "review",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mediaId: integer("media_id").notNull(),
+    kind: mediaKind("kind").notNull(),
+    body: text("body").notNull(),
+    hasSpoilers: boolean("has_spoilers").notNull().default(false),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.mediaId] }),
+    index("review_media_idx").on(table.mediaId, table.createdAt),
+  ],
+);
