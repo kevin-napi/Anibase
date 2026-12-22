@@ -43,6 +43,12 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 8. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
+### Two databases
+
+Neon has two branches: `production` for the live site and `development`, with
+the same tables but none of its data, for `.env.local`. When the tables change,
+run `npm run db:migrate` against both, `development` first.
+
 ### Going live
 
 The site needs a host that runs Next.js and shares its `use cache: remote`
