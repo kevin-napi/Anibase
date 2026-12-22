@@ -197,7 +197,8 @@ function Row({
           )}
           <p className="mt-auto pt-2 text-sm text-muted">
             {progress}
-            {episodes ? ` of ${episodes}` : ""} episodes
+            {episodes ? ` of ${episodes}` : ""}{" "}
+            {(episodes ?? progress) === 1 ? "episode" : "episodes"}
             {isWatching && score ? `, rated ${score}` : ""}
           </p>
           {episodes && (
