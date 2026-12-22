@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { getDb } from "@/db";
 import * as schema from "@/db/schema";
+import { followBan } from "./ban-data";
 import { PROVIDERS, type Provider } from "./providers";
 
 const DAY = 60 * 60 * 24;
@@ -71,7 +72,11 @@ function createAuth(db: Database, secret: string, baseURL: string) {
         },
       },
       account: {
-        create: { before: withoutTokens },
+        create: {
+          before: withoutTokens,
+          after: ({ userId, providerId, accountId }) =>
+            followBan(userId, providerId, accountId),
+        },
         update: { before: withoutTokens },
       },
     },

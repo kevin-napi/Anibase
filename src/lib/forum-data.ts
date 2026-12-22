@@ -718,7 +718,7 @@ export async function countReportedPosts(): Promise<number> {
 
 export type ModeratedPost = Pick<
   Post,
-  "id" | "author" | "body" | "images" | "isOpening" | "createdAt"
+  "id" | "userId" | "author" | "body" | "images" | "isOpening" | "createdAt"
 > & {
   topicTitle: string;
   reasons: { reason: ReportReason; count: number }[];
@@ -742,6 +742,7 @@ export async function getModeratedPosts(
   const rows = await db
     .select({
       id: post.id,
+      userId: post.userId,
       body: post.body,
       isOpening: post.isOpening,
       createdAt: post.createdAt,

@@ -7,7 +7,13 @@ import { Avatar } from "@/components/avatar";
 import { FriendButtons } from "@/components/friend-buttons";
 import { SimilarityBar } from "@/components/similarity-bar";
 import { getCurrentUser } from "@/lib/auth";
-import { getContacts, getOverlaps, type Contact } from "@/lib/friend-data";
+import {
+  getBlocked,
+  getContacts,
+  getOverlaps,
+  type Contact,
+} from "@/lib/friend-data";
+import { NO_PROFILE } from "@/lib/forum";
 import { similarity, type Overlap } from "@/lib/friends";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
 
@@ -33,9 +39,10 @@ async function Friends({
 }: Pick<PageProps<"/friends">, "searchParams">) {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in?next=/friends");
-  const [profile, contacts] = await Promise.all([
+  const [profile, contacts, blocked] = await Promise.all([
     getOwnProfile(user.id),
     getContacts(user.id),
+    getBlocked(user.id),
   ]);
 
   const of = (friendship: Contact["friendship"]) =>
@@ -145,6 +152,39 @@ async function Friends({
         </nav>
       )}
       {section("Waiting for an answer", sent)}
+      {blocked.length > 0 && (
+        <section className="mt-12">
+          <h2 className="font-display text-2xl font-bold">
+            Blocked ({blocked.length})
+          </h2>
+          <ul className="mt-4 divide-y divide-line border-y border-line">
+            {blocked.map(({ userId, handle, name }) => (
+              <li
+                key={userId}
+                className="flex min-h-16 items-center justify-between gap-4 py-3"
+              >
+                {handle && name ? (
+                  <>
+                    <Link
+                      href={`/u/${handle}`}
+                      className="min-w-0 font-semibold wrap-anywhere hover:text-accent-ink"
+                    >
+                      {name}
+                    </Link>
+                    <FriendButtons
+                      handle={handle}
+                      name={name}
+                      friendship="blocked"
+                    />
+                  </>
+                ) : (
+                  <span className="text-muted">{NO_PROFILE}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

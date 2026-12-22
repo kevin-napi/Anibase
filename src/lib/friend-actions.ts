@@ -2,7 +2,15 @@
 
 import { refresh } from "next/cache";
 import { getCurrentUser } from "./auth";
-import { acceptFriend, removeFriend, requestFriend } from "./friend-data";
+import { banMessage } from "./ban";
+import { getBan } from "./ban-data";
+import {
+  acceptFriend,
+  blockPerson,
+  removeFriend,
+  requestFriend,
+  unblockPerson,
+} from "./friend-data";
 import { parseHandle } from "./profile";
 import { getOwnProfile, getProfileByHandle } from "./profile-data";
 
@@ -12,6 +20,8 @@ const ACTIONS = {
   request: requestFriend,
   accept: acceptFriend,
   remove: removeFriend,
+  block: blockPerson,
+  unblock: unblockPerson,
 };
 export type FriendAction = keyof typeof ACTIONS;
 
@@ -31,11 +41,18 @@ export async function changeFriend(
     const other = handle && (await getProfileByHandle(handle));
     if (!other) return { error: "Nobody has that username." };
     if (other.userId === user.id) return { error: "That's you!" };
-    // Without one, the other person couldn't see who is asking.
-    if (action !== "remove" && !(await getOwnProfile(user.id))) {
-      return { error: "Create your public profile first." };
+    if (action === "request" || action === "accept") {
+      const [ban, profile] = await Promise.all([
+        getBan(user.id),
+        getOwnProfile(user.id),
+      ]);
+      if (ban) return { error: banMessage(ban) };
+      // Without one, the other person couldn't see who is asking.
+      if (!profile) return { error: "Create your public profile first." };
     }
-    await ACTIONS[action](user.id, other.userId);
+    if ((await ACTIONS[action](user.id, other.userId)) === false) {
+      return { error: "You can't add this person." };
+    }
     refresh();
     return {};
   } catch (error) {

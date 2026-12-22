@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import { getMedia } from "./anilist";
 import { getCurrentUser } from "./auth";
+import { banMessage } from "./ban";
+import { getBan } from "./ban-data";
 import { isMediaId, isMediaKind } from "./list";
 import { getEntry } from "./list-data";
 import { parseHandle } from "./profile";
@@ -35,11 +37,13 @@ export async function postReview(
   const review = parseReview(input);
   if ("error" in review) return review;
   try {
-    const [media, entry, profile] = await Promise.all([
+    const [media, entry, profile, ban] = await Promise.all([
       getMedia(kind, mediaId),
       getEntry(user.id, mediaId),
       getOwnProfile(user.id),
+      getBan(user.id),
     ]);
+    if (ban) return { error: banMessage(ban) };
     if (!media) return FAILED;
     if (!profile) return { error: "Create your public profile first." };
     if (!canReview(entry)) {
@@ -80,6 +84,8 @@ export async function sendReport(
     return { error: "That didn't send. Please try again." };
   }
   try {
+    const ban = await getBan(user.id);
+    if (ban) return { error: banMessage(ban) };
     await reportReview(user.id, writer, mediaId, reason);
     return {};
   } catch (error) {

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { BanNotice } from "@/components/ban-notice";
 import { AuthError } from "@/components/auth-error";
 import { Avatar } from "@/components/avatar";
 import { enabledProviders, getAuth, getCurrentUser } from "@/lib/auth";
@@ -12,6 +13,7 @@ import {
   disconnectLogin,
   signOut,
 } from "@/lib/auth-actions";
+import { getBan } from "@/lib/ban-data";
 import { countRequests } from "@/lib/friend-data";
 import { getOwnProfile } from "@/lib/profile-data";
 import { countOpenReports } from "@/lib/report-data";
@@ -41,10 +43,11 @@ async function Account({
   const auth = getAuth();
   if (!user || !auth) redirect("/sign-in");
 
-  const [profile, reports, requests] = await Promise.all([
+  const [profile, reports, requests, ban] = await Promise.all([
     getOwnProfile(user.id),
     countOpenReports(user.id),
     countRequests(user.id),
+    getBan(user.id),
   ]);
   const accounts = await auth.api.listUserAccounts({
     headers: await headers(),
@@ -60,6 +63,11 @@ async function Account({
   return (
     <>
       <AuthError code={error} />
+      {ban && (
+        <div className="mt-6">
+          <BanNotice ban={ban} />
+        </div>
+      )}
       <div className="mt-8 flex flex-wrap items-center gap-4">
         <Avatar name={user.name} image={user.image} size={64} />
         <div className="min-w-0 flex-1">
@@ -155,6 +163,8 @@ async function Account({
           This permanently deletes your Anibase account and everything saved to
           it, including your forum posts. Topics you started stay up for the
           replies, without your name. It can&apos;t be undone.
+          {ban &&
+            " Until your ban ends, we keep a scrambled code of your logins, so that a new account is banned too."}
         </p>
         <form action={deleteAccount} className="mt-4">
           <button className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600">

@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAnimeByIds, searchMedia } from "./anilist";
 import { getCurrentUser } from "./auth";
+import { banMessage } from "./ban";
+import { getBan } from "./ban-data";
 import { displayTitle } from "./format";
 import { parseProfile } from "./profile";
 import { deleteProfile, ownsCharacter, saveProfile } from "./profile-data";
@@ -22,6 +24,8 @@ export async function updateProfile(
   if ("error" in profile) return profile;
 
   try {
+    const ban = await getBan(user.id);
+    if (ban) return { error: banMessage(ban) };
     const { picture, favorites } = profile;
     if (
       picture.from === "character" &&

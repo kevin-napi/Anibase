@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { reviewerProgress } from "@/lib/review";
 import type { Review } from "@/lib/review-data";
+import { Blocked } from "./blocked";
 import { ReviewText } from "./review-text";
 import { TICKET, TicketBody, TicketStub } from "./ticket";
 
@@ -17,10 +18,18 @@ type Props = {
   /** Who wrote it, or what it's about. */
   children: ReactNode;
   footer?: ReactNode;
+  /** Whether the reader blocked the writer. */
+  isBlocked?: boolean;
 };
 
 /** One review, with its writer's rating on the stub. */
-export function ReviewTicket({ review, length, children, footer }: Props) {
+export function ReviewTicket({
+  review,
+  length,
+  children,
+  footer,
+  isBlocked = false,
+}: Props) {
   const { kind, entry, body, hasSpoilers, createdAt, updatedAt } = review;
   const wasEdited = updatedAt.getTime() > createdAt.getTime();
   const meta = [
@@ -35,7 +44,15 @@ export function ReviewTicket({ review, length, children, footer }: Props) {
           <p className="mt-1 text-sm text-muted">
             {meta.filter(Boolean).join(". ")}
           </p>
-          <ReviewText body={body} hasSpoilers={hasSpoilers} />
+          {isBlocked ? (
+            <div className="mt-3">
+              <Blocked what="review">
+                <ReviewText body={body} hasSpoilers={hasSpoilers} />
+              </Blocked>
+            </div>
+          ) : (
+            <ReviewText body={body} hasSpoilers={hasSpoilers} />
+          )}
           {footer}
         </div>
       </TicketBody>

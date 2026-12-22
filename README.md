@@ -44,7 +44,7 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 8. **Reviews:** one per person for each anime or manga, signed with their
    public profile; others can report them to moderators (done)
 9. **Friends:** add each other from profiles or by username, with a similarity
-   bar that compares the anime both have watched (done)
+   bar that compares the anime both have watched, or block people (done)
 10. **Forum:** boards with topics and replies, images, spoilers, quotes and
     polls; the boards are listed in `src/lib/forum.ts`. A bell tells people when
     someone replies to their topic or quotes them (done)
@@ -80,9 +80,13 @@ run `npm run db:migrate` against both, `development` first.
 
 ### Moderators
 
-Moderators settle reported reviews and posts at `/moderation`, and can pin and
-close forum topics. To make someone one, add their user id to the `moderator`
-table of that database.
+Moderators settle reported reviews and posts at `/moderation`, can pin and close
+forum topics, and can ban people from posting for a while or for good. To make
+someone one, add their user id to the `moderator` table of that database.
+
+Bans outlast deleted accounts by keeping a code of the logins made with
+`BETTER_AUTH_SECRET`, so changing that secret lets people who delete their
+account come back.
 
 ### Going live
 

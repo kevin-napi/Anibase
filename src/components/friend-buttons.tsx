@@ -20,7 +20,45 @@ const CHOICES: Record<
     { action: "remove", label: "Decline", className: PLAIN },
   ],
   friends: [{ action: "remove", label: "Remove friend", className: PLAIN }],
+  blocked: [{ action: "unblock", label: "Unblock", className: PLAIN }],
 };
+
+export function BlockButton({
+  handle,
+  name,
+}: {
+  handle: string;
+  name: string;
+}) {
+  const [error, setError] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function run() {
+    const question = `Block ${name}? Their posts and reviews will be covered up for you, and you won't get requests or notifications from them. They aren't told.`;
+    if (!window.confirm(question)) return;
+    startTransition(async () => {
+      const result = await changeFriend("block", handle).catch(() => ({
+        error: "We couldn't reach Anibase. Check your connection.",
+      }));
+      setError(result.error ?? "");
+    });
+  }
+
+  return (
+    <div>
+      <button
+        disabled={isPending}
+        onClick={run}
+        className="text-sm text-muted underline hover:text-accent-ink"
+      >
+        Block<span className="sr-only"> {name}</span>
+      </button>
+      <p role="alert" className="mt-2 text-sm empty:sr-only">
+        {error}
+      </p>
+    </div>
+  );
+}
 
 type Props = { handle: string; name: string; friendship: Friendship };
 

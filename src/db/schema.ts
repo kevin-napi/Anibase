@@ -244,6 +244,40 @@ export const moderator = pgTable("moderator", {
     .references(() => user.id, { onDelete: "cascade" }),
 });
 
+/** Who can't post for now. */
+export const ban = pgTable("ban", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  /** Null once they delete their account; signing up again brings it back. */
+  userId: text("user_id")
+    .unique()
+    .references(() => user.id, { onDelete: "set null" }),
+  /** Their logins, scrambled: see loginKey in lib/ban-data.ts. */
+  logins: text("logins").array().notNull(),
+  reason: text("reason").notNull(),
+  /** Null for good. */
+  until: timestamptz("until"),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+});
+
+/** Someone who doesn't want anything to do with someone else. */
+export const block = pgTable(
+  "block",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    blockedId: text("blocked_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.blockedId] }),
+    index("block_blocked_idx").on(table.blockedId),
+    check("block_self_check", sql`${table.userId} <> ${table.blockedId}`),
+  ],
+);
+
 /** Two friends, or a request that waits for an answer. One row per pair. */
 export const friendship = pgTable(
   "friendship",

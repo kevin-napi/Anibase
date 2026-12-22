@@ -2,6 +2,9 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
+import { banMessage } from "@/lib/ban";
+import { getBan } from "@/lib/ban-data";
+import { getBlocked } from "@/lib/friend-data";
 import { mediaLength } from "@/lib/list";
 import { getEntry } from "@/lib/list-data";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
@@ -24,16 +27,22 @@ type Props = {
 
 async function load(mediaId: number, requested: number) {
   const user = await getCurrentUser();
-  const [total, entry, profile, own] = await Promise.all([
+  const [total, entry, profile, own, ban, blocked] = await Promise.all([
     countReviews(mediaId),
     user && getEntry(user.id, mediaId),
     user && getOwnProfile(user.id),
     user && getOwnReview(user.id, mediaId),
+    user && getBan(user.id),
+    user ? getBlocked(user.id) : [],
   ]);
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(Math.max(requested, 1), lastPage);
   const reviews = await getReviews(mediaId, page, PAGE_SIZE);
-  return { user, total, entry, profile, own, lastPage, page, reviews };
+  return {
+    ...{ user, total, entry, profile, own, ban },
+    ...{ lastPage, page, reviews },
+    blocked: new Set(blocked.map(({ handle }) => handle)),
+  };
 }
 
 /** What people think of an anime or manga, and a place to add to it. */
@@ -49,7 +58,8 @@ export async function Reviews({ kind, media, searchParams }: Props) {
     console.error("Could not load reviews", error);
     return null;
   }
-  const { user, total, entry, profile, own, lastPage, page, reviews } = data;
+  const { user, total, entry, profile, own, ban, blocked } = data;
+  const { lastPage, page, reviews } = data;
   const pictures = await pictureUrls(reviews).catch((error) => {
     unstable_rethrow(error);
     console.error("Could not load reviewers' pictures", error);
@@ -59,7 +69,9 @@ export async function Reviews({ kind, media, searchParams }: Props) {
     `/${kind}/${media.id}?reviews=${number}#reviews`;
 
   let prompt;
-  if (own?.isRemoved) {
+  if (ban) {
+    prompt = banMessage(ban);
+  } else if (own?.isRemoved) {
     prompt =
       "A moderator removed your review, so you can't post another one here.";
   } else if (!user) {
@@ -105,6 +117,7 @@ export async function Reviews({ kind, media, searchParams }: Props) {
           {reviews.map((review, index) => (
             <ReviewTicket
               key={review.handle}
+              isBlocked={blocked.has(review.handle)}
               review={review}
               length={mediaLength(kind, media)}
               footer={

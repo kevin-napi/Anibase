@@ -1,7 +1,16 @@
 import "server-only";
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  notExists,
+  sql,
+} from "drizzle-orm";
 import { getDb } from "@/db";
-import { notification, post, profile, topic } from "@/db/schema";
+import { block, notification, post, profile, topic } from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
 import type { Reply } from "./notifications";
 
@@ -13,8 +22,14 @@ function requireDb() {
   return db;
 }
 
-/** Leaves out replies and topics a moderator removed. */
-const isVisible = and(isNull(post.removedAt), isNull(topic.removedAt));
+/** Leaves out what a moderator removed or someone this person blocked wrote. */
+const isVisible = and(
+  isNull(post.removedAt),
+  isNull(topic.removedAt),
+  notExists(
+    sql`(select 1 from ${block} where ${block.userId} = ${notification.userId} and ${block.blockedId} = ${post.userId})`,
+  ),
+);
 
 export async function countUnread(userId: string): Promise<number> {
   const [row] = await requireDb()

@@ -4,6 +4,8 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { Avatar } from "@/components/avatar";
+import { BanNotice } from "@/components/ban-notice";
+import { Blocked } from "@/components/blocked";
 import { DecisionButtons } from "@/components/decision-buttons";
 import { MarkSeen } from "@/components/mark-seen";
 import { OwnPost } from "@/components/own-post";
@@ -15,6 +17,8 @@ import { QuoteButton, ReplyForm } from "@/components/reply-form";
 import { ReportButton } from "@/components/report-button";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
+import { getBan } from "@/lib/ban-data";
+import { getBlocked } from "@/lib/friend-data";
 import { parseId } from "@/lib/format";
 import {
   findBoard,
@@ -69,12 +73,15 @@ async function TopicDetails({ params, searchParams }: Props) {
   const page = pageFrom((await searchParams).page, lastPage);
 
   const user = await getCurrentUser();
-  const [posts, poll, profile, isStaff] = await Promise.all([
+  const [posts, poll, profile, isStaff, ban, blocked] = await Promise.all([
     getPosts(id, page),
     getPoll(id, user?.id),
     user && getOwnProfile(user.id),
     user !== null && isModerator(user.id),
+    user && getBan(user.id),
+    user ? getBlocked(user.id) : [],
   ]);
+  const blockedIds = new Set(blocked.map(({ userId }) => userId));
   const pictures = await pictureUrls(
     posts.map(
       ({ author }) =>
@@ -170,7 +177,8 @@ async function TopicDetails({ params, searchParams }: Props) {
               picture={pictures[index] ?? null}
               topic={topic}
               userId={user?.id}
-              canReply={profile !== null && !isLocked}
+              canReply={profile !== null && !isLocked && !ban}
+              isBlocked={blockedIds.has(post.userId)}
               isStaff={isStaff}
               signInHref={signInHref}
             />
@@ -179,6 +187,8 @@ async function TopicDetails({ params, searchParams }: Props) {
         {pages("Pages")}
         {isLocked ? (
           <p>This topic is closed for new replies.</p>
+        ) : ban ? (
+          <BanNotice ban={ban} />
         ) : profile ? (
           <ReplyForm topicId={id} />
         ) : (
@@ -216,6 +226,7 @@ function PostCard({
   topic,
   userId,
   canReply,
+  isBlocked,
   isStaff,
   signInHref,
 }: {
@@ -225,6 +236,7 @@ function PostCard({
   topic: Topic;
   userId: string | undefined;
   canReply: boolean;
+  isBlocked: boolean;
   isStaff: boolean;
   signInHref: string | null;
 }) {
@@ -262,6 +274,14 @@ function PostCard({
           {post.userId === topic.userId && (
             <p className="text-sm text-muted">Started this topic</p>
           )}
+          {isStaff && !isOwn && (
+            <Link
+              href={`/moderation/ban/${post.userId}`}
+              className="text-sm text-muted underline hover:text-accent-ink"
+            >
+              Ban
+            </Link>
+          )}
         </div>
       </div>
 
@@ -298,6 +318,8 @@ function PostCard({
           >
             {content}
           </OwnPost>
+        ) : isBlocked ? (
+          <Blocked what="post">{content}</Blocked>
         ) : (
           content
         )}

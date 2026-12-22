@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
-import { friendship, listEntry, profile, user } from "@/db/schema";
+import { block, friendship, listEntry, profile, user } from "@/db/schema";
 import type { Friendship, Overlap } from "./friends";
 import { parsePicture, type Picture } from "./profile";
 
@@ -31,41 +31,112 @@ const between = (a: string, b: string) =>
     and(eq(friendship.fromId, b), eq(friendship.toId, a)),
   );
 
+const isBlock = (userId: string, blockedId: string) =>
+  and(eq(block.userId, userId), eq(block.blockedId, blockedId));
+
 export async function getFriendship(
   userId: string,
   otherId: string,
 ): Promise<Friendship> {
-  const [row] = await requireDb()
-    .select()
-    .from(friendship)
-    .where(between(userId, otherId));
+  const db = requireDb();
+  const [[row], [blocked]] = await Promise.all([
+    db.select().from(friendship).where(between(userId, otherId)),
+    db.select().from(block).where(isBlock(userId, otherId)),
+  ]);
+  if (blocked) return "blocked";
   if (!row) return "none";
   if (row.acceptedAt) return "friends";
   return row.fromId === userId ? "sent" : "received";
 }
 
-/** Sends a request, or accepts theirs if they asked first. */
-export async function requestFriend(userId: string, otherId: string) {
-  const sent = await requireDb()
-    .insert(friendship)
-    .values({ fromId: userId, toId: otherId })
-    .onConflictDoNothing()
-    .returning({ toId: friendship.toId });
-  if (sent.length === 0) await acceptFriend(userId, otherId);
+type Db = NonNullable<ReturnType<typeof getDb>>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** So that a request can't slip past a block made at the same moment. */
+function lockPair(tx: Tx, userId: string, otherId: string) {
+  const pair = [userId, otherId].sort().join();
+  return tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${pair}, 0))`,
+  );
 }
+
+/**
+ * Sends a request, or accepts theirs if they asked first. Returns false when
+ * either has blocked the other.
+ */
+export async function requestFriend(userId: string, otherId: string) {
+  return requireDb().transaction(async (tx) => {
+    await lockPair(tx, userId, otherId);
+    const blocks = await tx
+      .select({ userId: block.userId })
+      .from(block)
+      .where(or(isBlock(userId, otherId), isBlock(otherId, userId)));
+    if (blocks.length > 0) return false;
+    const sent = await tx
+      .insert(friendship)
+      .values({ fromId: userId, toId: otherId })
+      .onConflictDoNothing()
+      .returning({ toId: friendship.toId });
+    if (sent.length === 0) {
+      await tx
+        .update(friendship)
+        .set({ acceptedAt: new Date() })
+        .where(isRequest(otherId, userId));
+    }
+    return true;
+  });
+}
+
+/** Also ends a friendship or a request. */
+export async function blockPerson(userId: string, otherId: string) {
+  await requireDb().transaction(async (tx) => {
+    await lockPair(tx, userId, otherId);
+    await tx
+      .insert(block)
+      .values({ userId, blockedId: otherId })
+      .onConflictDoNothing();
+    await tx.delete(friendship).where(between(userId, otherId));
+  });
+}
+
+export async function unblockPerson(userId: string, otherId: string) {
+  await requireDb().delete(block).where(isBlock(userId, otherId));
+}
+
+export type BlockedPerson = {
+  userId: string;
+  /** Null while they have no public profile. */
+  handle: string | null;
+  name: string | null;
+};
+
+/** Everyone this person has blocked, newest first. */
+export async function getBlocked(userId: string): Promise<BlockedPerson[]> {
+  return requireDb()
+    .select({
+      userId: block.blockedId,
+      handle: profile.handle,
+      name: profile.name,
+    })
+    .from(block)
+    .leftJoin(profile, eq(profile.userId, block.blockedId))
+    .where(eq(block.userId, userId))
+    .orderBy(desc(block.createdAt));
+}
+
+const isRequest = (fromId: string, toId: string) =>
+  and(
+    eq(friendship.fromId, fromId),
+    eq(friendship.toId, toId),
+    isNull(friendship.acceptedAt),
+  );
 
 /** Does nothing if the request was taken back. */
 export async function acceptFriend(userId: string, otherId: string) {
   await requireDb()
     .update(friendship)
     .set({ acceptedAt: new Date() })
-    .where(
-      and(
-        eq(friendship.fromId, otherId),
-        eq(friendship.toId, userId),
-        isNull(friendship.acceptedAt),
-      ),
-    );
+    .where(isRequest(otherId, userId));
 }
 
 /** Ends a friendship, declines a request or takes one back. */
@@ -90,7 +161,7 @@ export type Contact = {
   picture: Picture;
   loginImage: string | null;
   showList: boolean;
-  friendship: Exclude<Friendship, "none">;
+  friendship: Exclude<Friendship, "none" | "blocked">;
 };
 
 /**

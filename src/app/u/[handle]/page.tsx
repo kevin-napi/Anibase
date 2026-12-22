@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
-import { FriendButtons } from "@/components/friend-buttons";
+import { BlockButton, FriendButtons } from "@/components/friend-buttons";
 import { ReportButton } from "@/components/report-button";
 import { ReviewTicket } from "@/components/review-ticket";
 import { SimilarityBar } from "@/components/similarity-bar";
@@ -19,6 +19,7 @@ import { getFriendship, getOverlaps } from "@/lib/friend-data";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength, STATUS_LABELS } from "@/lib/list";
 import { sendReport } from "@/lib/review-actions";
+import { isModerator } from "@/lib/report-data";
 import { getReviewsBy } from "@/lib/review-data";
 import { getCollectionCounts, getCollectionPage } from "@/lib/loot-data";
 import { parseHandle } from "@/lib/profile";
@@ -90,10 +91,11 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   ]);
   const isOwn = viewer?.id === userId;
   const visitor = isOwn ? null : viewer;
-  const [friendship, visitorProfile, overlaps] = await Promise.all([
+  const [friendship, visitorProfile, overlaps, isStaff] = await Promise.all([
     visitor && getFriendship(visitor.id, userId),
     visitor && getOwnProfile(visitor.id),
     visitor && showList ? getOverlaps(visitor.id, [userId]) : null,
+    visitor !== null && isModerator(visitor.id),
   ]);
   const overlap = overlaps?.get(userId);
   const ids = [
@@ -180,6 +182,24 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     >
                       Add friend
                     </Link>
+                  )}
+                  {friendship === "blocked" && (
+                    <p className="mt-3 text-muted">You blocked {name}.</p>
+                  )}
+                  {visitor && (
+                    <div className="mt-4 flex gap-5">
+                      {friendship !== "blocked" && (
+                        <BlockButton handle={profile.handle} name={name} />
+                      )}
+                      {isStaff && (
+                        <Link
+                          href={`/moderation/ban/${userId}`}
+                          className="text-sm text-muted underline hover:text-accent-ink"
+                        >
+                          Ban
+                        </Link>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

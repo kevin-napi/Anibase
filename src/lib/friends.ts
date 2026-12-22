@@ -2,7 +2,7 @@
 export const MIN_WATCHED = 5;
 
 /** How two people know each other, as the first one sees it. */
-export type Friendship = "none" | "sent" | "received" | "friends";
+export type Friendship = "none" | "sent" | "received" | "friends" | "blocked";
 
 /** What two people have watched. */
 export type Overlap = {

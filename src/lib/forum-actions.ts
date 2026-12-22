@@ -2,6 +2,8 @@
 
 import { refresh } from "next/cache";
 import { getCurrentUser, type CurrentUser } from "./auth";
+import { banMessage } from "./ban";
+import { getBan } from "./ban-data";
 import {
   areRowIds,
   findBoard,
@@ -59,8 +61,14 @@ async function run(
   }
 }
 
+async function refuseBanned(user: CurrentUser) {
+  const ban = await getBan(user.id);
+  if (ban) throw new PostError(banMessage(ban));
+}
+
 /** Posts are signed with a public profile. */
-async function requireProfile(user: CurrentUser) {
+async function requireWriter(user: CurrentUser) {
+  await refuseBanned(user);
   if (!(await getOwnProfile(user.id))) {
     throw new PostError("Create your public profile first.");
   }
@@ -82,7 +90,7 @@ export async function startTopic(
     if (board.isStaffOnly && !(await isModerator(user.id))) {
       return { error: "Only moderators start topics here." };
     }
-    await requireProfile(user);
+    await requireWriter(user);
     const id = await insertTopic(user.id, board.id, title, post, poll);
     return { href: `/forum/topic/${id}` };
   });
@@ -99,7 +107,7 @@ export async function reply(
     }
     const post = parsePost(input);
     if ("error" in post) return post;
-    await requireProfile(user);
+    await requireWriter(user);
     const id = await insertReply(user.id, topicId, post, quotedIds);
     const place = await findPost(id);
     return { href: postHref(topicId, id, place?.before ?? 0) };
@@ -114,6 +122,7 @@ export async function editPost(
     if (!isRowId(postId)) return BAD_REQUEST;
     const post = parsePost(input);
     if ("error" in post) return post;
+    await refuseBanned(user);
     await updatePost(user.id, postId, post);
   });
 }
@@ -142,11 +151,10 @@ export async function uploadImage(
     const data = Buffer.from(await file.arrayBuffer());
     const info = readImage(data);
     if (!info) return { error: "That isn't an image we can show." };
-    if (!(await getOwnProfile(user.id))) {
-      return { error: "Create your public profile first." };
-    }
+    await requireWriter(user);
     return await saveImage(user.id, info, data);
   } catch (error) {
+    if (error instanceof PostError) return { error: error.message };
     console.error("Could not save an image", error);
     return { error: "That image didn't upload. Please try again." };
   }
@@ -160,6 +168,7 @@ export async function createPoll(
     if (!isRowId(topicId)) return BAD_REQUEST;
     const poll = parsePoll(input);
     if ("error" in poll) return poll;
+    await refuseBanned(user);
     await addPoll(user.id, topicId, poll);
   });
 }
@@ -170,6 +179,7 @@ export async function vote(
 ): Promise<ForumResult> {
   return run(async (user) => {
     if (!isRowId(topicId) || !isRowId(position + 1)) return BAD_REQUEST;
+    await refuseBanned(user);
     await saveVote(user.id, topicId, position);
   });
 }
@@ -190,6 +200,7 @@ export async function sendPostReport(
 ): Promise<ForumResult> {
   return run(async (user) => {
     if (!isRowId(postId) || !isReportReason(reason)) return BAD_REQUEST;
+    await refuseBanned(user);
     await reportPost(user.id, postId, reason);
   });
 }

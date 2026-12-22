@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { BanNotice } from "@/components/ban-notice";
 import { ProfileForm } from "@/components/profile-form";
 import { getAnimeByIds, getCharactersByIds } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
 import { displayTitle } from "@/lib/format";
 import { getCollectionPage } from "@/lib/loot-data";
 import { removeProfile } from "@/lib/profile-actions";
+import { getBan } from "@/lib/ban-data";
 import { getOwnProfile } from "@/lib/profile-data";
 
 export const metadata: Metadata = { title: "Edit profile" };
@@ -28,7 +30,10 @@ export default function EditProfilePage() {
 async function EditProfile() {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
-  const profile = await getOwnProfile(user.id);
+  const [profile, ban] = await Promise.all([
+    getOwnProfile(user.id),
+    getBan(user.id),
+  ]);
 
   const { picture } = profile ?? {};
   let characters, anime, current;
@@ -80,16 +85,22 @@ async function EditProfile() {
           View your profile
         </Link>
       )}
-      <ProfileForm
-        profile={profile}
-        favorites={favorites}
-        loginImage={user.image}
-        characters={choices.map(({ id, name, image }) => ({
-          id,
-          name,
-          image,
-        }))}
-      />
+      {ban ? (
+        <div className="mt-6">
+          <BanNotice ban={ban} />
+        </div>
+      ) : (
+        <ProfileForm
+          profile={profile}
+          favorites={favorites}
+          loginImage={user.image}
+          characters={choices.map(({ id, name, image }) => ({
+            id,
+            name,
+            image,
+          }))}
+        />
+      )}
       {profile && (
         <details className="mt-12">
           <summary className="cursor-pointer text-muted hover:text-fg">

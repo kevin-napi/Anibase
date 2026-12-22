@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { BanNotice } from "@/components/ban-notice";
 import { NewTopicForm } from "@/components/new-topic-form";
 import { getCurrentUser } from "@/lib/auth";
+import { getBan } from "@/lib/ban-data";
 import { findBoard } from "@/lib/forum";
 import { getOwnProfile } from "@/lib/profile-data";
 import { isModerator } from "@/lib/report-data";
@@ -31,7 +33,10 @@ async function NewTopic({ params }: Pick<Props, "params">) {
   const user = await getCurrentUser();
   if (!user) redirect(`/sign-in?next=/forum/${board.id}/new`);
   if (board.isStaffOnly && !(await isModerator(user.id))) notFound();
-  const profile = await getOwnProfile(user.id);
+  const [profile, ban] = await Promise.all([
+    getOwnProfile(user.id),
+    getBan(user.id),
+  ]);
 
   return (
     <>
@@ -46,7 +51,11 @@ async function NewTopic({ params }: Pick<Props, "params">) {
       <h1 className="mt-2 font-display text-4xl font-extrabold">
         Start a topic
       </h1>
-      {profile ? (
+      {ban ? (
+        <div className="mt-6">
+          <BanNotice ban={ban} />
+        </div>
+      ) : profile ? (
         <>
           <p className="mt-3 mb-8 max-w-prose text-muted">
             Be kind, cover up spoilers, and don&apos;t post anything sexual,

@@ -1,0 +1,50 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { getCurrentUser } from "./auth";
+import { parseBan, type BanLength } from "./ban";
+import { deleteBan, getPerson, saveBan } from "./ban-data";
+import { isModerator } from "./report-data";
+
+const NOT_MODERATOR = { error: "Only moderators can do that." };
+const FAILED = { error: "That didn't save. Please try again." };
+
+async function isAllowed(userId: unknown): Promise<boolean> {
+  const user = await getCurrentUser();
+  return (
+    user !== null && typeof userId === "string" && (await isModerator(user.id))
+  );
+}
+
+export async function banPerson(
+  userId: string,
+  length: BanLength,
+  reason: string,
+): Promise<{ error?: string }> {
+  try {
+    if (!(await isAllowed(userId))) return NOT_MODERATOR;
+    const ban = parseBan(length, reason, new Date());
+    if ("error" in ban) return ban;
+    const person = await getPerson(userId);
+    if (!person) return { error: "They've deleted their account." };
+    if (person.isModerator) return { error: "Moderators can't be banned." };
+    await saveBan(userId, ban);
+    refresh();
+    return {};
+  } catch (error) {
+    console.error("Could not save a ban", error);
+    return FAILED;
+  }
+}
+
+export async function unbanPerson(userId: string): Promise<{ error?: string }> {
+  try {
+    if (!(await isAllowed(userId))) return NOT_MODERATOR;
+    await deleteBan(userId);
+    refresh();
+    return {};
+  } catch (error) {
+    console.error("Could not lift a ban", error);
+    return FAILED;
+  }
+}

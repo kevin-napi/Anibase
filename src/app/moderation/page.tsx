@@ -8,6 +8,7 @@ import { PostText } from "@/components/post-text";
 import { ReviewTicket } from "@/components/review-ticket";
 import { getMediaByIds } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
+import { UnbanButton } from "@/components/unban-button";
 import {
   decideOnPost,
   switchTopic,
@@ -18,6 +19,9 @@ import {
   getRemovedTopics,
   type ModeratedPost,
 } from "@/lib/forum-data";
+import { banLength } from "@/lib/ban";
+import { getBannedPeople } from "@/lib/ban-data";
+import { NO_PROFILE } from "@/lib/forum";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength } from "@/lib/list";
 import { decideOnReview } from "@/lib/report-actions";
@@ -39,6 +43,7 @@ export const metadata: Metadata = {
 // Together no more than getMediaByIds takes.
 const REPORTED = 30;
 const REMOVED = 20;
+const BANNED = 100;
 
 type Choices = { decision: Decision; label: string }[];
 
@@ -60,13 +65,14 @@ async function Moderation() {
   // Looks like any missing page to everyone else.
   if (!user || !(await isModerator(user.id))) notFound();
 
-  const [reported, removed, posts, removedPosts, removedTopics] =
+  const [reported, removed, posts, removedPosts, removedTopics, banned] =
     await Promise.all([
       getReportedReviews(REPORTED),
       getRemovedReviews(REMOVED),
       getModeratedPosts("reported", REPORTED),
       getModeratedPosts("removed", REMOVED),
       getRemovedTopics(REMOVED),
+      getBannedPeople(BANNED),
     ]);
   const ids = [...reported, ...removed].map((review) => review.mediaId);
   // Reports still work without AniList, just with no titles.
@@ -122,6 +128,33 @@ async function Moderation() {
             />
           ))}
         </ul>
+      )}
+
+      {banned.length > 0 && (
+        <section className="mt-14">
+          <h2 className="font-display text-2xl font-bold">Banned people</h2>
+          <ul className="mt-5 divide-y divide-line border-y border-line">
+            {banned.map(({ userId, name, reason, until }) => (
+              <li
+                key={userId}
+                className="flex flex-wrap items-center justify-between gap-4 py-4"
+              >
+                <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
+                  <Link
+                    href={`/moderation/ban/${userId}`}
+                    className="font-semibold hover:text-accent-ink"
+                  >
+                    {name ?? NO_PROFILE}
+                  </Link>
+                  <p className="text-muted">
+                    Banned {banLength({ reason, until })}. {reason}
+                  </p>
+                </div>
+                <UnbanButton userId={userId} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {removedTopics.length > 0 && (
@@ -192,6 +225,15 @@ const listReasons = (reasons: { reason: ReportReason; count: number }[]) =>
     .map(({ reason, count }) => `${REASON_LABELS[reason]} (${count})`)
     .join(", ");
 
+const BanLink = ({ userId }: { userId: string }) => (
+  <Link
+    href={`/moderation/ban/${userId}`}
+    className="underline hover:text-accent-ink"
+  >
+    ban
+  </Link>
+);
+
 function PostCase({
   post,
   choices,
@@ -199,7 +241,8 @@ function PostCase({
   post: ModeratedPost;
   choices: { decision: PostDecision; label: string }[];
 }) {
-  const { id, author, body, images, reasons, topicTitle, isOpening } = post;
+  const { id, userId, author, body, images, reasons } = post;
+  const { topicTitle, isOpening } = post;
   return (
     <li className="rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)]">
       {reasons.length > 0 && (
@@ -221,7 +264,8 @@ function PostCase({
           </Link>
         ) : (
           "someone without a profile"
-        )}
+        )}{" "}
+        (<BanLink userId={userId} />)
       </p>
       <PostText body={body} />
       <PostImages images={images} by={author?.name} />
@@ -277,7 +321,8 @@ function Case({
           </Link>
         ) : (
           "someone without a profile"
-        )}
+        )}{" "}
+        (<BanLink userId={userId} />)
       </p>
     </ReviewTicket>
   );
