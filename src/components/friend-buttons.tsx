@@ -1,0 +1,67 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { changeFriend, type FriendAction } from "@/lib/friend-actions";
+import type { Friendship } from "@/lib/friends";
+
+const PRIMARY =
+  "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60";
+const PLAIN =
+  "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-60";
+
+const CHOICES: Record<
+  Friendship,
+  { action: FriendAction; label: string; className: string }[]
+> = {
+  none: [{ action: "request", label: "Add friend", className: PRIMARY }],
+  sent: [{ action: "remove", label: "Cancel request", className: PLAIN }],
+  received: [
+    { action: "accept", label: "Accept", className: PRIMARY },
+    { action: "remove", label: "Decline", className: PLAIN },
+  ],
+  friends: [{ action: "remove", label: "Remove friend", className: PLAIN }],
+};
+
+type Props = { handle: string; name: string; friendship: Friendship };
+
+/** What someone can do about another person, given how they know each other. */
+export function FriendButtons({ handle, name, friendship }: Props) {
+  const [error, setError] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  function run(action: FriendAction) {
+    if (
+      friendship === "friends" &&
+      !window.confirm(`Remove ${name} from your friends?`)
+    ) {
+      return;
+    }
+    startTransition(async () => {
+      const result = await changeFriend(action, handle).catch(() => ({
+        error: "We couldn't reach Anibase. Check your connection.",
+      }));
+      setError(result.error ?? "");
+    });
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-3">
+        {CHOICES[friendship].map(({ action, label, className }) => (
+          <button
+            key={label}
+            disabled={isPending}
+            onClick={() => run(action)}
+            className={className}
+          >
+            {label}
+            <span className="sr-only">: {name}</span>
+          </button>
+        ))}
+      </div>
+      <p role="alert" className="mt-2 text-sm empty:sr-only">
+        {error}
+      </p>
+    </div>
+  );
+}

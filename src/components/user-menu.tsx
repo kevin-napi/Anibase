@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { countRequests } from "@/lib/friend-data";
 import { boxDay } from "@/lib/loot";
 import { hasOpenedBox } from "@/lib/loot-data";
 import { getOwnProfile, pictureUrl } from "@/lib/profile-data";
@@ -28,17 +29,21 @@ export async function UserMenu() {
       </Link>
     );
   }
-  const [isBoxReady, profile, reports] = await Promise.all([
+  const [isBoxReady, profile, reports, requests] = await Promise.all([
     hasOpenedBox(user.id, boxDay(new Date()))
       .then((opened) => !opened)
       .catch(orFallback(false)),
     getOwnProfile(user.id).catch(orFallback(null)),
     countOpenReports(user.id).catch(orFallback(null)),
+    countRequests(user.id).catch(orFallback(0)),
   ]);
   // The picture people chose for their profile is theirs here too.
   const image = profile
     ? await pictureUrl(profile.picture, user.image).catch(orFallback(null))
     : user.image;
+  const news = [reports && "new reports", requests && "friend requests"].filter(
+    Boolean,
+  );
   return (
     <div className="flex items-center gap-3 sm:gap-4">
       <Link
@@ -58,13 +63,13 @@ export async function UserMenu() {
       </Link>
       <Link
         href="/account"
-        aria-label={reports ? "Your account, new reports" : "Your account"}
+        aria-label={["Your account", ...news].join(", ")}
         className="relative rounded-full"
       >
         <Avatar name={profile?.name ?? user.name} image={image} size={36} />
-        {reports ? (
+        {news.length > 0 && (
           <span className="absolute top-0 right-0 size-2.5 rounded-full border border-ink bg-sun" />
-        ) : null}
+        )}
       </Link>
     </div>
   );

@@ -43,7 +43,9 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
    favorite anime, and show off your list and character collection (done)
 8. **Reviews:** one per person for each anime or manga, signed with their
    public profile; others can report them to moderators (done)
-9. **Design:** a paper cut-out sky and town in light blue, with a
+9. **Friends:** add each other from profiles or by username, with a similarity
+   bar that compares the anime both have watched (done)
+10. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
 ### Testing boxes

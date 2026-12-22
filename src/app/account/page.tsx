@@ -12,6 +12,7 @@ import {
   disconnectLogin,
   signOut,
 } from "@/lib/auth-actions";
+import { countRequests } from "@/lib/friend-data";
 import { getOwnProfile } from "@/lib/profile-data";
 import { countOpenReports } from "@/lib/report-data";
 import { PROVIDER_LABELS, PROVIDERS } from "@/lib/providers";
@@ -40,9 +41,10 @@ async function Account({
   const auth = getAuth();
   if (!user || !auth) redirect("/sign-in");
 
-  const [profile, reports] = await Promise.all([
+  const [profile, reports, requests] = await Promise.all([
     getOwnProfile(user.id),
     countOpenReports(user.id),
+    countRequests(user.id),
   ]);
   const accounts = await auth.api.listUserAccounts({
     headers: await headers(),
@@ -85,6 +87,16 @@ async function Account({
           {profile ? "Edit profile" : "Create your profile"}
         </Link>
       </div>
+
+      <h2 className="mt-12 font-display text-2xl font-bold">Friends</h2>
+      <p className="mt-2 text-muted">
+        {requests === 0
+          ? "Add people and see how similar your anime taste is."
+          : `${requests} friend ${requests === 1 ? "request is" : "requests are"} waiting for you.`}
+      </p>
+      <Link href="/friends" className={`mt-4 inline-block ${BUTTON}`}>
+        Open friends
+      </Link>
 
       {reports !== null && (
         <>

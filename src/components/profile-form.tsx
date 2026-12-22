@@ -120,7 +120,8 @@ export function ProfileForm({
       <fieldset className="space-y-3">
         <legend className="mb-3 font-semibold">Show on your profile</legend>
         <Checkbox name="showList" isOn={profile?.showList ?? true}>
-          Your anime and manga lists, with ratings and progress
+          Your anime and manga lists, with ratings and progress, and how similar
+          they are to a visitor&apos;s
         </Checkbox>
         <Checkbox name="showCollection" isOn={profile?.showCollection ?? true}>
           Your character collection

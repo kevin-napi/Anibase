@@ -7,12 +7,15 @@ import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
+import { FriendButtons } from "@/components/friend-buttons";
 import { ReportReview } from "@/components/report-review";
 import { ReviewTicket } from "@/components/review-ticket";
+import { SimilarityBar } from "@/components/similarity-bar";
 import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { accentStyle } from "@/lib/accent";
 import { getMediaByIds } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
+import { getFriendship, getOverlaps } from "@/lib/friend-data";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength, STATUS_LABELS } from "@/lib/list";
 import { getReviewsBy } from "@/lib/review-data";
@@ -20,6 +23,7 @@ import { getCollectionCounts, getCollectionPage } from "@/lib/loot-data";
 import { parseHandle } from "@/lib/profile";
 import {
   getListStats,
+  getOwnProfile,
   getProfileByHandle,
   getRecentEntries,
   pictureUrl,
@@ -27,6 +31,9 @@ import {
 } from "@/lib/profile-data";
 
 type Props = PageProps<"/u/[handle]">;
+
+const BUTTON =
+  "inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page";
 
 const RECENT = 12;
 const BEST_CARDS = 10;
@@ -80,6 +87,14 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
     showCollection ? getCollectionCounts(userId) : null,
     getReviewsBy(userId, REVIEWS),
   ]);
+  const isOwn = viewer?.id === userId;
+  const visitor = isOwn ? null : viewer;
+  const [friendship, visitorProfile, overlaps] = await Promise.all([
+    visitor && getFriendship(visitor.id, userId),
+    visitor && getOwnProfile(visitor.id),
+    visitor && showList ? getOverlaps(visitor.id, [userId]) : null,
+  ]);
+  const overlap = overlaps?.get(userId);
   const ids = [
     ...new Set([
       ...favorites,
@@ -124,14 +139,48 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     {bio}
                   </p>
                 )}
-                {viewer?.id === userId && (
-                  <Link
-                    href="/account/profile"
-                    className="mt-5 inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page"
-                  >
-                    Edit profile
-                  </Link>
+                {overlap && (
+                  <div className="mt-5">
+                    <SimilarityBar
+                      overlap={overlap}
+                      handle={profile.handle}
+                      name={name}
+                    />
+                  </div>
                 )}
+                <div className="mt-5">
+                  {isOwn ? (
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                      <Link href="/account/profile" className={BUTTON}>
+                        Edit profile
+                      </Link>
+                      <Link
+                        href="/friends"
+                        className="underline hover:text-accent-ink"
+                      >
+                        Your friends
+                      </Link>
+                    </div>
+                  ) : friendship &&
+                    (visitorProfile || friendship !== "none") ? (
+                    <FriendButtons
+                      handle={profile.handle}
+                      name={name}
+                      friendship={friendship}
+                    />
+                  ) : (
+                    <Link
+                      href={
+                        viewer
+                          ? "/friends"
+                          : `/sign-in?next=/u/${profile.handle}`
+                      }
+                      className={BUTTON}
+                    >
+                      Add friend
+                    </Link>
+                  )}
+                </div>
               </div>
             </div>
           </TicketBody>
@@ -240,7 +289,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     review={review}
                     length={item ? mediaLength(kind, item) : null}
                     footer={
-                      viewer?.id !== userId && (
+                      !isOwn && (
                         <ReportReview
                           handle={profile.handle}
                           mediaId={mediaId}

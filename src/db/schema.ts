@@ -242,3 +242,29 @@ export const moderator = pgTable("moderator", {
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
 });
+
+/** Two friends, or a request that waits for an answer. One row per pair. */
+export const friendship = pgTable(
+  "friendship",
+  {
+    /** Who asked. */
+    fromId: text("from_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    toId: text("to_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    /** Null while it's still a request. */
+    acceptedAt: timestamptz("accepted_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.fromId, table.toId] }),
+    index("friendship_to_idx").on(table.toId),
+    uniqueIndex("friendship_pair_idx").on(
+      sql`least(${table.fromId}, ${table.toId})`,
+      sql`greatest(${table.fromId}, ${table.toId})`,
+    ),
+    check("friendship_self_check", sql`${table.fromId} <> ${table.toId}`),
+  ],
+);
