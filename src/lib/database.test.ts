@@ -342,4 +342,39 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     );
     assert.equal(found?.topics[0].match?.before, 23);
   });
+
+  test("searches give up when the database is busy", async () => {
+    const search = () =>
+      forum.searchTopics({ words: ["busy"], board: null }, 1, null);
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("lock table post in access exclusive mode");
+      const running = [search(), search(), search()];
+      const start = performance.now();
+      assert.equal(await search(), null); // One too many: refused right away.
+      assert.ok(performance.now() - start < 500);
+      assert.deepEqual(await Promise.all(running), [null, null, null]);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+    assert.deepEqual(await search(), { topics: [], total: 0 });
+  });
+
+  test("renaming doesn't get stuck on a moderator's decision", async () => {
+    await signUp("ann", "discord-1");
+    const id = await forum.insertTopic("ann", "anime", "T", post("a"), null);
+    const [{ id: postId }] = await forum.getPosts(id, 1);
+    for (let round = 0; round < 10; round++) {
+      const results = await Promise.allSettled([
+        forum.decidePost(postId, round % 2 ? "restore" : "remove"),
+        forum.renameTopic("ann", id, `T${round}`, false),
+      ]);
+      assert.equal(results[0].status, "fulfilled");
+      if (results[1].status === "rejected") {
+        assert.match(String(results[1].reason), /can't be changed/);
+      }
+    }
+  });
 });

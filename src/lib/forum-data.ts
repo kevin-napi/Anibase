@@ -172,6 +172,9 @@ export type FoundTopic = TopicSummary & {
 
 /** How long a search may take. */
 const SEARCH_MS = 2000;
+/** How many may run at once, so there are connections left for the rest. */
+const MAX_SEARCHES = 3;
+let searches = 0;
 
 /** Text for LIKE that finds exactly what was typed, anywhere. */
 const containing = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
@@ -179,7 +182,7 @@ const containing = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
 /**
  * Topics with a post that has every word in it or in the topic's title. Ones
  * whose title has them all come first, then the latest discussions. Null when
- * it takes too long: this reads every post, and the rest of the site has to
+ * it takes too long or too many are running: this reads every post, and the rest of the site has to
  * keep working.
  */
 export async function searchTopics(
@@ -219,6 +222,8 @@ export async function searchTopics(
     .orderBy(sql`p.id`)
     .limit(1)
     .as("match");
+  if (searches >= MAX_SEARCHES) return null;
+  searches++;
   const rows = await requireDb()
     .transaction(async (tx) => {
       await tx.execute(
@@ -251,7 +256,8 @@ export async function searchTopics(
     .catch((error) => {
       if (error?.cause?.code === "57014") return null;
       throw error;
-    });
+    })
+    .finally(() => searches--);
   if (!rows) return null;
   return {
     total: rows[0]?.total ?? 0,
@@ -766,6 +772,12 @@ export async function renameTopic(
   isStaff: boolean,
 ) {
   await requireDb().transaction(async (tx) => {
+    // First, because moderators' decisions lock the post before the topic.
+    await tx
+      .select({ id: post.id })
+      .from(post)
+      .where(and(eq(post.topicId, topicId), eq(post.isOpening, true)))
+      .for("update");
     const renamed = await tx
       .update(topic)
       .set({ title })

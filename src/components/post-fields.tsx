@@ -51,6 +51,7 @@ export function PostFields({
   // The text being previewed. A change to it, like a quote, ends that.
   const [previewed, setPreviewed] = useState<string | null>(null);
   const isPreview = previewed === body;
+  if (previewed !== null && !isPreview) setPreviewed(null);
   const id = useId();
 
   async function add(files: File[]) {

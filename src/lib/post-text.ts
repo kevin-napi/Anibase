@@ -31,17 +31,30 @@ const MARKS =
  * Decides which || belong together, before anything else is read. Other ways
  * to pair them would uncover spoilers in posts that are already there.
  */
-const pairSpoilers = (text: string): string =>
-  text.replace(
-    /\|\|([\s\S]+?)\|\||\*\*([\s\S]+?)\*\*/g,
-    (_, spoiler?: string, bold?: string) =>
+function pairSpoilers(
+  text: string,
+  /** What to make of text whose marks have no partner. */
+  rest = (text: string) => text,
+): string {
+  let paired = "";
+  let end = 0;
+  for (const match of text.matchAll(/\|\|([\s\S]+?)\|\||\*\*([\s\S]+?)\*\*/g)) {
+    const [all, spoiler, bold] = match;
+    paired += rest(text.slice(end, match.index));
+    paired +=
       spoiler === undefined
-        ? `**${pairSpoilers(bold!)}**`
-        : OPEN + pairSpoilers(spoiler) + CLOSE,
-  );
+        ? `**${pairSpoilers(bold, rest)}**`
+        : OPEN + pairSpoilers(spoiler, rest) + CLOSE;
+    end = match.index + all.length;
+  }
+  return paired + rest(text.slice(end));
+}
 
 /** A post in runs of quoted and other lines. Spoilers end with their run. */
-function splitQuotes(body: string): { isQuote: boolean; text: string }[] {
+function splitQuotes(
+  body: string,
+  rest?: (text: string) => string,
+): { isQuote: boolean; text: string }[] {
   const runs: { isQuote: boolean; lines: string[] }[] = [];
   for (const line of body.replace(/[\ue000\ue001]/g, "").split("\n")) {
     const isQuote = line.startsWith(">");
@@ -52,7 +65,7 @@ function splitQuotes(body: string): { isQuote: boolean; text: string }[] {
   }
   return runs.map(({ isQuote, lines }) => ({
     isQuote,
-    text: pairSpoilers(lines.join("\n")),
+    text: pairSpoilers(lines.join("\n"), rest),
   }));
 }
 
@@ -86,10 +99,10 @@ function trimMarks(url: string, isOpen: (type: Style) => boolean): string {
   }
 }
 
-/** Letters of languages that put spaces between words. */
+/** Letters of languages that put spaces around every word. */
 const isWordChar = (char: string) =>
   /[\p{L}\p{N}]/u.test(char) &&
-  !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}ー]/u.test(
+  !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}ー]/u.test(
     char,
   );
 
@@ -326,16 +339,21 @@ export function plainText(body: string): string {
 const MAX_QUOTE = 400;
 
 /** The first line of a quote, which says whose words follow. */
-export const quoteHeading = (name: string) =>
-  `> **${name
+export function quoteHeading(name: string): string {
+  // A name isn't the place for marks.
+  const plain = name
     .replaceAll("*", "")
-    .replace(/([|_~])\1+/g, "$1") // A name isn't the place for marks.
+    .replace(/([|_~])\1+/g, "$1")
     .replaceAll("[", "(")
-    .replaceAll("]", ")")}** wrote:`;
+    .replaceAll("]", ")")
+    .trim();
+  return `> **${plain || "Someone"}** wrote:`;
+}
 
 /** What the Quote button puts in a reply. Leaves out quotes in the original. */
 export function quotePost(name: string, body: string): string {
-  const own = splitQuotes(body)
+  // Marks without a partner could find one in the quote, so they come apart.
+  const own = splitQuotes(body, (rest) => rest.replace(/([|*])(?=\1)/g, "$1 "))
     .filter(({ isQuote }) => !isQuote)
     .map(({ text }) => text)
     .join("\n")
@@ -346,9 +364,7 @@ export function quotePost(name: string, body: string): string {
     const cut = count(text, OPEN) - count(text, CLOSE);
     text = `${text.replace(/\|$/, "")}…${CLOSE.repeat(cut)}`;
   }
-  text = text
-    .replace(/\|(?=\|)/g, "| ") // One without a partner could find a new one.
-    .replace(/[\ue000\ue001]/g, "||");
+  text = text.replace(/[\ue000\ue001]/g, "||");
   const lines = text.split("\n").map((line) => `> ${line}`.trimEnd());
   return `${[quoteHeading(name), ...lines].join("\n")}\n\n`;
 }

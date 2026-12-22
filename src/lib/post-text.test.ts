@@ -170,6 +170,7 @@ test("quoting keeps spoilers covered", () => {
     ["||a||", "<s>a</s>"],
     ["if (a || b)", "if (a | | b)"],
     ["a || b\n> c\n||d||", "a | | b\n<s>d</s>"],
+    ["2 ** 3\n> q\n||c ** d||", "2 * * 3\n<s>c * * d</s>"],
     ["**a || b** ||c||", "<b>a | | b</b> <s>c</s>"],
   ]) {
     assert.equal(
@@ -177,6 +178,7 @@ test("quoting keeps spoilers covered", () => {
       `quote(<b>Ann</b> wrote:\n${shown}) / mine <s>x</s>`,
     );
   }
+  assert.match(quoted("**", "||c ** d||"), /Someone.*\n<s>c/);
   assert.match(quoted("A||n||", "||a||"), /<s>a<\/s>\) \/ mine <s>x<\/s>$/);
   assert.match(quoted("Ann", `||${"a ".repeat(300)}||`), /…<\/s>\) \/ mine/);
   assert.ok(!quoted("[a](https://a.example)", "b").includes("{a@"));
@@ -194,11 +196,12 @@ test("addresses end where marks and emotes start", () => {
   assert.equal(show("https://a.example/b__"), "{@https://a.example/b__}");
 });
 
-test("styles work inside Japanese sentences", () => {
+test("styles work inside Japanese and Korean sentences", () => {
   assert.equal(
     show("これは__すごい__です *本*と~~本~~だ"),
     "これは<u>すごい</u>です <i>本</i>と<s>本</s>だ",
   );
+  assert.equal(show("__책__을"), "<u>책</u>을");
 });
 
 test("links with a label keep their address", () => {
@@ -242,6 +245,7 @@ test("hostile posts are quick and don't crash", () => {
     const start = performance.now();
     parsePostText(body);
     plainText(body);
+    quotePost("Ann", body);
     assert.ok(performance.now() - start < 100, piece);
   }
 });

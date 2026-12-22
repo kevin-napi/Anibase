@@ -9,7 +9,8 @@ export type Edit = {
 export type LineStyle = "quote" | "bullets" | "numbers" | "heading";
 
 /** What a line starts with that isn't part of its words. */
-const LINE_START = /^((?:> ?)*(?:(?:[-•*]|\d{1,3}[.)]|#{1,3}) +)?)(.*?)(\s*)$/;
+const LINE_START =
+  /^((?:> ?)*(?:(?:[-•*]|\d{1,3}[.)]|#{1,3}) +)?\s*)(.*?)(\s*)$/;
 
 const repeats = (text: string, mark: string) => {
   let stars = 0;

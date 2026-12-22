@@ -70,7 +70,13 @@ test("links are ready for their address or their label", () => {
 
 test("pressing twice on several lines gives back what was there", () => {
   for (const value of ["**", "*", "__", "~~", "||"]) {
-    for (const text of ["«a\nb»", "«- a\n- b»", "«> a\n> b»", "«- a»"]) {
+    for (const text of [
+      "«a\nb»",
+      "«- a\n- b»",
+      "«> a\n> b»",
+      "«- a»",
+      "«b\n a»",
+    ]) {
       const twice = edit(edit(text, mark(value)), mark(value));
       assert.equal(twice.replace(/[«»]/g, ""), text.replace(/[«»]/g, ""));
     }
