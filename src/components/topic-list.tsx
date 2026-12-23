@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { EpisodeCover, loadCovers } from "@/components/episode-cover";
+import { airedLast } from "@/lib/episodes";
 import { findBoard, timeAgo } from "@/lib/forum";
 import type { TopicSummary } from "@/lib/forum-data";
 
@@ -14,6 +15,7 @@ export function TopicList({ topics, now, showBoard }: Props) {
     <ul className="divide-y divide-line overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]">
       {topics.map((topic) => {
         const { id, title, author, replies } = topic;
+        const aired = airedLast(topic);
         const marks = [
           topic.isPinned && !showBoard && "Pinned",
           topic.isLocked && "Closed",
@@ -53,7 +55,7 @@ export function TopicList({ topics, now, showBoard }: Props) {
                 {topic.episode ? (
                   <>
                     {showBoard && `${findBoard(topic.board)?.name}. `}
-                    {replies === 0 ? "Aired" : "Last reply"}{" "}
+                    {aired ? "Aired" : "Last reply"}{" "}
                   </>
                 ) : (
                   <>
@@ -63,12 +65,7 @@ export function TopicList({ topics, now, showBoard }: Props) {
                     {replies === 0 ? "Posted" : "Last reply"}{" "}
                   </>
                 )}
-                {timeAgo(
-                  topic.episode && replies === 0
-                    ? topic.createdAt
-                    : topic.lastPostAt,
-                  now,
-                )}
+                {timeAgo(aired ? topic.createdAt : topic.lastPostAt, now)}
               </p>
             </div>
             <p className="shrink-0 text-center text-sm text-muted">

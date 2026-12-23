@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ForumSearch } from "@/components/forum-search";
 import { PageLinks } from "@/components/page-links";
 import { getDb } from "@/db";
+import { airedLast } from "@/lib/episodes";
 import { getCurrentUser } from "@/lib/auth";
 import {
   excerpt,
@@ -136,11 +137,9 @@ async function Results({ searchParams }: Pick<Props, "searchParams">) {
                 {!topic.episode &&
                   `, by ${author?.name ?? "someone without a profile"}`}
                 . {topic.replies} {topic.replies === 1 ? "reply" : "replies"},{" "}
-                {topic.episode && topic.replies === 0 ? "aired" : "latest"}{" "}
+                {airedLast(topic) ? "aired" : "latest"}{" "}
                 {timeAgo(
-                  topic.episode && topic.replies === 0
-                    ? topic.createdAt
-                    : topic.lastPostAt,
+                  airedLast(topic) ? topic.createdAt : topic.lastPostAt,
                   now,
                 )}
               </p>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  airedLast,
   averageOf,
   dueEpisodes,
   episodeTitle,
@@ -65,4 +66,14 @@ test("averages weigh every score, and have a face", () => {
     "smile",
     "starry",
   ]);
+});
+
+test("early replies to a postponed episode don't count as the latest", () => {
+  const [before, after] = [new Date(1000), new Date(2000)];
+  const topic = { episode: {}, replies: 1, createdAt: before };
+  assert.equal(airedLast({ ...topic, lastPostAt: after }), false);
+  assert.equal(airedLast({ ...topic, lastPostAt: before }), true);
+  assert.equal(airedLast({ ...topic, replies: 0, lastPostAt: after }), true);
+  const other = { ...topic, episode: null, replies: 0, lastPostAt: before };
+  assert.equal(airedLast(other), false);
 });

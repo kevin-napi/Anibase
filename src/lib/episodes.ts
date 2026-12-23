@@ -35,6 +35,18 @@ export function episodeTitle({ title, episode, isFinale }: Airing): string {
   return (isLong ? `${name.slice(0, room - 1).trimEnd()}…` : name) + end;
 }
 
+type Activity = {
+  episode: unknown;
+  replies: number;
+  createdAt: Date;
+  lastPostAt: Date;
+};
+
+/** Whether an episode came out after anything that was said about it. */
+export const airedLast = (topic: Activity): boolean =>
+  Boolean(topic.episode) &&
+  (topic.replies === 0 || topic.lastPostAt <= topic.createdAt);
+
 /** What people can say about an episode, best first. */
 export const SCORES: { score: number; emote: EmoteName; label: string }[] = [
   { score: 5, emote: "starry", label: "Loved it" },
