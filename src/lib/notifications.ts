@@ -19,6 +19,11 @@ export const SWITCHES = [
     about: "When someone starts a topic.",
   },
   {
+    name: "friends",
+    label: "Friend requests",
+    about: "When someone wants to be friends or accepts your request.",
+  },
+  {
     name: "messages",
     label: "New messages",
     about: "When a friend writes to you.",
@@ -124,6 +129,31 @@ export type AiringNotice = Pick<
   at: Date;
 };
 
+/** Someone who asked this person to be friends, or accepted their request. */
+export type FriendItem = {
+  userId: string;
+  name: string;
+  isAccepted: boolean;
+  isUnread: boolean;
+  at: Date;
+};
+
+export type FriendNotice = Pick<FriendItem, "userId" | "isUnread" | "at"> & {
+  kind: "friend";
+  /** Their name. */
+  title: string;
+  /** Goes after the name. */
+  text: string;
+};
+
+export function friendNotice(item: FriendItem): FriendNotice {
+  const { userId, name, isAccepted, isUnread, at } = item;
+  const text = isAccepted
+    ? "accepted your friend request"
+    : "wants to be friends";
+  return { kind: "friend", userId, title: name, text, isUnread, at };
+}
+
 /** A conversation with something new in it. One line each. */
 export type MessageNotice = {
   kind: "message";
@@ -135,7 +165,7 @@ export type MessageNotice = {
   at: Date;
 };
 
-export type Notice = ReplyNotice | AiringNotice | MessageNotice;
+export type Notice = ReplyNotice | AiringNotice | FriendNotice | MessageNotice;
 
 export function airingNotice(item: AiringItem, now: Date): AiringNotice {
   const { mediaId, title, isUnread, airsAt, createdAt } = item;

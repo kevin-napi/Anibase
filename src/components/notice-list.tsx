@@ -16,9 +16,9 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
   if (notices.length === 0) {
     return (
       <p className={isSmall ? "px-2 py-3" : "mt-6"}>
-        Nothing yet. You&apos;ll hear here about anime you plan to watch that
-        are about to start, messages from friends, and new topics and replies in
-        the{" "}
+        Nothing yet. You&apos;ll hear here about friend requests, messages from
+        friends, anime you plan to watch that are about to start, and new topics
+        and replies in the{" "}
         <Link href="/forum" className="underline hover:text-accent-ink">
           forum
         </Link>
@@ -35,7 +35,7 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
       }
     >
       {notices.map((notice) => {
-        const { key, href, before, after } = lineOf(notice);
+        const { key, href, icon, before, after } = lineOf(notice);
         return (
           <li key={key}>
             <Link
@@ -52,7 +52,7 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
                   }
                 />
               ) : (
-                <BoardIcon board={iconOf(notice)} isSmall={isSmall} />
+                <BoardIcon board={icon} isSmall={isSmall} />
               )}
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <p className={isSmall ? "line-clamp-2" : undefined}>
@@ -77,26 +77,32 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
   );
 }
 
-function iconOf(notice: Notice) {
-  if (notice.kind === "reply") return notice.board;
-  return notice.kind === "message" ? "messages" : "episodes";
-}
-
 /** Where a notice leads, and what goes around its title. */
 function lineOf(notice: Notice) {
   if (notice.kind === "reply") {
-    const { topicId, first, isUnread, text } = notice;
+    const { topicId, first, board, isUnread, text } = notice;
     return {
       key: `reply ${first.postId} ${isUnread}`,
       href: postHref(topicId, first.postId, first.before),
+      icon: board,
       before: `${text} `,
       after: "",
+    };
+  }
+  if (notice.kind === "friend") {
+    return {
+      key: `friend ${notice.userId}`,
+      href: "/friends",
+      icon: "users",
+      before: "",
+      after: ` ${notice.text}`,
     };
   }
   if (notice.kind === "message") {
     return {
       key: `message ${notice.userId}`,
       href: conversationHref(notice.userId),
+      icon: "messages",
       before: "",
       after: " wrote to you",
     };
@@ -105,6 +111,7 @@ function lineOf(notice: Notice) {
   return {
     key: `anime ${mediaId} ${isUnread}`,
     href: `/anime/${mediaId}`,
+    icon: "episodes",
     before: "",
     after: ` ${text}`,
   };

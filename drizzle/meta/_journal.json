@@ -131,8 +131,15 @@
     {
       "idx": 18,
       "version": "7",
+      "when": 1798039144468,
+      "tag": "0018_friend_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
       "when": 1798039314949,
-      "tag": "0018_messages",
+      "tag": "0019_messages",
       "breakpoints": true
     }
   ]

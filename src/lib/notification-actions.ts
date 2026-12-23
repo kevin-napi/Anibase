@@ -4,15 +4,14 @@ import { refresh } from "next/cache";
 import { getCurrentUser } from "./auth";
 import { areRowIds, POSTS_PER_PAGE } from "./forum";
 import { isMediaId } from "./list";
-import { clearMessageNotices } from "./message-data";
-import { markAiringsRead, markRead, saveSwitch } from "./notification-data";
+import * as data from "./notification-data";
 import { isSwitchName, type SwitchName } from "./notifications";
 
 /** Called once someone has the replies in front of them. */
 export async function markSeen(postIds: number[]) {
   const user = await getCurrentUser();
   if (!user || !areRowIds(postIds, POSTS_PER_PAGE)) return;
-  await markRead(user.id, postIds);
+  await data.markRead(user.id, postIds);
   refresh();
 }
 
@@ -20,18 +19,22 @@ export async function markSeen(postIds: number[]) {
 export async function markMediaSeen(mediaId: number) {
   const user = await getCurrentUser();
   if (!user || !isMediaId(mediaId)) return;
-  await markAiringsRead(user.id, mediaId);
+  await data.markAiringsRead(user.id, mediaId);
+  refresh();
+}
+
+/** Called once someone has the friends page in front of them. */
+export async function markFriendsSeen() {
+  const user = await getCurrentUser();
+  if (!user) return;
+  await data.markFriendsRead(user.id);
   refresh();
 }
 
 export async function markAllRead() {
   const user = await getCurrentUser();
   if (!user) return;
-  await Promise.all([
-    markRead(user.id),
-    markAiringsRead(user.id),
-    clearMessageNotices(user.id),
-  ]);
+  await data.markAllRead(user.id);
   refresh();
 }
 
@@ -47,7 +50,7 @@ export async function changeSwitch(
   const failed = { error: "That didn't save. Please try again." };
   if (!isSwitchName(name) || typeof isOn !== "boolean") return failed;
   try {
-    await saveSwitch(user.id, name, isOn);
+    await data.saveSwitch(user.id, name, isOn);
     refresh();
     return {};
   } catch (error) {

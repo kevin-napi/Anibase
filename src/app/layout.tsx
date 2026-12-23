@@ -4,7 +4,7 @@ import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { HeaderSearch } from "@/components/header-search";
-import { Town } from "@/components/scenery";
+import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { THEME_SCRIPT } from "@/lib/theme";
@@ -71,21 +71,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <main className="flex-1">{children}</main>
-        <footer className="mt-20">
-          <Town />
-          <div className="bg-town text-white">
-            <p className="mx-auto max-w-7xl px-4 pt-2 pb-8 text-sm sm:px-6">
-              Anime data from{" "}
-              <a
-                className="underline hover:no-underline"
-                href="https://anilist.co"
-              >
-                AniList
-              </a>
-              .
-            </p>
-          </div>
-        </footer>
+        <SiteFooter />
       </body>
     </html>
   );

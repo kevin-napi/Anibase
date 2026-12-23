@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { AddFriendForm } from "@/components/add-friend-form";
 import { Avatar } from "@/components/avatar";
 import { FriendButtons } from "@/components/friend-buttons";
+import { MarkFriendsSeen } from "@/components/mark-seen";
 import { SimilarityBar } from "@/components/similarity-bar";
 import { getCurrentUser } from "@/lib/auth";
 import { UnblockButton } from "@/components/unblock-button";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/friend-data";
 import { NO_PROFILE } from "@/lib/forum";
 import { similarity, type Overlap } from "@/lib/friends";
+import { countUnreadFriends } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
 
 export const metadata: Metadata = { title: "Friends" };
@@ -40,10 +42,11 @@ async function Friends({
 }: Pick<PageProps<"/friends">, "searchParams">) {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in?next=/friends");
-  const [profile, contacts, blocked] = await Promise.all([
+  const [profile, contacts, blocked, unread] = await Promise.all([
     getOwnProfile(user.id),
     getContacts(user.id),
     getBlocked(user.id),
+    countUnreadFriends(user.id),
   ]);
 
   const of = (friendship: Contact["friendship"]) =>
@@ -102,6 +105,7 @@ async function Friends({
 
   return (
     <>
+      {unread > 0 && <MarkFriendsSeen />}
       <div className="mt-8">
         {profile ? (
           <>

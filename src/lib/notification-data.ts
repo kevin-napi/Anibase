@@ -4,15 +4,18 @@ import {
   count,
   desc,
   eq,
+  gt,
   inArray,
   isNull,
   notExists,
+  or,
   sql,
 } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   airingNotification,
   block,
+  friendship,
   notification,
   notificationSettings,
   post,
@@ -20,12 +23,19 @@ import {
   topic,
 } from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
-import { countMessageNotices, getMessageNotices } from "./message-data";
+import { otherOf } from "./friend-data";
+import {
+  clearMessageNotices,
+  countMessageNotices,
+  getMessageNotices,
+} from "./message-data";
 import {
   airingNotice,
+  friendNotice,
   groupReplies,
   sortNotices,
   type AiringItem,
+  type FriendItem,
   type Notice,
   type Reply,
   type SwitchName,
@@ -50,12 +60,13 @@ const isVisible = and(
 );
 
 export async function countUnread(userId: string): Promise<number> {
-  const [replies, airings, messages] = await Promise.all([
+  const [replies, airings, friends, messages] = await Promise.all([
     countUnreadReplies(userId),
     countUnreadAirings(userId),
+    countUnreadFriends(userId),
     countMessageNotices(userId),
   ]);
-  return replies + airings + messages;
+  return replies + airings + friends + messages;
 }
 
 async function countUnreadAirings(userId: string): Promise<number> {
@@ -129,20 +140,98 @@ async function getAirings(
   return rows.map((row) => ({ ...row, isUnread: !row.readAt }));
 }
 
+/** How long people hear that a request was accepted, in days. */
+const NEW_FRIEND_DAYS = 30;
+
+/**
+ * Requests to this person that they haven't answered, and their own that were
+ * accepted lately. These come from the friendships themselves.
+ */
+const isFriendNews = (userId: string) =>
+  or(
+    and(eq(friendship.toId, userId), isNull(friendship.acceptedAt)),
+    and(
+      eq(friendship.fromId, userId),
+      gt(
+        friendship.acceptedAt,
+        sql`now() - make_interval(days => ${NEW_FRIEND_DAYS})`,
+      ),
+    ),
+  );
+
+const wantsFriendNews = (userId: string) =>
+  notExists(
+    sql`(select 1 from ${notificationSettings} where ${notificationSettings.userId} = ${userId} and not ${notificationSettings.friends})`,
+  );
+
+// Both leave out people without a public profile, like the friends page.
+
+export async function countUnreadFriends(userId: string): Promise<number> {
+  const [row] = await requireDb()
+    .select({ count: count() })
+    .from(friendship)
+    .innerJoin(profile, eq(profile.userId, otherOf(userId)))
+    .where(
+      and(
+        isFriendNews(userId),
+        wantsFriendNews(userId),
+        isNull(friendship.readAt),
+      ),
+    );
+  return row.count;
+}
+
+/** In the order of getReplies. */
+async function getFriendNews(
+  userId: string,
+  limit: number,
+): Promise<FriendItem[]> {
+  const { createdAt, acceptedAt, readAt } = friendship;
+  const at = sql`coalesce(${acceptedAt}, ${createdAt})`;
+  const rows = await requireDb()
+    .select({
+      userId: profile.userId,
+      name: profile.name,
+      createdAt,
+      acceptedAt,
+      readAt,
+    })
+    .from(friendship)
+    .innerJoin(profile, eq(profile.userId, otherOf(userId)))
+    .where(and(isFriendNews(userId), wantsFriendNews(userId)))
+    .orderBy(sql`${readAt} is not null`, desc(at))
+    .limit(limit);
+  return rows.map(({ createdAt, acceptedAt, readAt, ...row }) => ({
+    ...row,
+    isAccepted: acceptedAt !== null,
+    isUnread: !readAt,
+    at: acceptedAt ?? createdAt,
+  }));
+}
+
+export async function markFriendsRead(userId: string) {
+  await requireDb()
+    .update(friendship)
+    .set({ readAt: new Date() })
+    .where(and(isFriendNews(userId), isNull(friendship.readAt)));
+}
+
 /** The lines for the bell and its page, from the latest of each kind. */
 export async function getNotices(
   userId: string,
   limit: number,
   now: Date,
 ): Promise<Notice[]> {
-  const [replies, airings, messages] = await Promise.all([
+  const [replies, airings, friends, messages] = await Promise.all([
     getReplies(userId, limit),
     getAirings(userId, limit),
+    getFriendNews(userId, limit),
     getMessageNotices(userId, limit),
   ]);
   return sortNotices(
     groupReplies(replies),
     airings.map((airing) => airingNotice(airing, now)),
+    friends.map(friendNotice),
     messages,
   );
 }
@@ -221,13 +310,30 @@ export async function markAiringsRead(userId: string, mediaId?: number) {
     .where(isUnreadAiring(userId, mediaId));
 }
 
+export async function markAllRead(userId: string) {
+  await Promise.all([
+    markRead(userId),
+    markAiringsRead(userId),
+    markFriendsRead(userId),
+    clearMessageNotices(userId),
+  ]);
+}
+
 export async function getSwitches(userId: string): Promise<Switches> {
-  const { upcoming, replies, topics, messages } = notificationSettings;
+  const { upcoming, replies, topics, friends, messages } = notificationSettings;
   const [row] = await requireDb()
-    .select({ upcoming, replies, topics, messages })
+    .select({ upcoming, replies, topics, friends, messages })
     .from(notificationSettings)
     .where(eq(notificationSettings.userId, userId));
-  return row ?? { upcoming: true, replies: true, topics: true, messages: true };
+  return (
+    row ?? {
+      upcoming: true,
+      replies: true,
+      topics: true,
+      friends: true,
+      messages: true,
+    }
+  );
 }
 
 export async function saveSwitch(

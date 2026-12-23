@@ -1,7 +1,11 @@
 "use client";
 
 import { startTransition, useEffect, useRef } from "react";
-import { markMediaSeen, markSeen } from "@/lib/notification-actions";
+import {
+  markFriendsSeen,
+  markMediaSeen,
+  markSeen,
+} from "@/lib/notification-actions";
 
 /**
  * Clears the notifications for the posts on this page. Done from the browser,
@@ -28,5 +32,15 @@ export function MarkMediaSeen({ mediaId }: { mediaId: number }) {
       await markMediaSeen(mediaId).catch(() => {});
     });
   }, [mediaId]);
+  return null;
+}
+
+/** The same for friend requests, new and accepted ones. */
+export function MarkFriendsSeen() {
+  useEffect(() => {
+    startTransition(async () => {
+      await markFriendsSeen().catch(() => {});
+    });
+  }, []);
   return null;
 }

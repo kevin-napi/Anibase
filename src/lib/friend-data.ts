@@ -38,6 +38,10 @@ const between = (a: string, b: string) =>
 const isBlock = (userId: string, blockedId: string) =>
   and(eq(block.userId, userId), eq(block.blockedId, blockedId));
 
+/** The other person in a friendship or request. */
+export const otherOf = (userId: string) =>
+  sql`case when ${friendship.fromId} = ${userId} then ${friendship.toId} else ${friendship.fromId} end`;
+
 export async function getFriendship(
   userId: string,
   otherId: string,
@@ -84,7 +88,7 @@ export async function requestFriend(userId: string, otherId: string) {
     if (sent.length === 0) {
       await tx
         .update(friendship)
-        .set({ acceptedAt: new Date() })
+        .set({ acceptedAt: new Date(), readAt: null })
         .where(isRequest(otherId, userId));
     }
     return true;
@@ -212,7 +216,7 @@ const isRequest = (fromId: string, toId: string) =>
 export async function acceptFriend(userId: string, otherId: string) {
   await requireDb()
     .update(friendship)
-    .set({ acceptedAt: new Date() })
+    .set({ acceptedAt: new Date(), readAt: null })
     .where(isRequest(otherId, userId));
 }
 
@@ -267,7 +271,6 @@ export type Contact = {
  * stay hidden until they make a new one.
  */
 export async function getContacts(userId: string): Promise<Contact[]> {
-  const other = sql`case when ${friendship.fromId} = ${userId} then ${friendship.toId} else ${friendship.fromId} end`;
   const rows = await requireDb()
     .select({
       userId: profile.userId,
@@ -280,7 +283,7 @@ export async function getContacts(userId: string): Promise<Contact[]> {
       acceptedAt: friendship.acceptedAt,
     })
     .from(friendship)
-    .innerJoin(profile, eq(profile.userId, other))
+    .innerJoin(profile, eq(profile.userId, otherOf(userId)))
     .innerJoin(user, eq(user.id, profile.userId))
     .where(or(eq(friendship.fromId, userId), eq(friendship.toId, userId)))
     .orderBy(desc(friendship.createdAt), profile.handle);
