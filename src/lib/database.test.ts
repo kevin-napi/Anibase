@@ -835,6 +835,23 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       assert.equal(await notify([airing(1, 1, 23)]), 1);
     });
 
+    test("keeps starts right at the ends of the timetable", async () => {
+      await list("ann", 1, "planning");
+      await list("bob", 2, "planning");
+      await notify([airing(1, 1, 5), airing(2, 1, 20)]);
+      await age("3 hours");
+      // The timetable starts at midnight UTC, and leaves that moment out.
+      const yesterday = new Date(now.getTime() - 24 * 3_600_000);
+      yesterday.setUTCHours(0, 0, 0, 0);
+      await pool.query(
+        "update airing_notification set airs_at = $1 where media_id = 1",
+        [yesterday],
+      );
+      await notify([airing(3, 1, 20)]); // Cut short at the time of Bob's.
+      assert.deepEqual(await lines("ann"), ["Anime 1 has started"]);
+      assert.deepEqual(await lines("bob"), ["Anime 2 starts in 20h 0m"]);
+    });
+
     test("reading an anime's news leaves the rest unread", async () => {
       await list("ann", 1, "watching");
       await list("ann", 2, "watching");

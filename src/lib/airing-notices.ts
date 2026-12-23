@@ -150,7 +150,7 @@ async function followPostponed(airings: Airing[], from: number, now: Date) {
   await requireDb().execute(sql`
     delete from airing_notification as told
     where ${isSettled}
-      and told.airs_at between ${date(from)} and ${date(last)}
+      and told.airs_at > ${date(from)} and told.airs_at < ${date(last)}
       and not exists (
         select 1 from ${fresh} where fresh.media_id = told.media_id
       )`);
