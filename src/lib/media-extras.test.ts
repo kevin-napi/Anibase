@@ -105,7 +105,10 @@ test("tags never spoil the story", () => {
       tag("Adult", 99, { isAdult: true }),
       tag("Barely", 40),
     ]),
-    ["Travel", "Magic"],
+    [
+      { name: "Travel", rank: 95 },
+      { name: "Magic", rank: 80 },
+    ],
   );
 });
 

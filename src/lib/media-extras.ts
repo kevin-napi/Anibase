@@ -64,7 +64,7 @@ export function linkDetail(link: Link, links: Link[]): string | null {
 const MAX_TAGS = 8;
 
 /** What the story is about, without giving it away. */
-export const storyTags = (tags: MediaDetail["tags"]): string[] =>
+export const storyTags = (tags: MediaDetail["tags"]) =>
   tags
     .filter(
       (tag) =>
@@ -75,7 +75,7 @@ export const storyTags = (tags: MediaDetail["tags"]): string[] =>
     )
     .toSorted((a, b) => b.rank - a.rank)
     .slice(0, MAX_TAGS)
-    .map(({ name }) => name);
+    .map(({ name, rank }) => ({ name, rank }));
 
 type FuzzyDate = MediaDetail["startDate"];
 

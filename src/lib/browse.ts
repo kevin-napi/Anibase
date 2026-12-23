@@ -115,7 +115,7 @@ export function browseRows(kind: MediaKind, date: Date): BrowseRow[] {
             id: "season",
             title: "Airing this season",
             tint: "sci-fi",
-            filters: currentSeason(date),
+            filters: { ...currentSeason(date), status: "RELEASING" },
           },
         ]
       : [

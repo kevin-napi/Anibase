@@ -32,9 +32,22 @@ export function TrainSlider({ title, link, children }: Props) {
     const observer = new ResizeObserver(update);
     observer.observe(element);
     element.addEventListener("scroll", update, { passive: true });
+    // Browsers leave what's already partly in view where it is. Only for the
+    // keyboard, or a click would move what's under the mouse.
+    const reveal = ({ target }: FocusEvent) => {
+      if (!(target instanceof HTMLElement)) return;
+      if (!target.matches(":focus-visible")) return;
+      const { left, right } = target.getBoundingClientRect();
+      const row = element.getBoundingClientRect();
+      if (left >= row.left && right <= row.right) return;
+      // In the middle, as the row then snaps to the nearest cover.
+      target.scrollIntoView({ block: "nearest", inline: "center" });
+    };
+    element.addEventListener("focusin", reveal);
     return () => {
       observer.disconnect();
       element.removeEventListener("scroll", update);
+      element.removeEventListener("focusin", reveal);
     };
   }, []);
 

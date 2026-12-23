@@ -131,7 +131,7 @@ function Tail({ href, title }: { href: string; title: string }) {
   return (
     <Link
       href={href}
-      className="train-stripe relative ml-1.5 flex w-28 shrink-0 snap-end flex-col items-center overflow-hidden rounded-[0.375rem_4rem_1rem_0.375rem/0.375rem_12rem_1rem_0.375rem] bg-panel pt-24 text-center font-display text-lg font-bold focus-visible:-outline-offset-4 hover:text-accent-ink"
+      className="train-stripe relative ml-1.5 flex w-28 shrink-0 snap-end flex-col items-center overflow-hidden rounded-[0.375rem_4rem_1rem_0.375rem/0.375rem_12rem_1rem_0.375rem] bg-panel pt-24 text-center font-display text-lg font-bold focus-visible:-outline-offset-4! hover:text-accent-ink"
     >
       See all
       <span className="sr-only"> of {title}</span>

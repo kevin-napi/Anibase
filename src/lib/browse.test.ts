@@ -73,6 +73,7 @@ test("rows fit the kind and the date, and lead to searches that exist", () => {
   assert.deepEqual(browseRows("anime", at("2027-01-01"))[1].filters, {
     season: "WINTER",
     year: 2027,
+    status: "RELEASING",
   });
 });
 

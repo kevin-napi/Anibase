@@ -270,9 +270,14 @@ export function findStop(slug: string): ThemeStop | null {
   return null;
 }
 
-/** The theme for one of AniList's tags, if we have it. */
-export const themeOfTag = (tag: string): Theme | undefined =>
-  THEMES.find((theme) => theme.tag === tag);
+/** The theme for one of a title's tags, if we have it and it lists the title. */
+export const themeOfTag = (tag: {
+  name: string;
+  rank: number;
+}): Theme | undefined =>
+  tag.rank < MIN_FIT
+    ? undefined
+    : THEMES.find((theme) => theme.tag === tag.name);
 
 type Tagged = {
   tags: Pick<MediaDetail["tags"][number], "name" | "isMediaSpoiler">[];

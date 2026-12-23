@@ -591,7 +591,10 @@ export async function getPortraits(
     }`,
     { ids },
   );
-  if (!data) throw new Error("AniList returned no characters");
+  // An empty answer would stay for a day.
+  if (!data?.Page.characters.length) {
+    throw new Error("AniList returned no characters");
+  }
   return Object.fromEntries(
     data.Page.characters.flatMap(({ id, image }) => {
       const portrait = realPicture(image.large);
@@ -662,8 +665,11 @@ export async function getWellRated(kind: MediaKind): Promise<number[]> {
     }`,
     { type: kind.toUpperCase() },
   );
-  if (!data) throw new Error("AniList returned nothing well-rated");
-  return startingPoints(pages.flatMap((page) => data[`page${page}`].media));
+  const ids =
+    data && startingPoints(pages.flatMap((page) => data[`page${page}`].media));
+  // An empty answer would stay for a day.
+  if (!ids?.length) throw new Error("AniList returned nothing well-rated");
+  return ids;
 }
 
 type CharacterNode = {

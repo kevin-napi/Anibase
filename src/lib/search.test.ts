@@ -155,8 +155,8 @@ test("every place to search has a page", () => {
 });
 
 test("without a search, places lead to a look around", () => {
-  const [forum, users] = ["forum", "users"].map((id) =>
-    PLACES.find((place) => place.id === id)!,
+  const [forum, users] = ["forum", "users"].map(
+    (id) => PLACES.find((place) => place.id === id)!,
   );
   assert.equal(placeHref(forum, " "), "/forum");
   assert.equal(placeHref(forum, "op"), "/forum/search?q=op");

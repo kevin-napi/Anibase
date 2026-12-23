@@ -32,8 +32,10 @@ test("a theme knows its neighbors on the line", () => {
 });
 
 test("tags lead to their theme, if there is one", () => {
-  assert.equal(themeOfTag("Food")?.name, "Cooking");
-  assert.equal(themeOfTag("Shounen"), undefined);
+  assert.equal(themeOfTag({ name: "Food", rank: 75 })?.name, "Cooking");
+  // The theme doesn't list titles that it barely fits.
+  assert.equal(themeOfTag({ name: "Food", rank: 74 }), undefined);
+  assert.equal(themeOfTag({ name: "Shounen", rank: 99 }), undefined);
   assert.equal(themeHref("manga", "cooking"), "/manga/themes/cooking");
   assert.equal(themeHref("anime", "work", 2), "/anime/themes/work?page=2");
 });

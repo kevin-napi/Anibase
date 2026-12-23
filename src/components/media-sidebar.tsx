@@ -65,7 +65,7 @@ export function MediaExtras({ kind, media }: Props) {
             {tags.map((tag) => {
               const theme = themeOfTag(tag);
               return (
-                <li key={tag} className="text-xs font-semibold">
+                <li key={tag.name} className="text-xs font-semibold">
                   {theme ? (
                     <Link
                       href={themeHref(kind, theme.slug)}
@@ -75,7 +75,7 @@ export function MediaExtras({ kind, media }: Props) {
                     </Link>
                   ) : (
                     <span className="block rounded-full border border-line px-2.5 py-0.5">
-                      {tag}
+                      {tag.name}
                     </span>
                   )}
                 </li>
