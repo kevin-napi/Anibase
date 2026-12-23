@@ -14,9 +14,9 @@ export type ThemeLine = { name: string; tint: Tint; themes: Theme[] };
 
 /**
  * The themes, picked by hand from AniList's tags and grouped by type like stops
- * on train lines. The first of each line are on the browse pages. AniList lists
- * its tags at https://anilist.co/search/anime under "Advanced Genres &
- * Tag Filters". Leave out the adult ones and those it marks as spoilers.
+ * on train lines. The first one or two of each line are on the browse pages.
+ * AniList lists its tags at https://anilist.co/search/anime under "Advanced
+ * Genres & Tag Filters". Leave out the adult ones and those it marks as spoilers.
  */
 export const THEME_LINES: ThemeLine[] = [
   {
@@ -241,7 +241,7 @@ export const THEME_LINES: ThemeLine[] = [
 export const THEMES: Theme[] = THEME_LINES.flatMap(({ themes }) => themes);
 
 /** Fills whole rows of 2, 3 and 6. */
-export const FEATURED_COUNT = 18;
+export const FEATURED_COUNT = 12;
 
 /**
  * The themes on the browse pages: as many from every line as fit, and one more
