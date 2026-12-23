@@ -351,6 +351,8 @@ export const message = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     /** Plain text. */
     body: text("body").notNull(),
+    /** Made up by the browser, so that trying again doesn't send it twice. */
+    sendKey: text("send_key"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     /** Set by a moderator. */
     removedAt: timestamptz("removed_at"),
@@ -358,6 +360,7 @@ export const message = pgTable(
   (table) => [
     index("message_conversation_idx").on(table.conversationId, table.id),
     index("message_user_idx").on(table.userId, table.createdAt),
+    uniqueIndex("message_send_key_idx").on(table.userId, table.sendKey),
   ],
 );
 
@@ -403,6 +406,29 @@ export const messageReport = pgTable(
     primaryKey({ columns: [table.messageId, table.reporterId] }),
     index("message_report_reporter_idx").on(table.reporterId),
   ],
+);
+
+/**
+ * Reported messages whose conversation went away with an account, kept until a
+ * moderator has looked at them.
+ */
+export const keptMessage = pgTable(
+  "kept_message",
+  {
+    /** The id it had in "message". */
+    messageId: integer("message_id").primaryKey(),
+    /** Who wrote it. Null if they're the one who's gone. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    /** Their name when the account went. Null without a public profile. */
+    name: text("name"),
+    /** Set once they're gone, for a ban: see loginKey in lib/ban-data.ts. */
+    logins: text("logins").array().notNull().default([]),
+    body: text("body").notNull(),
+    reason: reportReason("reason").notNull(),
+    createdAt: timestamptz("created_at").notNull(),
+    reportedAt: timestamptz("reported_at").notNull(),
+  },
+  (table) => [index("kept_message_user_idx").on(table.userId)],
 );
 
 export const topic = pgTable(

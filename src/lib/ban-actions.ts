@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 import { getCurrentUser } from "./auth";
 import { parseBan, type BanLength } from "./ban";
 import { deleteBan, getPerson, saveBan } from "./ban-data";
+import { isRowId } from "./forum";
+import { banWriter } from "./message-data";
 import { isModerator } from "./report-data";
 
 const NOT_MODERATOR = { error: "Only moderators can do that." };
@@ -30,6 +32,28 @@ export async function banPerson(
     if (person.isModerator) return { error: "Moderators can't be banned." };
     await saveBan(userId, ban);
     refresh();
+    return {};
+  } catch (error) {
+    console.error("Could not save a ban", error);
+    return FAILED;
+  }
+}
+
+/** For reported messages from people who deleted their account. */
+export async function banMessageWriter(
+  messageId: number,
+  length: BanLength,
+  reason: string,
+): Promise<{ error?: string }> {
+  try {
+    const user = await getCurrentUser();
+    if (!user || !(await isModerator(user.id))) return NOT_MODERATOR;
+    if (!isRowId(messageId)) return FAILED;
+    const ban = parseBan(length, reason, new Date());
+    if ("error" in ban) return ban;
+    if (!(await banWriter(messageId, ban))) {
+      return { error: "Someone already dealt with that message." };
+    }
     return {};
   } catch (error) {
     console.error("Could not save a ban", error);

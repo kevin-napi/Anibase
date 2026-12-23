@@ -61,7 +61,9 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   });
 
   beforeEach(() =>
-    pool.query('truncate "user", ban, topic, episode_channel cascade'),
+    pool.query(
+      'truncate "user", ban, kept_message, topic, episode_channel cascade',
+    ),
   );
 
   /** Adds a login without telling the ban code, as when that fails. */
@@ -1115,6 +1117,102 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       assert.deepEqual(await reported(), []);
       const { rows } = await pool.query("select body from message");
       assert.equal(rows.length, 1);
+    });
+
+    /** As the site does it. */
+    const leave = async (id: string) => {
+      await messages.keepReportedMessages(id);
+      await deleteAccount(id);
+    };
+    const kept = () => messages.getKeptMessages(10);
+
+    test("a reported message outlasts its writer's account", async () => {
+      const { id } = await send("bob", "ann", "Rude");
+      await send("bob", "ann", "Not reported");
+      const settled = await send("bob", "ann", "Settled");
+      await messages.reportMessage("ann", id, "abuse");
+      await messages.reportMessage("ann", settled.id, "spam");
+      await messages.decideMessage(settled.id, "remove");
+      await leave("bob");
+      assert.equal(await messages.getMessages("ann", "bob"), null);
+      assert.deepEqual(await reported(), []);
+      assert.deepEqual(await kept(), [
+        {
+          id,
+          userId: null,
+          handle: null,
+          name: "bob",
+          body: "Rude",
+          reason: "abuse",
+        },
+      ]);
+      assert.equal(await messages.countReportedMessages(), 1);
+
+      // A ban finds them again under a new account, and nobody else.
+      assert.equal(await messages.banWriter(id, forGood), true);
+      await signUp("bob2", "discord-bob");
+      assert.equal(await reason("bob2"), "For good");
+      assert.equal(await reason("ann"), undefined);
+
+      await messages.decideMessage(id, "keep");
+      assert.deepEqual(await kept(), []);
+      assert.equal(await messages.countReportedMessages(), 0);
+      assert.equal(await messages.banWriter(id, forGood), false);
+    });
+
+    test("banning a deleted account reaches one they already made", async () => {
+      const { id } = await send("bob", "ann", "Rude");
+      await messages.reportMessage("ann", id, "abuse");
+      await leave("bob");
+      await signUp("bob2", "discord-bob");
+      await bans.saveBan("bob2", forDays(1));
+      await messages.banWriter(id, forGood);
+      assert.equal(await reason("bob2"), "For good");
+      const { rows } = await pool.query("select user_id from ban");
+      assert.deepEqual(rows, [{ user_id: "bob2" }]);
+    });
+
+    test("a report outlasts whoever sent it, then the writer too", async () => {
+      const { id } = await send("bob", "ann", "Rude");
+      await messages.reportMessage("ann", id, "abuse");
+      await leave("ann");
+      const [item] = await kept();
+      assert.deepEqual([item.userId, item.handle], ["bob", "bob"]);
+      await pool.query("update profile set name = 'Rob' where handle = 'bob'");
+      await leave("bob");
+      const [later] = await kept();
+      assert.deepEqual([later.userId, later.name], [null, "Rob"]);
+      await messages.banWriter(id, forGood);
+      await signUp("bob2", "discord-bob");
+      assert.equal(await reason("bob2"), "For good");
+    });
+
+    test("an account that couldn't be deleted shows nothing twice", async () => {
+      const { id } = await send("bob", "ann", "Rude");
+      await messages.reportMessage("ann", id, "abuse");
+      await messages.keepReportedMessages("bob");
+      assert.deepEqual([await kept(), await reported()], [[], ["Rude"]]);
+      assert.equal(await messages.countReportedMessages(), 1);
+      // Settled now, so it doesn't come back later.
+      await messages.decideMessage(id, "keep");
+      await leave("bob");
+      assert.deepEqual(await kept(), []);
+    });
+
+    test("trying again doesn't send a message twice", async () => {
+      const first = await messages.insertMessage("ann", "bob", "Hi", "k1");
+      const again = await messages.insertMessage("ann", "bob", "Hi", "k1");
+      assert.equal(again.id, first.id);
+      await Promise.all(
+        [1, 2, 3].map(() => messages.insertMessage("ann", "bob", "Yo", "k2")),
+      );
+      // Keys are each person's own.
+      await messages.insertMessage("bob", "ann", "Hey", "k1");
+      assert.deepEqual(await read("ann", "bob"), [
+        "me: Hi",
+        "me: Yo",
+        "them: Hey",
+      ]);
     });
   });
 

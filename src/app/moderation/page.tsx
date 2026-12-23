@@ -25,7 +25,9 @@ import { NO_PROFILE } from "@/lib/forum";
 import { displayTitle, humanize } from "@/lib/format";
 import { decideOnMessage, type MessageDecision } from "@/lib/message-actions";
 import {
+  getKeptMessages,
   getModeratedMessages,
+  type KeptMessage,
   type ModeratedMessage,
 } from "@/lib/message-data";
 import { mediaLength } from "@/lib/list";
@@ -78,6 +80,7 @@ async function Moderation() {
     removedTopics,
     messages,
     removedMessages,
+    keptMessages,
     banned,
   ] = await Promise.all([
     getReportedReviews(REPORTED),
@@ -87,6 +90,7 @@ async function Moderation() {
     getRemovedTopics(REMOVED),
     getModeratedMessages("reported", REPORTED),
     getModeratedMessages("removed", REMOVED),
+    getKeptMessages(REPORTED),
     getBannedPeople(BANNED),
   ]);
   const ids = [...reported, ...removed].map((review) => review.mediaId);
@@ -152,7 +156,7 @@ async function Moderation() {
         You only see messages that someone reported, not the rest of the
         conversation.
       </p>
-      {messages.length === 0 ? (
+      {messages.length + keptMessages.length === 0 ? (
         <p className="mt-3">No messages to look at.</p>
       ) : (
         <ul className="mt-5 space-y-5">
@@ -165,6 +169,9 @@ async function Moderation() {
                 { decision: "remove", label: "Remove it" },
               ]}
             />
+          ))}
+          {keptMessages.map((message) => (
+            <KeptCase key={message.id} message={message} />
           ))}
         </ul>
       )}
@@ -321,6 +328,64 @@ function MessageCase({
         <DecisionButtons
           decide={decideOnMessage.bind(null, id)}
           choices={choices}
+        />
+      </div>
+    </li>
+  );
+}
+
+/** A message whose conversation was deleted along with an account. */
+function KeptCase({
+  message: { id, userId, handle, name, body, reason },
+}: {
+  message: KeptMessage;
+}) {
+  return (
+    <li className="rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)]">
+      <p className="mb-3 font-semibold">
+        {listReasons([{ reason, count: 1 }])}
+      </p>
+      <p className="mb-3">
+        By{" "}
+        {handle ? (
+          <Link
+            href={`/u/${handle}`}
+            className="underline hover:text-accent-ink"
+          >
+            {name}
+          </Link>
+        ) : (
+          (name ?? "someone without a profile")
+        )}{" "}
+        {userId ? (
+          <>
+            (<BanLink userId={userId} />)
+          </>
+        ) : (
+          <>
+            (
+            <Link
+              href={`/moderation/ban/message/${id}`}
+              className="underline hover:text-accent-ink"
+            >
+              ban
+            </Link>
+            )
+          </>
+        )}
+      </p>
+      <p className="whitespace-pre-line wrap-anywhere">{body}</p>
+      <p className="mt-3 text-sm text-muted">
+        {userId
+          ? "Whoever reported this deleted their account"
+          : "They deleted their account"}
+        , so the conversation is gone. This copy is deleted once you&apos;re
+        done with it.
+      </p>
+      <div className="mt-5">
+        <DecisionButtons
+          decide={decideOnMessage.bind(null, id)}
+          choices={[{ decision: "keep", label: "Done with it" }]}
         />
       </div>
     </li>

@@ -2,12 +2,17 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { BAN_LENGTHS, MAX_BAN_REASON, type BanLength } from "@/lib/ban";
-import { banPerson } from "@/lib/ban-actions";
 
-type Props = { userId: string; isBanned: boolean };
+type Props = {
+  ban: (length: BanLength, reason: string) => Promise<{ error?: string }>;
+  isBanned: boolean;
+  /** Shown once it's saved, on pages that don't show the ban themselves. */
+  done?: string;
+};
 
-export function BanForm({ userId, isBanned }: Props) {
+export function BanForm({ ban, isBanned, done }: Props) {
   const [error, setError] = useState("");
+  const [isDone, setIsDone] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -16,10 +21,11 @@ export function BanForm({ userId, isBanned }: Props) {
     const length = form.get("length") as BanLength;
     const reason = String(form.get("reason"));
     startTransition(async () => {
-      const result = await banPerson(userId, length, reason).catch(() => ({
+      const result = await ban(length, reason).catch(() => ({
         error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
+      setIsDone(!result.error);
     });
   }
 
@@ -63,6 +69,9 @@ export function BanForm({ userId, isBanned }: Props) {
       </button>
       <p role="alert" className="mt-3 empty:sr-only">
         {error}
+      </p>
+      <p role="status" className="empty:sr-only">
+        {isDone && done}
       </p>
     </form>
   );

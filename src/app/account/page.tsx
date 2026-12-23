@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { BanNotice } from "@/components/ban-notice";
 import { AuthError } from "@/components/auth-error";
 import { Avatar } from "@/components/avatar";
+import { LeaveForm } from "@/components/leave-form";
 import { NotificationSwitches } from "@/components/notification-switches";
 import { enabledProviders, getAuth, getCurrentUser } from "@/lib/auth";
 import {
@@ -77,9 +78,9 @@ async function Account({
           <p className="truncate text-lg font-semibold">{user.name}</p>
           <p className="truncate text-muted">{user.email}</p>
         </div>
-        <form action={signOut}>
+        <LeaveForm action={signOut}>
           <button className={BUTTON}>Sign out</button>
-        </form>
+        </LeaveForm>
       </div>
 
       <h2 className="mt-12 font-display text-2xl font-bold">Public profile</h2>
@@ -172,15 +173,17 @@ async function Account({
           This permanently deletes your Anistub account and everything saved to
           it, including your forum posts. Topics you started stay up for the
           replies, without your name. Your conversations with friends are
-          deleted for them too. It can&apos;t be undone.
+          deleted for them too. If a message was reported, we keep a copy with
+          its writer&apos;s name and a scrambled code of their logins until a
+          moderator has looked at it. It can&apos;t be undone.
           {ban &&
             " Until your ban ends, we keep a scrambled code of your logins, so that a new account is banned too."}
         </p>
-        <form action={deleteAccount} className="mt-4">
+        <LeaveForm action={deleteAccount} className="mt-4">
           <button className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600">
             Permanently delete my account
           </button>
-        </form>
+        </LeaveForm>
       </details>
     </>
   );

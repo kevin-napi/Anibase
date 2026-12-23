@@ -6,6 +6,7 @@ import { BanForm } from "@/components/ban-form";
 import { UnbanButton } from "@/components/unban-button";
 import { getCurrentUser } from "@/lib/auth";
 import { banLength } from "@/lib/ban";
+import { banPerson } from "@/lib/ban-actions";
 import { getBan, getPerson } from "@/lib/ban-data";
 import { NO_PROFILE } from "@/lib/forum";
 import { isModerator } from "@/lib/report-data";
@@ -73,7 +74,11 @@ async function BanSomeone({ params }: Pick<Props, "params">) {
               <UnbanButton userId={id} />
             </div>
           )}
-          <BanForm key={String(ban?.until)} userId={id} isBanned={!!ban} />
+          <BanForm
+            key={String(ban?.until)}
+            ban={banPerson.bind(null, id)}
+            isBanned={!!ban}
+          />
         </>
       )}
     </>

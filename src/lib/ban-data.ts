@@ -11,6 +11,7 @@ import {
   lte,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { getDb } from "@/db";
 import { account, ban, moderator, profile, user } from "@/db/schema";
@@ -44,21 +45,31 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * one from another account, longest first.
  */
 async function findBans(db: Db | Tx, userId: string) {
-  const accounts = await db
-    .select({ providerId: account.providerId, accountId: account.accountId })
-    .from(account)
-    .where(eq(account.userId, userId));
-  const logins = accounts.map((row) => loginKey(row.providerId, row.accountId));
+  const logins = await getLogins(db, userId);
   const isTheirs = or(
     eq(ban.userId, userId),
     logins.length > 0 ? arrayOverlaps(ban.logins, logins) : undefined,
   );
-  const bans = await db
+  return { logins, bans: await selectBans(db, isTheirs) };
+}
+
+const selectBans = (db: Db | Tx, which: SQL | undefined) =>
+  db
     .select()
     .from(ban)
-    .where(isTheirs)
+    .where(which)
     .orderBy(sql`${ban.until} desc nulls first`, ban.id);
-  return { logins, bans };
+
+/** Someone's logins, scrambled. */
+export async function getLogins(
+  db: Db | Tx,
+  userId: string,
+): Promise<string[]> {
+  const accounts = await db
+    .select({ providerId: account.providerId, accountId: account.accountId })
+    .from(account)
+    .where(eq(account.userId, userId));
+  return accounts.map((row) => loginKey(row.providerId, row.accountId));
 }
 
 /** One change to bans at a time, so none works from what's out of date. */
@@ -168,15 +179,32 @@ export async function getPerson(userId: string) {
 export async function saveBan(userId: string, { reason, until }: Ban) {
   await changeBans(async (tx) => {
     const { logins, bans } = await findBans(tx, userId);
-    const known = bans.flatMap((row) => row.logins);
-    await removeBans(tx, bans);
-    await tx.insert(ban).values({
-      userId,
-      reason,
-      until,
-      logins: [...new Set([...known, ...logins])],
-    });
+    await replaceBans(tx, bans, { userId, reason, until, logins });
   });
+}
+
+/**
+ * Bans whoever used these logins, for people who deleted their account. If
+ * they already have a new one, it's banned too.
+ */
+export async function banLogins(logins: string[], { reason, until }: Ban) {
+  await changeBans(async (tx) => {
+    const bans = await selectBans(tx, arrayOverlaps(ban.logins, logins));
+    const userId = bans.find((row) => row.userId)?.userId ?? null;
+    await replaceBans(tx, bans, { userId, reason, until, logins });
+  });
+}
+
+async function replaceBans(
+  tx: Tx,
+  bans: { id: number; logins: string[] }[],
+  { logins, ...values }: typeof ban.$inferInsert,
+) {
+  const known = bans.flatMap((row) => row.logins);
+  await removeBans(tx, bans);
+  await tx
+    .insert(ban)
+    .values({ ...values, logins: [...new Set([...known, ...logins])] });
 }
 
 /** Lifts every ban that applies to someone. */

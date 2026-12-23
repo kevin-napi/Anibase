@@ -7,6 +7,16 @@ import { isUserId } from "@/lib/messages";
 // api/notifications. The id is the other person's; who's asking always comes
 // from the session.
 
+/**
+ * Whoever is signed in, if the page was made for them (?viewer=). Someone else
+ * may have signed in since, in another tab: their messages don't belong on it.
+ */
+async function getViewer(request: Request) {
+  const user = await getCurrentUser();
+  const viewer = new URL(request.url).searchParams.get("viewer");
+  return user?.id === viewer ? user : null;
+}
+
 type Context = RouteContext<"/api/messages/[id]">;
 
 const PRIVATE = { headers: { "Cache-Control": "private, no-store" } };
@@ -15,7 +25,7 @@ const badRequest = () => new Response("Bad request", { status: 400 });
 
 /** The latest messages, or the ones before a message with ?before=. */
 export async function GET(request: Request, { params }: Context) {
-  const user = await getCurrentUser();
+  const user = await getViewer(request);
   if (!user) return signedOut();
   const { id } = await params;
   const asked = new URL(request.url).searchParams.get("before");
@@ -29,7 +39,7 @@ export async function GET(request: Request, { params }: Context) {
 
 /** Marks everything up to a message as read, with ?upTo=. */
 export async function POST(request: Request, { params }: Context) {
-  const user = await getCurrentUser();
+  const user = await getViewer(request);
   if (!user) return signedOut();
   const { id } = await params;
   const upTo = Number(new URL(request.url).searchParams.get("upTo"));

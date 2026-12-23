@@ -11,6 +11,7 @@ import { countOpenReports } from "@/lib/report-data";
 import { Avatar } from "./avatar";
 import { Bell } from "./bell";
 import { HeaderMenu } from "./header-menu";
+import { LeaveForm } from "./leave-form";
 
 const ROW =
   "flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 text-left font-semibold hover:bg-page";
@@ -121,9 +122,9 @@ export async function UserMenu() {
               </li>
             ))}
           </ul>
-          <form action={signOut} className="border-t border-line pt-1">
+          <LeaveForm action={signOut} className="border-t border-line pt-1">
             <button className={ROW}>Sign out</button>
-          </form>
+          </LeaveForm>
         </div>
       </HeaderMenu>
     </div>

@@ -24,17 +24,27 @@ function explain(error: unknown) {
 // The first two don't refresh the page, as that could lose what someone is
 // writing.
 
+/**
+ * The viewer is who the page was made for. Someone else may have signed in
+ * since, in another tab, and shouldn't send what the first one wrote.
+ */
 export async function sendMessage(
+  viewerId: string,
   otherId: string,
   input: string,
+  sendKey: string,
 ): Promise<{ sent: Message } | { error: string }> {
   const user = await getCurrentUser();
-  if (!user) return SIGNED_OUT;
-  if (!isUserId(otherId) || otherId === user.id) return BAD_REQUEST;
+  if (!user || user.id !== viewerId) return SIGNED_OUT;
+  if (!isUserId(otherId) || otherId === user.id || !isUserId(sendKey)) {
+    return BAD_REQUEST;
+  }
   const parsed = parseMessage(input);
   if ("error" in parsed) return parsed;
   try {
-    return { sent: await insertMessage(user.id, otherId, parsed.body) };
+    return {
+      sent: await insertMessage(user.id, otherId, parsed.body, sendKey),
+    };
   } catch (error) {
     return explain(error);
   }

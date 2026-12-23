@@ -10,11 +10,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { draftKey, readDraft, saveDraft } from "@/lib/drafts";
 import { timeAgo } from "@/lib/forum";
 import { sendMessage, sendMessageReport } from "@/lib/message-actions";
 import {
   addLatest,
   addOlder,
+  conversationHref,
   MAX_MESSAGE,
   messageLength,
   type Message,
@@ -49,7 +51,6 @@ export function Conversation({
   loadedAt,
   closed,
 }: Props) {
-  const url = `/api/messages/${otherId}`;
   const [page, setPage] = useState(saved);
   const [now, setNow] = useState(loadedAt);
   const [news, setNews] = useState("");
@@ -58,9 +59,27 @@ export function Conversation({
   const box = useRef<HTMLDivElement>(null);
   const newestId = useRef(saved.messages.at(-1)?.id ?? 0);
   const readId = useRef(0);
+  const [isSignedOut, setIsSignedOut] = useState(false);
 
-  async function fetchPage(query = ""): Promise<MessagePage> {
-    const response = await fetch(url + query);
+  async function call(options: Record<string, number>, init?: RequestInit) {
+    const query = new URLSearchParams({ viewer: viewerId });
+    for (const [key, value] of Object.entries(options)) {
+      query.set(key, String(value));
+    }
+    const response = await fetch(`/api/messages/${otherId}?${query}`, init);
+    if (response.status === 401) {
+      // Whoever is here now may not be the one these are for.
+      setIsSignedOut(true);
+      setPage({ messages: [], hasOlder: false });
+      throw new Error("Signed out");
+    }
+    return response;
+  }
+
+  async function fetchPage(
+    options: Record<string, number> = {},
+  ): Promise<MessagePage> {
+    const response = await call(options);
     if (!response.ok) throw new Error(`Got ${response.status}`);
     const { messages, hasOlder }: MessagePage = await response.json();
     return {
@@ -71,7 +90,7 @@ export function Conversation({
 
   async function markRead(upTo: number) {
     if (upTo <= readId.current) return;
-    const response = await fetch(`${url}?upTo=${upTo}`, { method: "POST" });
+    const response = await call({ upTo }, { method: "POST" });
     if (!response.ok) return;
     readId.current = upTo;
     updateBell();
@@ -79,20 +98,19 @@ export function Conversation({
 
   async function load() {
     // Nobody is reading in a tab that's out of sight.
-    if (document.visibilityState !== "visible") return;
+    if (isSignedOut || document.visibilityState !== "visible") return;
     try {
       const latest = await fetchPage();
       const last = latest.messages.at(-1)?.id ?? 0;
-      const isNews = latest.messages.some(
-        ({ id, isOwn }) => !isOwn && id > newestId.current,
-      );
-      if (isNews) setNews(`New message from ${name}`);
+      const newest = latest.messages.findLast(({ isOwn }) => !isOwn)?.id ?? 0;
+      if (newest > newestId.current) setNews(`New message from ${name}`);
       newestId.current = Math.max(newestId.current, last);
       setPage((shown) => addLatest(shown, latest));
       setNow(new Date());
-      await markRead(last);
+      // Their own messages don't need marking.
+      if (newest > readId.current) await markRead(last);
     } catch {
-      // Offline: the next try may work.
+      // Signed out, or offline and the next try may work.
     }
   }
 
@@ -111,7 +129,7 @@ export function Conversation({
   function loadOlder() {
     startLoadingOlder(async () => {
       try {
-        const older = await fetchPage(`?before=${page.messages[0].id}`);
+        const older = await fetchPage({ before: page.messages[0].id });
         setPage((shown) => addOlder(shown, older));
         setOlderError("");
         // The button may be gone now, and focus with it.
@@ -131,6 +149,20 @@ export function Conversation({
     void load();
   }
 
+  if (isSignedOut) {
+    return (
+      <p role="alert" className="mt-6 rounded-lg bg-panel p-5">
+        You&apos;ve been signed out.{" "}
+        {/* A whole new page, as this one is for someone who's gone. */}
+        <a
+          href={conversationHref(otherId)}
+          className="underline hover:text-accent-ink"
+        >
+          Load the page again
+        </a>
+      </p>
+    );
+  }
   return (
     <div className="mt-6 rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]">
       {page.messages.length === 0 ? (
@@ -182,7 +214,7 @@ export function Conversation({
       <div className="border-t border-line p-4 sm:p-5">
         {closed || (
           <Composer
-            draftKey={`anistub:draft:${viewerId}:${otherId}`}
+            viewerId={viewerId}
             otherId={otherId}
             name={name}
             onSent={onSent}
@@ -233,39 +265,22 @@ function Line({
   );
 }
 
-/** What's in the field, kept for this tab in case the page goes away. */
-const drafts = {
-  read(key: string) {
-    try {
-      return sessionStorage.getItem(key) ?? "";
-    } catch {
-      return ""; // Some browsers are set to keep nothing.
-    }
-  },
-  write(key: string, text: string) {
-    try {
-      if (text) sessionStorage.setItem(key, text);
-      else sessionStorage.removeItem(key);
-    } catch {
-      // It's still in the field.
-    }
-  },
-};
-
 /** When to start counting down the room that's left. */
 const NEARLY_FULL = MAX_MESSAGE - 200;
 
 function Composer({
-  draftKey,
+  viewerId,
   otherId,
   name,
   onSent,
 }: {
-  draftKey: string;
+  viewerId: string;
   otherId: string;
   name: string;
   onSent: (sent: Message) => void;
 }) {
+  const key = draftKey(viewerId, otherId);
+  const lastTry = useRef({ text: "", sendKey: "" });
   // The browser owns the text, so nothing React does can undo typing.
   const area = useRef<HTMLTextAreaElement>(null);
   const id = useId();
@@ -274,30 +289,36 @@ function Composer({
   const [isPending, startTransition] = useTransition();
 
   const update = (text: string) => {
-    drafts.write(draftKey, text);
+    saveDraft(key, text);
     setLength(messageLength(text));
   };
 
   useEffect(() => {
     const field = area.current!;
     // Unless they were faster than the page.
-    if (!field.value) field.value = drafts.read(draftKey);
-  }, [draftKey]);
+    if (!field.value) field.value = readDraft(key);
+  }, [key]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (isPending) return;
     const field = area.current!;
     const text = field.value;
+    // It may have been sent when the answer got lost on the way back.
+    if (lastTry.current.text !== text) {
+      lastTry.current = { text, sendKey: crypto.randomUUID() };
+    }
+    const { sendKey } = lastTry.current;
     startTransition(async () => {
-      const result = await sendMessage(otherId, text).catch(() => ({
-        error: OFFLINE,
-      }));
+      const result = await sendMessage(viewerId, otherId, text, sendKey).catch(
+        () => ({ error: OFFLINE }),
+      );
       if ("error" in result) {
         setError(result.error);
         return;
       }
       setError("");
+      lastTry.current = { text: "", sendKey: "" };
       // Whatever they added while it was being sent stays.
       if (field.value.startsWith(text)) {
         field.value = field.value.slice(text.length);

@@ -22,14 +22,15 @@ import {
   block,
   conversation,
   conversationMember,
+  keptMessage,
   message,
   messageReport,
   notificationSettings,
   profile,
   user,
 } from "@/db/schema";
-import { banMessage } from "./ban";
-import { getBan } from "./ban-data";
+import { banMessage, type Ban } from "./ban";
+import { banLogins, getBan, getLogins, saveBan } from "./ban-data";
 import { NO_PROFILE } from "./forum";
 import {
   AUTHOR_FIELDS,
@@ -134,9 +135,11 @@ async function refuseBanned(userId: string) {
   if (ban) throw new PostError(banMessage(ban));
 }
 
-/** Slows down floods, over all conversations together. */
+/**
+ * Slows down floods, over all conversations together. Callers hold the user's
+ * lock.
+ */
 async function checkPace(tx: Tx, userId: string) {
-  await lockUser(tx, userId);
   const recent = await tx.$count(
     message,
     and(
@@ -156,6 +159,8 @@ export async function insertMessage(
   userId: string,
   otherId: string,
   body: string,
+  /** The same for every try at sending the same message. */
+  sendKey?: string,
 ): Promise<Message> {
   await refuseBanned(userId);
   const hasProfile = await requireDb().$count(
@@ -170,8 +175,22 @@ export async function insertMessage(
     if (!(await areFriends(tx, userId, otherId))) {
       throw new PostError("You can only write to your friends.");
     }
-    await checkPace(tx, userId);
+    await lockUser(tx, userId);
     let id = await findConversation(tx, userId, otherId);
+    if (id !== null && sendKey) {
+      const [earlier] = await tx
+        .select()
+        .from(message)
+        .where(
+          and(
+            eq(message.userId, userId),
+            eq(message.sendKey, sendKey),
+            eq(message.conversationId, id),
+          ),
+        );
+      if (earlier) return toMessage(earlier, userId);
+    }
+    await checkPace(tx, userId);
     if (id === null) {
       [{ id }] = await tx
         .insert(conversation)
@@ -188,6 +207,7 @@ export async function insertMessage(
         conversationId: id,
         userId,
         body,
+        sendKey,
         // Not when the transaction began, which can be before a wait.
         createdAt: new Date(),
       })
@@ -229,11 +249,13 @@ export async function markMessagesRead(
     const id = await findConversation(tx, userId, otherId);
     if (id === null) return;
     // Waits for a message that's being sent, so its notification stays.
-    const [{ lastMessageId }] = await tx
+    const [row] = await tx
       .select({ lastMessageId: conversation.lastMessageId })
       .from(conversation)
       .where(eq(conversation.id, id))
       .for("update");
+    if (!row) return; // Deleted just now, along with an account.
+    const { lastMessageId } = row;
     const readId = Math.min(upTo, lastMessageId);
     await tx
       .update(conversationMember)
@@ -431,12 +453,15 @@ export async function reportMessage(
 
 /** How many messages wait for a moderator's decision. */
 export async function countReportedMessages(): Promise<number> {
-  const [row] = await requireDb()
-    .select({ count: countDistinct(messageReport.messageId) })
-    .from(messageReport)
-    .innerJoin(message, eq(message.id, messageReport.messageId))
-    .where(and(isNull(messageReport.resolvedAt), isNull(message.removedAt)));
-  return row.count;
+  const [[row], kept] = await Promise.all([
+    requireDb()
+      .select({ count: countDistinct(messageReport.messageId) })
+      .from(messageReport)
+      .innerJoin(message, eq(message.id, messageReport.messageId))
+      .where(and(isNull(messageReport.resolvedAt), isNull(message.removedAt))),
+    requireDb().$count(keptMessage, isGone()),
+  ]);
+  return row.count + kept;
 }
 
 export type ModeratedMessage = {
@@ -513,14 +538,124 @@ export async function getModeratedMessages(
 }
 
 /**
- * Settles a message's open reports. Does nothing to messages that nobody
- * reported. Callers check for a moderator first.
+ * Called just before an account is deleted, which takes its conversations with
+ * it. Keeps the messages in them that still wait for a moderator, whoever
+ * wrote them, so that nobody can get out of a report that way.
+ */
+export async function keepReportedMessages(userId: string) {
+  await requireDb().transaction(async (tx) => {
+    const logins = await getLogins(tx, userId);
+    const rows = await tx
+      .select({
+        messageId: message.id,
+        userId: message.userId,
+        name: profile.name,
+        body: message.body,
+        reason: messageReport.reason,
+        createdAt: message.createdAt,
+        reportedAt: messageReport.createdAt,
+      })
+      .from(messageReport)
+      .innerJoin(message, eq(message.id, messageReport.messageId))
+      .innerJoin(conversation, eq(conversation.id, message.conversationId))
+      .leftJoin(profile, eq(profile.userId, message.userId))
+      .where(
+        and(
+          isNull(messageReport.resolvedAt),
+          isNull(message.removedAt),
+          or(eq(conversation.fromId, userId), eq(conversation.toId, userId)),
+        ),
+      );
+    if (rows.length > 0) {
+      await tx.insert(keptMessage).values(rows).onConflictDoNothing();
+    }
+    // Also for messages kept earlier, when the other person left.
+    const [own] = await tx
+      .select({ name: profile.name })
+      .from(profile)
+      .where(eq(profile.userId, userId));
+    await tx
+      .update(keptMessage)
+      .set({ logins, name: own?.name ?? null })
+      .where(eq(keptMessage.userId, userId));
+  });
+}
+
+/** Not if the account couldn't be deleted after all. */
+const isGone = () =>
+  sql`not exists (select 1 from ${message} where ${message.id} = ${keptMessage.messageId})`;
+
+export type KeptMessage = {
+  id: number;
+  /** Who wrote it. Null once they deleted their account. */
+  userId: string | null;
+  handle: string | null;
+  name: string | null;
+  body: string;
+  reason: ReportReason;
+};
+
+const KEPT_FIELDS = {
+  id: keptMessage.messageId,
+  userId: keptMessage.userId,
+  handle: profile.handle,
+  name: sql<
+    string | null
+  >`case when ${keptMessage.userId} is null then ${keptMessage.name} else ${profile.name} end`,
+  body: keptMessage.body,
+  reason: keptMessage.reason,
+};
+
+/**
+ * Reported messages whose conversation was deleted, longest waiting first.
+ * Callers check for a moderator first.
+ */
+export async function getKeptMessages(limit: number): Promise<KeptMessage[]> {
+  return requireDb()
+    .select(KEPT_FIELDS)
+    .from(keptMessage)
+    .leftJoin(profile, eq(profile.userId, keptMessage.userId))
+    .where(isGone())
+    .orderBy(keptMessage.reportedAt)
+    .limit(limit);
+}
+
+/** Callers check for a moderator first. */
+export async function getKeptMessage(id: number): Promise<KeptMessage | null> {
+  const [row] = await requireDb()
+    .select(KEPT_FIELDS)
+    .from(keptMessage)
+    .leftJoin(profile, eq(profile.userId, keptMessage.userId))
+    .where(and(eq(keptMessage.messageId, id), isGone()));
+  return row ?? null;
+}
+
+/**
+ * Bans whoever wrote a kept message, even though their account is gone. False
+ * if the message is gone too. Callers check for a moderator first.
+ */
+export async function banWriter(id: number, ban: Ban): Promise<boolean> {
+  const [row] = await requireDb()
+    .select({ userId: keptMessage.userId, logins: keptMessage.logins })
+    .from(keptMessage)
+    .where(eq(keptMessage.messageId, id));
+  if (!row) return false;
+  if (row.userId) await saveBan(row.userId, ban);
+  else await banLogins(row.logins, ban);
+  return true;
+}
+
+/**
+ * Settles a message's open reports, and forgets it if it was only kept for
+ * them. Does nothing to messages that nobody reported. Callers check for a
+ * moderator first.
  */
 export async function decideMessage(
   messageId: number,
   decision: "keep" | "remove" | "restore",
 ) {
   await requireDb().transaction(async (tx) => {
+    await tx.delete(keptMessage).where(eq(keptMessage.messageId, messageId));
     if (decision !== "keep") {
       await tx
         .update(message)

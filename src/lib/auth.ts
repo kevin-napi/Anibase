@@ -8,6 +8,7 @@ import { cache } from "react";
 import { getDb } from "@/db";
 import * as schema from "@/db/schema";
 import { followBan } from "./ban-data";
+import { keepReportedMessages } from "./message-data";
 import { PROVIDERS, type Provider } from "./providers";
 
 const DAY = 60 * 60 * 24;
@@ -58,7 +59,13 @@ function createAuth(db: Database, secret: string, baseURL: string) {
     // Pictures come from the login only: this endpoint would let people point
     // theirs at any address, which everyone's browser would then load.
     disabledPaths: ["/update-user"],
-    user: { deleteUser: { enabled: true } },
+    user: {
+      deleteUser: {
+        enabled: true,
+        // If this fails, the account stays.
+        beforeDelete: ({ id }) => keepReportedMessages(id),
+      },
+    },
     databaseHooks: {
       user: {
         // Otherwise anyone could take an address that isn't theirs and keep

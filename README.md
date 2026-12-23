@@ -141,8 +141,10 @@ A conversation's address has the other person's id, and `src/lib/message-data.ts
 always looks it up together with the signed-in person's, so nobody can reach one
 they aren't part of. Moderators only see single messages that someone reported.
 
-Deleting an account deletes its conversations for both people, along with any
-reports about them.
+Deleting an account deletes its conversations for both people. Messages with an
+open report are copied to `kept_message` first, whoever wrote them, until a
+moderator is done with them. With a copy, moderators can still ban a writer who
+deleted their account: the ban applies once they sign up with the same login.
 
 ### Images in posts
 

@@ -20,7 +20,10 @@ export type Message = {
 /** Part of a conversation, oldest first. */
 export type MessagePage = { messages: Message[]; hasOlder: boolean };
 
-/** Ids come from Better Auth; this only keeps nonsense away from the database. */
+/**
+ * Ids come from Better Auth, and send keys from the browser; this only keeps
+ * nonsense away from the database.
+ */
 export const isUserId = (value: unknown): value is string =>
   typeof value === "string" && /^[\w-]{1,64}$/.test(value);
 
