@@ -565,13 +565,21 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       reviews.reportReview("bob", "ann", 2, "spam"),
       /20 reports a day/,
     );
+    // Others aren't held back by it.
     await forum.reportPost("cat", ids[0], "spam");
-    assert.equal(await reports(), "21");
+    await forum.reportPost("cat", ids[1], "spam");
+    assert.equal(await reports(), "22");
 
+    // Yesterday's don't count, of either kind.
+    await pool.query(
+      "update review_report set created_at = now() - interval '25 hours'",
+    );
+    await reviews.reportReview("bob", "ann", 2, "spam");
+    await assert.rejects(reviews.reportReview("bob", "ann", 3, "spam"));
     await pool.query(
       "update post_report set created_at = now() - interval '25 hours'",
     );
-    await reviews.reportReview("bob", "ann", 2, "spam");
-    assert.equal(await reports(), "22");
+    await reviews.reportReview("bob", "ann", 3, "spam");
+    assert.equal(await reports(), "24");
   });
 });
