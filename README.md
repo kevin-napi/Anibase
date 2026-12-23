@@ -60,6 +60,9 @@ Ideas for later, in no order:
 - More compact character and voice actor pages, like the anime and manga pages:
   a shorter ticket, long descriptions folded, and six people or titles shown at
   first
+- Hovering over a small box, like Nami's in the characters on One Piece's page,
+  shows more about her without crowding the box itself. Still open: what it
+  shows, which boxes get it, and how it works on phones, which can't hover
 - More for Shasho: upcoming anime and events, looking up anime and
   characters, profiles, similarity, and the daily box
 - Posts from X shown on the site
