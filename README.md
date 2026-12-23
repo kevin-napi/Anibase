@@ -79,11 +79,11 @@ she says is in `src/lib/shasho.ts`.
    manage the server see that command.
 
 `/episodes start` makes her announce new episodes in that channel, for the same
-anime that get episode topics, and `/episodes stop` ends it.
-`/episodes test` posts the latest one as an example, without notifying anyone. For that,
+anime that get episode topics, and `/episodes stop` ends it. For that,
 `.github/workflows/timetable.yml` calls `/api/discord/timetable` every 10 minutes;
 GitHub turns it off after 60 days without a commit. To notify the "New episodes"
 role, she needs "Mention @everyone, @here, and All Roles" in that channel.
+`/episodes test` posts the latest one as an example, without notifying anyone.
 
 The first `/post` makes the roles she hands out (`ROLE_NAMES`). She uses roles
 that already have those names, and anyone can take them, so check first that they
