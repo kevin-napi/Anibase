@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isMediaId, isUnreleased, normalizeEntry } from "./list.ts";
+import {
+  isMediaId,
+  isSameEntry,
+  isUnreleased,
+  mergeEntry,
+  normalizeEntry,
+  type ListEntry,
+} from "./list.ts";
 
 const entry = { status: "watching", score: 8, progress: 3 };
 
@@ -54,4 +61,29 @@ test("something that isn't out yet can only be planned", () => {
 test("anime ids must be positive integers", () => {
   assert.ok(isMediaId(21));
   for (const bad of [0, -1, 1.5, "21", 1e9]) assert.ok(!isMediaId(bad));
+});
+
+test("a form takes over changes from elsewhere and keeps its own", () => {
+  const before: ListEntry = { status: "watching", score: 8, progress: 3 };
+  const saved: ListEntry = { status: "completed", score: null, progress: 4 };
+  assert.deepEqual(mergeEntry(before, before, saved), saved);
+  assert.deepEqual(mergeEntry(before, { ...before, score: 9 }, saved), {
+    ...saved,
+    score: 9,
+  });
+  const paused: ListEntry = { status: "paused", score: 8, progress: 5 };
+  assert.deepEqual(mergeEntry(before, paused, saved), {
+    ...paused,
+    score: null,
+  });
+  // Saved by the form itself.
+  assert.deepEqual(mergeEntry(before, paused, paused), paused);
+});
+
+test("entries are the same when all of their fields are", () => {
+  const entry: ListEntry = { status: "watching", score: 8, progress: 3 };
+  assert.ok(isSameEntry(entry, { ...entry }));
+  assert.ok(!isSameEntry(entry, { ...entry, status: "paused" }));
+  assert.ok(!isSameEntry(entry, { ...entry, score: null }));
+  assert.ok(!isSameEntry(entry, { ...entry, progress: 4 }));
 });

@@ -58,6 +58,33 @@ export type ListEntry = {
   progress: number;
 };
 
+export const NEW_ENTRY: ListEntry = {
+  status: "planning",
+  score: null,
+  progress: 0,
+};
+
+/**
+ * An entry can change elsewhere while a form with it is open, such as on My
+ * list. Takes over what's saved now, except for what was changed in the form.
+ */
+export function mergeEntry(
+  /** What the form started with. */
+  before: ListEntry,
+  form: ListEntry,
+  saved: ListEntry,
+): ListEntry {
+  return {
+    status: form.status === before.status ? saved.status : form.status,
+    score: form.score === before.score ? saved.score : form.score,
+    progress:
+      form.progress === before.progress ? saved.progress : form.progress,
+  };
+}
+
+export const isSameEntry = (a: ListEntry, b: ListEntry) =>
+  a.status === b.status && a.score === b.score && a.progress === b.progress;
+
 export function isListStatus(value: unknown): value is ListStatus {
   return LIST_STATUSES.some((status) => status === value);
 }

@@ -4,8 +4,11 @@ import { useState, useTransition, type FormEvent } from "react";
 import {
   LIST_STATUSES,
   MAX_SCORE,
+  NEW_ENTRY,
   STATUS_LABELS,
   UNITS,
+  isSameEntry,
+  mergeEntry,
   type ListEntry,
   type ListStatus,
 } from "@/lib/list";
@@ -26,7 +29,6 @@ type Props = {
   unreleased: boolean;
 };
 
-const NEW_ENTRY: ListEntry = { status: "planning", score: null, progress: 0 };
 const FIELD =
   "mt-1 block h-11 w-full rounded-md border border-line bg-page px-3 text-base text-fg";
 const BUTTON =
@@ -41,8 +43,17 @@ export function ListEntryForm({
 }: Props) {
   const { unit, done } = UNITS[kind];
   const [entry, setEntry] = useState(saved ?? NEW_ENTRY);
+  const [before, setBefore] = useState(entry);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
+
+  // Next.js can show an older copy of this page first, and saving that would
+  // undo what was changed on My list.
+  const now = saved ?? NEW_ENTRY;
+  if (!isSameEntry(before, now)) {
+    setBefore(now);
+    setEntry(mergeEntry(before, entry, now));
+  }
 
   function change(values: Partial<ListEntry>) {
     setEntry({ ...entry, ...values });
