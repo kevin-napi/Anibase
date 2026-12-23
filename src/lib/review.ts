@@ -8,6 +8,9 @@ export const MAX_REVIEW = 5000;
 export const REPORT_REASONS = ["spoilers", "abuse", "spam", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
+/** How many reports one person can send in 24 hours. */
+export const REPORTS_PER_DAY = 20;
+
 export const REASON_LABELS: Record<ReportReason, string> = {
   spoilers: "Spoilers without a warning",
   abuse: "Harassment or hate",

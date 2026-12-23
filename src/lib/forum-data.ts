@@ -26,6 +26,7 @@ import {
   episodeRating,
   episodeTopic,
   image,
+  moderator,
   notification,
   poll,
   pollOption,
@@ -34,9 +35,9 @@ import {
   postLog,
   postReport,
   profile,
+  reviewReport,
   topic,
   user,
-  moderator,
 } from "@/db/schema";
 import {
   NO_PROFILE,
@@ -48,7 +49,7 @@ import {
 import { episodeTitle } from "./episodes";
 import { quoteHeading } from "./post-text";
 import { parsePicture, type Picture } from "./profile";
-import type { ReportReason } from "./review";
+import { REPORTS_PER_DAY, type ReportReason } from "./review";
 import type { Airing } from "./types";
 
 // Callers must pass the id of the signed-in user when writing, never one from
@@ -1010,6 +1011,34 @@ export async function setPollClosed(
 
 // Moderation --------------------------------------------------------------
 
+/**
+ * Keeps one person from flooding the moderators. Reports of posts and reviews
+ * count together, also once they're settled.
+ */
+export async function checkReportPace(tx: Tx, reporterId: string) {
+  await lockUser(tx, reporterId);
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
+  const posts = await tx.$count(
+    postReport,
+    and(
+      eq(postReport.reporterId, reporterId),
+      gt(postReport.createdAt, dayAgo),
+    ),
+  );
+  const reviews = await tx.$count(
+    reviewReport,
+    and(
+      eq(reviewReport.reporterId, reporterId),
+      gt(reviewReport.createdAt, dayAgo),
+    ),
+  );
+  if (posts + reviews >= REPORTS_PER_DAY) {
+    throw new PostError(
+      `You can send ${REPORTS_PER_DAY} reports a day. Try again tomorrow.`,
+    );
+  }
+}
+
 /** Does nothing if the post is gone or is the reporter's own. */
 export async function reportPost(
   reporterId: string,
@@ -1028,15 +1057,21 @@ export async function reportPost(
       ),
     );
   if (!target) return;
-  await db
-    .insert(postReport)
-    .values({ reporterId, postId, reason })
-    .onConflictDoUpdate({
-      target: [postReport.postId, postReport.reporterId],
-      set: { reason, createdAt: new Date(), resolvedAt: null },
-      // Once a moderator has decided, only an edited post can come back.
-      setWhere: lt(postReport.resolvedAt, target.editedAt ?? target.createdAt),
-    });
+  await db.transaction(async (tx) => {
+    await checkReportPace(tx, reporterId);
+    await tx
+      .insert(postReport)
+      .values({ reporterId, postId, reason })
+      .onConflictDoUpdate({
+        target: [postReport.postId, postReport.reporterId],
+        set: { reason, createdAt: new Date(), resolvedAt: null },
+        // Once a moderator has decided, only an edited post can come back.
+        setWhere: lt(
+          postReport.resolvedAt,
+          target.editedAt ?? target.createdAt,
+        ),
+      });
+  });
 }
 
 /** How many posts wait for a moderator's decision. */

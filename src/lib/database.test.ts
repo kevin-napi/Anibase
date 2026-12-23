@@ -16,6 +16,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let bans: typeof import("./ban-data");
   let friends: typeof import("./friend-data");
   let forum: typeof import("./forum-data");
+  let reviews: typeof import("./report-data");
 
   before(async () => {
     admin = new pg.Client(SERVER);
@@ -33,6 +34,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     bans = await import("./ban-data");
     friends = await import("./friend-data");
     forum = await import("./forum-data");
+    reviews = await import("./report-data");
   });
 
   after(async () => {
@@ -519,5 +521,57 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         [9_000_000, 9_000_000],
       ],
     );
+  });
+
+  test("one person can only send so many reports a day", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    await signUp("cat", "discord-3");
+    await pool.query(
+      "insert into profile (user_id, handle, name) values ('ann', 'ann', 'Ann')",
+    );
+    await pool.query(
+      "insert into review (user_id, media_id, kind, body) select 'ann', n, 'anime', 'Fine' from generate_series(1, 3) n",
+    );
+    const topicId = await forum.insertTopic(
+      "ann",
+      "anime",
+      "T",
+      post("a"),
+      null,
+    );
+    await pool.query(
+      "insert into post (topic_id, user_id, body) select $1, 'ann', 'b' from generate_series(1, 30)",
+      [topicId],
+    );
+    const { rows } = await pool.query("select id from post order by id");
+    const ids: number[] = rows.map(({ id }) => id);
+    const reports = async () =>
+      (
+        await pool.query(
+          "select (select count(*) from post_report) + (select count(*) from review_report) as n",
+        )
+      ).rows[0].n;
+
+    await reviews.reportReview("bob", "ann", 1, "spam");
+    // All at once, so none can slip past the limit.
+    const sent = await Promise.allSettled(
+      ids.map((id) => forum.reportPost("bob", id, "spam")),
+    );
+    const refused = sent.filter(({ status }) => status === "rejected");
+    assert.equal(refused.length, ids.length - 19);
+    assert.equal(await reports(), "20");
+    await assert.rejects(
+      reviews.reportReview("bob", "ann", 2, "spam"),
+      /20 reports a day/,
+    );
+    await forum.reportPost("cat", ids[0], "spam");
+    assert.equal(await reports(), "21");
+
+    await pool.query(
+      "update post_report set created_at = now() - interval '25 hours'",
+    );
+    await reviews.reportReview("bob", "ann", 2, "spam");
+    assert.equal(await reports(), "22");
   });
 });

@@ -5,6 +5,7 @@ import { getMedia } from "./anilist";
 import { getCurrentUser } from "./auth";
 import { banMessage } from "./ban";
 import { getBan } from "./ban-data";
+import { PostError } from "./forum-data";
 import { isMediaId, isMediaKind } from "./list";
 import { getEntry } from "./list-data";
 import { parseHandle } from "./profile";
@@ -89,6 +90,7 @@ export async function sendReport(
     await reportReview(user.id, writer, mediaId, reason);
     return {};
   } catch (error) {
+    if (error instanceof PostError) return { error: error.message };
     console.error("Could not save a report", error);
     return { error: "That didn't send. Please try again." };
   }

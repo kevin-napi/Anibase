@@ -87,7 +87,8 @@ run `npm run db:migrate` against both, `development` first.
 
 Moderators settle reported reviews and posts at `/moderation`, can pin and close
 forum topics, and can ban people from posting for a while or for good. To make
-someone one, add their user id to the `moderator` table of that database.
+someone one, add their user id to the `moderator` table of that database. One
+person can send 20 reports a day (`REPORTS_PER_DAY` in `src/lib/review.ts`).
 
 Bans outlast deleted accounts by keeping a code of the logins made with
 `BETTER_AUTH_SECRET`, so changing that secret lets people who delete their

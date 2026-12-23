@@ -20,7 +20,7 @@ import {
   review,
   reviewReport,
 } from "@/db/schema";
-import { countReportedPosts } from "./forum-data";
+import { checkReportPace, countReportedPosts } from "./forum-data";
 import type { ReportReason } from "./review";
 import { isReview, ownEntry, REVIEW_FIELDS, type Review } from "./review-data";
 
@@ -59,19 +59,22 @@ export async function reportReview(
       ),
     );
   if (!target) return;
-  await db
-    .insert(reviewReport)
-    .values({ reporterId, userId: target.userId, mediaId, reason })
-    .onConflictDoUpdate({
-      target: [
-        reviewReport.userId,
-        reviewReport.mediaId,
-        reviewReport.reporterId,
-      ],
-      set: { reason, createdAt: new Date(), resolvedAt: null },
-      // Once a moderator has decided, only an edited review can come back.
-      setWhere: lt(reviewReport.resolvedAt, target.updatedAt),
-    });
+  await db.transaction(async (tx) => {
+    await checkReportPace(tx, reporterId);
+    await tx
+      .insert(reviewReport)
+      .values({ reporterId, userId: target.userId, mediaId, reason })
+      .onConflictDoUpdate({
+        target: [
+          reviewReport.userId,
+          reviewReport.mediaId,
+          reviewReport.reporterId,
+        ],
+        set: { reason, createdAt: new Date(), resolvedAt: null },
+        // Once a moderator has decided, only an edited review can come back.
+        setWhere: lt(reviewReport.resolvedAt, target.updatedAt),
+      });
+  });
 }
 
 const ofReview = and(
