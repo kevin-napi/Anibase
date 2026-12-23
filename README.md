@@ -65,6 +65,8 @@ Ideas for later, in no order:
 - A better profile page, maybe with badges
 - Notifications in a small window that opens from the bell, instead of a page
 - A small menu that opens from the profile picture: My profile, Friends, etc.
+- Anime and manga pages that help people browse instead of listing everything:
+  rows to slide through, such as popular genres, and genres and themes to pick
 
 ### Shasho, the Discord bot
 
