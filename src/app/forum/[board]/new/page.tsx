@@ -32,6 +32,7 @@ async function NewTopic({ params }: Pick<Props, "params">) {
   if (!board) notFound();
   const user = await getCurrentUser();
   if (!user) redirect(`/sign-in?next=/forum/${board.id}/new`);
+  if (board.isAutomatic) notFound();
   if (board.isStaffOnly && !(await isModerator(user.id))) notFound();
   const [profile, ban] = await Promise.all([
     getOwnProfile(user.id),

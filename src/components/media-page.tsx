@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { EpisodeTopics } from "@/components/episode-topics";
 import { GenrePills } from "@/components/genre-pills";
 import { ListPanel } from "@/components/list-panel";
 import { LoadError } from "@/components/load-error";
@@ -148,6 +149,12 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
         </div>
 
         <Characters edges={anime.characters.edges} />
+
+        {kind === "anime" && (
+          <Suspense>
+            <EpisodeTopics mediaId={anime.id} />
+          </Suspense>
+        )}
 
         <Suspense>
           <Reviews kind={kind} media={anime} searchParams={searchParams} />

@@ -17,6 +17,7 @@ import { PostText } from "@/components/post-text";
 import { QuoteButton, ReplyForm } from "@/components/reply-form";
 import { ReportButton } from "@/components/report-button";
 import { ScrollToPost } from "@/components/scroll-to-post";
+import { CutImage } from "@/components/ticket";
 import { TopicTitle } from "@/components/topic-title";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -160,6 +161,30 @@ async function TopicDetails({ params, searchParams }: Props) {
         </div>
       )}
 
+      {topic.episode && (
+        <div className="mt-6 flex max-w-2xl overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]">
+          <CutImage
+            src={topic.episode.cover}
+            color={topic.episode.color}
+            sizes="96px"
+            className="min-h-32 w-24"
+          />
+          <div className="min-w-0 flex-1 self-center p-4">
+            <p>
+              Aired {timeAgo(topic.createdAt, new Date())}. Spoilers for this
+              episode are fine here. Cover up anything from later ones or the
+              manga.
+            </p>
+            <Link
+              href={`/anime/${topic.episode.mediaId}`}
+              className="mt-2 inline-block underline hover:text-accent-ink"
+            >
+              About the anime
+            </Link>
+          </div>
+        </div>
+      )}
+
       <div className="mt-8 space-y-6">
         {poll ? (
           <PollBox
@@ -175,6 +200,7 @@ async function TopicDetails({ params, searchParams }: Props) {
           isOwner && !isLocked && <AddPoll topicId={id} />
         )}
         {pages("Pages, above the posts")}
+        {posts.length === 0 && <p>What did you think of it? Go first.</p>}
         <ol className="space-y-5">
           {posts.map((post, index) => (
             <PostCard

@@ -63,6 +63,12 @@ Ideas for later, in no order:
 Under `npm run dev`, the daily box page also has free test boxes and a check of
 the odds, once the daily box is open. Production builds leave them out.
 
+### Episode topics
+
+The Episodes board fills itself: visits to the forum open topics for episodes
+that aired in the last week, if the anime is popular enough (see
+`src/lib/episodes.ts`).
+
 ### Images in posts
 
 Browsers shrink pictures before uploading them, and they are kept in the

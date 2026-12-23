@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CutImage } from "@/components/ticket";
 import { findBoard, timeAgo } from "@/lib/forum";
 import type { TopicSummary } from "@/lib/forum-data";
 
@@ -19,6 +20,14 @@ export function TopicList({ topics, now, showBoard }: Props) {
             key={id}
             className="relative flex items-center gap-4 px-4 py-3.5 hover:bg-page/60 sm:px-5"
           >
+            {topic.episode && (
+              <CutImage
+                src={topic.episode.cover}
+                color={topic.episode.color}
+                sizes="48px"
+                className="h-16 w-12"
+              />
+            )}
             <div className="min-w-0 flex-1">
               <h3 className="font-semibold wrap-anywhere">
                 {marks.map((mark) => (
@@ -38,10 +47,19 @@ export function TopicList({ topics, now, showBoard }: Props) {
                 </Link>
               </h3>
               <p className="mt-0.5 text-sm text-muted">
-                {showBoard && `${findBoard(topic.board)?.name}, by `}
-                {!showBoard && "By "}
-                {author?.name ?? "someone without a profile"}.{" "}
-                {replies === 0 ? "Posted" : "Last reply"}{" "}
+                {topic.episode ? (
+                  <>
+                    {showBoard && `${findBoard(topic.board)?.name}. `}
+                    {replies === 0 ? "Aired" : "Last reply"}{" "}
+                  </>
+                ) : (
+                  <>
+                    {showBoard && `${findBoard(topic.board)?.name}, by `}
+                    {!showBoard && "By "}
+                    {author?.name ?? "someone without a profile"}.{" "}
+                    {replies === 0 ? "Posted" : "Last reply"}{" "}
+                  </>
+                )}
                 {timeAgo(lastPostAt, now)}
               </p>
             </div>

@@ -22,6 +22,7 @@ import {
 } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
+  episodeTopic,
   image,
   notification,
   poll,
@@ -42,9 +43,11 @@ import {
   type PollInput,
   type PostInput,
 } from "./forum";
+import { episodeTitle } from "./episodes";
 import { quoteHeading } from "./post-text";
 import { parsePicture, type Picture } from "./profile";
 import type { ReportReason } from "./review";
+import type { Airing } from "./types";
 
 // Callers must pass the id of the signed-in user when writing, never one from
 // the browser.
@@ -87,11 +90,33 @@ const toAuthor = ({ handle, name, picture, loginImage }: AuthorRow): Author =>
 
 // Topics ------------------------------------------------------------------
 
+const hasPosts = exists(
+  sql`(select 1 from ${post} where ${post.topicId} = ${topic.id})`,
+);
+
 /** Hides removed topics, and ones whose every writer deleted their account. */
 const isVisible = and(
   isNull(topic.removedAt),
-  exists(sql`(select 1 from ${post} where ${post.topicId} = ${topic.id})`),
+  or(
+    hasPosts,
+    exists(
+      sql`(select 1 from ${episodeTopic} where ${episodeTopic.topicId} = ${topic.id})`,
+    ),
+  ),
 );
+
+/** What a topic about an episode shows instead of an opening post. */
+export type TopicEpisode = {
+  mediaId: number;
+  cover: string | null;
+  color: string | null;
+};
+
+const EPISODE_FIELDS = {
+  mediaId: episodeTopic.mediaId,
+  cover: episodeTopic.cover,
+  color: episodeTopic.color,
+};
 
 export type TopicSummary = {
   id: number;
@@ -102,6 +127,8 @@ export type TopicSummary = {
   hasPoll: boolean;
   /** Who started it. */
   author: Author;
+  /** Set for topics the site started itself. */
+  episode: TopicEpisode | null;
   createdAt: Date;
   lastPostAt: Date;
   replies: number;
@@ -120,6 +147,8 @@ const TOPIC_FIELDS = {
     sql`(select count(*) from ${post} where ${post.topicId} = ${topic.id})`.mapWith(
       Number,
     ),
+  // Grouped, so it's null as a whole for other topics.
+  episode: EPISODE_FIELDS,
   ...AUTHOR_FIELDS,
 };
 
@@ -127,6 +156,7 @@ const selectTopics = () =>
   requireDb()
     .select(TOPIC_FIELDS)
     .from(topic)
+    .leftJoin(episodeTopic, eq(episodeTopic.topicId, topic.id))
     .leftJoin(poll, eq(poll.topicId, topic.id))
     .leftJoin(profile, eq(profile.userId, topic.userId))
     .leftJoin(user, eq(user.id, topic.userId))
@@ -139,7 +169,8 @@ function toSummary(row: TopicRow): TopicSummary {
   return {
     ...rest,
     author: toAuthor({ handle, name, picture, loginImage }),
-    replies: Math.max(posts - 1, 0),
+    // These have no opening post.
+    replies: rest.episode ? posts : Math.max(posts - 1, 0),
   };
 }
 
@@ -156,10 +187,10 @@ export async function getTopics(
   return rows.map(toSummary);
 }
 
-/** The latest discussions on every board. */
+/** The latest discussions on every board. Episodes need a reply first. */
 export async function getLatestTopics(limit: number): Promise<TopicSummary[]> {
   const rows = await selectTopics()
-    .where(isVisible)
+    .where(and(isVisible, hasPosts))
     .orderBy(desc(topic.lastPostAt), desc(topic.id))
     .limit(limit);
   return rows.map(toSummary);
@@ -238,6 +269,7 @@ export async function searchTopics(
           total: sql`count(*) over ()`.mapWith(Number),
         })
         .from(topic)
+        .leftJoin(episodeTopic, eq(episodeTopic.topicId, topic.id))
         .leftJoin(poll, eq(poll.topicId, topic.id))
         .leftJoin(profile, eq(profile.userId, topic.userId))
         .leftJoin(user, eq(user.id, topic.userId))
@@ -271,6 +303,62 @@ export async function searchTopics(
   };
 }
 
+/** Opens topics for the episodes that don't have one yet. */
+export async function insertEpisodeTopics(airings: Airing[]) {
+  const findMissing = async (db: Db | Tx) => {
+    const ids = [...new Set(airings.map(({ id }) => id))];
+    const rows = await db
+      .select({ id: episodeTopic.mediaId, episode: episodeTopic.episode })
+      .from(episodeTopic)
+      .where(inArray(episodeTopic.mediaId, ids));
+    const known = new Set(rows.map(({ id, episode }) => `${id} ${episode}`));
+    return airings.filter(({ id, episode }) => !known.has(`${id} ${episode}`));
+  };
+  if (airings.length === 0 || (await findMissing(requireDb())).length === 0) {
+    return;
+  }
+  await requireDb().transaction(async (tx) => {
+    // One at a time; visitors come at the same moment.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('episode topics', 0))`,
+    );
+    for (const airing of await findMissing(tx)) {
+      const airedAt = new Date(airing.airingAt * 1000);
+      const [{ topicId }] = await tx
+        .insert(topic)
+        .values({
+          board: "episodes",
+          title: episodeTitle(airing),
+          createdAt: airedAt,
+          lastPostAt: airedAt,
+        })
+        .returning({ topicId: topic.id });
+      await tx.insert(episodeTopic).values({
+        topicId,
+        mediaId: airing.id,
+        episode: airing.episode,
+        cover: airing.coverImage.extraLarge,
+        color: airing.coverImage.color,
+      });
+    }
+  });
+}
+
+/** The topics about an anime's latest episodes, newest first. */
+export async function getEpisodeTopics(mediaId: number, limit: number) {
+  return requireDb()
+    .select({
+      id: topic.id,
+      episode: episodeTopic.episode,
+      posts: TOPIC_FIELDS.posts,
+    })
+    .from(topic)
+    .innerJoin(episodeTopic, eq(episodeTopic.topicId, topic.id))
+    .where(and(eq(episodeTopic.mediaId, mediaId), isNull(topic.removedAt)))
+    .orderBy(desc(episodeTopic.episode))
+    .limit(limit);
+}
+
 /** How many topics each board has. Boards without any are left out. */
 export async function countTopics(): Promise<Map<string, number>> {
   const rows = await requireDb()
@@ -299,8 +387,10 @@ export async function getTopic(id: number): Promise<Topic | null> {
       lastPostAt: topic.lastPostAt,
       hasPoll: TOPIC_FIELDS.hasPoll,
       posts: TOPIC_FIELDS.posts,
+      episode: EPISODE_FIELDS,
     })
     .from(topic)
+    .leftJoin(episodeTopic, eq(episodeTopic.topicId, topic.id))
     .leftJoin(poll, eq(poll.topicId, topic.id))
     .where(and(eq(topic.id, id), isVisible));
   return row ?? null;
@@ -452,12 +542,10 @@ async function refreshLastPost(tx: Tx, topicId: number) {
     .select({ at: max(post.createdAt) })
     .from(post)
     .where(and(eq(post.topicId, topicId), isNull(post.removedAt)));
-  if (newest.at) {
-    await tx
-      .update(topic)
-      .set({ lastPostAt: newest.at })
-      .where(eq(topic.id, topicId));
-  }
+  await tx
+    .update(topic)
+    .set({ lastPostAt: newest.at ?? topic.createdAt })
+    .where(eq(topic.id, topicId));
 }
 
 /** Gives a post exactly these pictures, in this order. */

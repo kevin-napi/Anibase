@@ -6,6 +6,8 @@ export type Board = {
   about: string;
   /** Only moderators start topics here; anyone can reply. */
   isStaffOnly?: boolean;
+  /** The site starts the topics here: see lib/episode-topics.ts. */
+  isAutomatic?: boolean;
 };
 
 /** Ids are in addresses and in the database, so names can change but not ids. */
@@ -16,7 +18,13 @@ export const BOARD_GROUPS: { name: string; boards: Board[] }[] = [
       {
         id: "anime",
         name: "Anime",
-        about: "Series, films, episodes and seasons, old and new.",
+        about: "Series, films and seasons, old and new.",
+      },
+      {
+        id: "episodes",
+        name: "Episodes",
+        about: "New episodes of popular anime, as they air in Japan.",
+        isAutomatic: true,
       },
       {
         id: "manga",

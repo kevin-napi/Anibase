@@ -14,6 +14,18 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M17 18v9l8-4.5z" className="fill-sun" />
     </>
   ),
+  // A clapperboard.
+  episodes: (
+    <>
+      <path d="M5 17h30v15q0 3-3 3H8q-3 0-3-3z" className="fill-ink" />
+      <path d="m4 11 29-7 1.5 6-29 7z" className="fill-white" />
+      <path
+        d="m10.5 9.5 4 4.8 5-1.2-4-4.8zM20.5 7l4 4.8 5-1.2-4-4.8z"
+        className="fill-ink"
+      />
+      <path d="M16 20.5v11l9-5.5z" className="fill-sun" />
+    </>
+  ),
   // An open book with panels.
   manga: (
     <>

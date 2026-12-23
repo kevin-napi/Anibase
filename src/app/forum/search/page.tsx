@@ -132,9 +132,11 @@ async function Results({ searchParams }: Pick<Props, "searchParams">) {
                 </p>
               )}
               <p className="mt-1 text-sm text-muted">
-                {findBoard(topic.board)?.name}, by{" "}
-                {author?.name ?? "someone without a profile"}. {topic.replies}{" "}
-                {topic.replies === 1 ? "reply" : "replies"}, latest{" "}
+                {findBoard(topic.board)?.name}
+                {!topic.episode &&
+                  `, by ${author?.name ?? "someone without a profile"}`}
+                . {topic.replies} {topic.replies === 1 ? "reply" : "replies"},{" "}
+                {topic.episode && topic.replies === 0 ? "aired" : "latest"}{" "}
                 {timeAgo(topic.lastPostAt, now)}
               </p>
             </li>

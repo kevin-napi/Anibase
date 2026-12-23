@@ -88,6 +88,7 @@ export async function startTopic(
     if ("error" in post) return post;
     const poll = input.poll ? parsePoll(input.poll) : null;
     if (poll && "error" in poll) return poll;
+    if (board.isAutomatic) return BAD_REQUEST;
     if (board.isStaffOnly && !(await isModerator(user.id))) {
       return { error: "Only moderators start topics here." };
     }

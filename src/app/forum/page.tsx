@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { BoardIcon } from "@/components/board-icon";
 import { ForumSearch } from "@/components/forum-search";
 import { TopicList } from "@/components/topic-list";
 import { getDb } from "@/db";
+import { openEpisodeTopics } from "@/lib/episode-topics";
 import { BOARD_GROUPS } from "@/lib/forum";
 import { countTopics, getLatestTopics } from "@/lib/forum-data";
 
@@ -45,6 +46,7 @@ export default function ForumPage() {
 async function Forum() {
   await connection();
   if (!getDb()) return <p className="mt-10">The forum isn&apos;t open yet.</p>;
+  after(openEpisodeTopics);
   const [counts, latest] = await Promise.all([
     countTopics(),
     getLatestTopics(LATEST),

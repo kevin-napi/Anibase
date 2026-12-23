@@ -9,6 +9,7 @@ import { TopicList } from "@/components/topic-list";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { findBoard, lastPageOf, pageFrom, TOPICS_PER_PAGE } from "@/lib/forum";
+import { openEpisodeTopics } from "@/lib/episode-topics";
 import { countTopics, getTopics } from "@/lib/forum-data";
 import { isModerator } from "@/lib/report-data";
 
@@ -33,13 +34,15 @@ async function Board({ params, searchParams }: Props) {
   if (!board) notFound();
   await connection();
   if (!getDb()) notFound();
+  if (board.isAutomatic) await openEpisodeTopics();
 
   const [counts, user] = await Promise.all([countTopics(), getCurrentUser()]);
   const lastPage = lastPageOf(counts.get(board.id) ?? 0, TOPICS_PER_PAGE);
   const page = pageFrom((await searchParams).page, lastPage);
   const [topics, canStart] = await Promise.all([
     getTopics(board.id, page),
-    !board.isStaffOnly || (user !== null && isModerator(user.id)),
+    !board.isAutomatic &&
+      (!board.isStaffOnly || (user !== null && isModerator(user.id))),
   ]);
 
   return (

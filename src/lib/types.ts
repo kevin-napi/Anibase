@@ -108,4 +108,6 @@ export type Airing = {
   episode: number;
   isFinale: boolean;
   airingAt: number;
+  /** How many people have the anime on their AniList. */
+  popularity: number;
 };

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -24,7 +25,10 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     url.pathname = `/${NAME}`;
     process.env.DATABASE_URL = url.href;
     process.env.BETTER_AUTH_SECRET = "only for tests";
-    pool = new pg.Pool({ connectionString: url.href });
+    pool = new pg.Pool({
+      connectionString: url.href,
+      application_name: "test",
+    });
     await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
     bans = await import("./ban-data");
     friends = await import("./friend-data");
@@ -376,5 +380,83 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         assert.match(String(results[1].reason), /can't be changed/);
       }
     }
+  });
+
+  test("losing connections doesn't stop the server", async () => {
+    const count = () => forum.countTopics();
+    await count();
+    const cut = () =>
+      pool.query(
+        "select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and application_name <> 'test'",
+      );
+    await cut(); // While they're idle.
+    await setTimeout(200);
+    await count();
+
+    const client = await pool.connect();
+    await client.query("begin");
+    await client.query("lock table post in access exclusive mode");
+    const running = assert.rejects(count());
+    await setTimeout(200);
+    await client.query(
+      "select pg_terminate_backend(pid) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and application_name <> 'test'",
+    );
+    await running;
+    await client.query("rollback");
+    client.release();
+    await count();
+  });
+
+  const airing = (id: number, episode: number, airingAt = 1000) => ({
+    id,
+    title: { romaji: `Show ${id}`, english: null },
+    coverImage: { extraLarge: null, color: null },
+    episode,
+    isFinale: false,
+    airingAt,
+    popularity: 9000,
+  });
+
+  test("every episode gets one topic, even with many visitors", async () => {
+    const week = [airing(1, 5), airing(1, 6, 2000), airing(2, 5)];
+    await Promise.all(
+      Array.from({ length: 6 }, () => forum.insertEpisodeTopics(week)),
+    );
+    await forum.insertEpisodeTopics([...week, airing(2, 6, 3000)]);
+    const topics = await forum.getTopics("episodes", 1);
+    assert.deepEqual(
+      topics.map(({ title, replies }) => [title, replies]),
+      [
+        ["Show 2, episode 6", 0],
+        ["Show 1, episode 6", 0],
+        ["Show 2, episode 5", 0],
+        ["Show 1, episode 5", 0],
+      ],
+    );
+    assert.equal(topics[0].episode?.mediaId, 2);
+    assert.deepEqual(
+      (await forum.getEpisodeTopics(1, 9)).map(({ episode }) => episode),
+      [6, 5],
+    );
+  });
+
+  test("episode topics take replies, and stay away once removed", async () => {
+    await signUp("ann", "discord-1");
+    await forum.insertEpisodeTopics([airing(1, 5)]);
+    const [{ id, lastPostAt }] = await forum.getTopics("episodes", 1);
+    assert.deepEqual(await forum.getLatestTopics(9), []);
+    const reply = await forum.insertReply("ann", id, post("Wow"), []);
+    const [latest] = await forum.getLatestTopics(9);
+    assert.equal(latest.replies, 1);
+    assert.equal(await forum.deletePost("ann", reply), false);
+    assert.deepEqual(await forum.getLatestTopics(9), []);
+    // Back to when it aired.
+    const [{ lastPostAt: after }] = await forum.getTopics("episodes", 1);
+    assert.deepEqual(after, lastPostAt);
+    await assert.rejects(forum.renameTopic("ann", id, "Mine now", false));
+    await forum.setTopicRemoved(id, true);
+    await forum.insertEpisodeTopics([airing(1, 5)]);
+    assert.deepEqual(await forum.getTopics("episodes", 1), []);
+    assert.equal(await forum.getTopic(id), null);
   });
 });

@@ -326,6 +326,24 @@ export const topic = pgTable(
   ],
 );
 
+/** Topics about one episode, which the site opens itself. Nobody owns them. */
+export const episodeTopic = pgTable(
+  "episode_topic",
+  {
+    topicId: integer("topic_id")
+      .primaryKey()
+      .references(() => topic.id, { onDelete: "cascade" }),
+    /** The anime's id on AniList. */
+    mediaId: integer("media_id").notNull(),
+    episode: integer("episode").notNull(),
+    cover: text("cover"),
+    color: text("color"),
+  },
+  (table) => [
+    uniqueIndex("episode_topic_episode_idx").on(table.mediaId, table.episode),
+  ],
+);
+
 export const post = pgTable(
   "post",
   {

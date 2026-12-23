@@ -769,6 +769,7 @@ export async function getSchedule(from: number, to: number): Promise<Airing[]> {
       id: number;
       isAdult: boolean;
       episodes: number | null;
+      popularity: number | null;
       title: Title;
       coverImage: Cover;
     };
@@ -784,7 +785,7 @@ export async function getSchedule(from: number, to: number): Promise<Airing[]> {
           airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
             episode
             airingAt
-            media { id isAdult episodes title { romaji english } coverImage { extraLarge color } }
+            media { id isAdult episodes popularity title { romaji english } coverImage { extraLarge color } }
           }
         }
       }`,
@@ -795,7 +796,16 @@ export async function getSchedule(from: number, to: number): Promise<Airing[]> {
       if (media.isAdult) continue;
       const { id, title, coverImage, episodes } = media;
       const isFinale = episode === episodes;
-      airings.push({ id, title, coverImage, episode, isFinale, airingAt });
+      const popularity = media.popularity ?? 0;
+      airings.push({
+        id,
+        title,
+        coverImage,
+        episode,
+        isFinale,
+        airingAt,
+        popularity,
+      });
     }
     if (!data.Page.pageInfo.hasNextPage) break;
   }
