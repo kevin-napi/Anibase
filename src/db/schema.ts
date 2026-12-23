@@ -292,6 +292,11 @@ export const friendship = pgTable(
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     /** Null while it's still a request. */
     acceptedAt: timestamptz("accepted_at"),
+    /**
+     * When the request was seen by who got it or, once it's accepted, when
+     * that was seen by who asked.
+     */
+    readAt: timestamptz("read_at"),
   },
   (table) => [
     primaryKey({ columns: [table.fromId, table.toId] }),
@@ -482,6 +487,7 @@ export const notificationSettings = pgTable("notification_settings", {
   upcoming: boolean("upcoming").notNull().default(true),
   replies: boolean("replies").notNull().default(true),
   topics: boolean("topics").notNull().default(true),
+  friends: boolean("friends").notNull().default(true),
 });
 
 /** A topic's poll. One each. */

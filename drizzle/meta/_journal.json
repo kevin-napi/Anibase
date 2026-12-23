@@ -127,6 +127,13 @@
       "when": 1798038501751,
       "tag": "0017_topic_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798039144468,
+      "tag": "0018_friend_notifications",
+      "breakpoints": true
     }
   ]
 }

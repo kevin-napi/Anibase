@@ -60,8 +60,6 @@ Ideas for later, in no order:
 - More for Shasho: upcoming anime and events, looking up anime and
   characters, profiles, similarity, and the daily box
 - Posts from X shown on the site
-- A real footer
-- A `robots.txt`, so search engines don't use up AniList's request limit
 - A better profile page, maybe with badges
 - Favorite characters and voice actors
 - Messages between users. How it should work is still open, as this isn't a chat
@@ -119,12 +117,13 @@ show the averages.
 
 ### Notifications
 
-The bell tells people about new forum topics, replies, and planned anime whose
-first episode airs within a day. The anime come from the timetable: the workflow
+The bell tells people about new forum topics, replies, friend requests, and
+planned anime whose first episode airs within a day. The anime come from the timetable: the workflow
 that wakes Shasho makes those notifications too, also without a Discord bot (see
 `src/lib/airing-notices.ts`). Anime that AniList has no airing times for don't
 get any. Topics on the Episodes board, which the site starts itself, don't notify
-anyone. Notifications about anime and new topics are deleted after 30 days.
+anyone. Notifications about anime and new topics are deleted after 30 days. Those
+about friends have no rows of their own: they come from `friendship`.
 
 Each kind has a switch in the account settings. For a new one, add a column to
 `notification_settings` and a line to `SWITCHES` in `src/lib/notifications.ts`,

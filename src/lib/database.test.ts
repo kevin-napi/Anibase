@@ -245,6 +245,58 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     assert.equal(await friends.requestFriend("bob", "ann"), true);
   });
 
+  test("the bell tells about friend requests and accepted ones", async () => {
+    for (const [i, id] of ["ann", "bob", "cat"].entries()) {
+      await signUp(id, `discord-${i}`);
+      await pool.query(
+        "insert into profile (user_id, handle, name) values ($1, $1, $1)",
+        [id],
+      );
+    }
+    const lines = async (id: string) =>
+      (await notices.getNotices(id, 20, new Date())).map(
+        ({ title, text, isUnread }) =>
+          `${title} ${text}${isUnread ? " (new)" : ""}`,
+      );
+    await friends.requestFriend("ann", "bob");
+    await friends.requestFriend("cat", "bob");
+    assert.deepEqual(await lines("ann"), []);
+    assert.equal(await notices.countUnread("bob"), 2);
+    await notices.markFriendsRead("ann"); // Not Ann's to read.
+    assert.equal(await notices.countUnread("bob"), 2);
+    await notices.markAllRead("bob");
+    assert.equal(await notices.countUnread("bob"), 0);
+    assert.deepEqual(await lines("bob"), [
+      "cat wants to be friends",
+      "ann wants to be friends",
+    ]);
+
+    // Asking back accepts too.
+    await friends.acceptFriend("bob", "ann");
+    await friends.requestFriend("bob", "cat");
+    assert.deepEqual(await lines("bob"), []);
+    for (const id of ["ann", "cat"]) {
+      assert.deepEqual(await lines(id), [
+        "bob accepted your friend request (new)",
+      ]);
+      assert.equal(await notices.countUnread(id), 1);
+    }
+
+    await notices.saveSwitch("ann", "friends", false);
+    assert.deepEqual(await lines("ann"), []);
+    assert.equal(await notices.countUnread("ann"), 0);
+    await pool.query(
+      "update friendship set accepted_at = now() - interval '31 days'",
+    );
+    assert.deepEqual(await lines("cat"), []);
+
+    await friends.removeFriend("cat", "bob");
+    await friends.requestFriend("cat", "bob");
+    assert.equal(await notices.countUnread("bob"), 1);
+    await friends.blockPerson("bob", "cat");
+    assert.equal(await notices.countUnread("bob"), 0);
+  });
+
   test("people are found by name or username, closest first", async () => {
     const people = [
       ["ann", "ann", "Anna"],
@@ -811,6 +863,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         upcoming: false,
         replies: true,
         topics: true,
+        friends: true,
       });
       await notify([airing(1, 1, 2)]);
       assert.deepEqual(await lines("ann"), []);

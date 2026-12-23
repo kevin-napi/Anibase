@@ -1,11 +1,6 @@
 import { getCurrentUser } from "@/lib/auth";
 import { withCovers } from "@/lib/notice-covers";
-import {
-  countUnread,
-  getLatest,
-  markAiringsRead,
-  markRead,
-} from "@/lib/notification-data";
+import { countUnread, getLatest, markAllRead } from "@/lib/notification-data";
 
 // For the bell. Not server actions, as those can also reload the page around
 // it, and with that lose what someone is writing.
@@ -29,6 +24,6 @@ export async function GET() {
 export async function POST() {
   const user = await getCurrentUser();
   if (!user) return signedOut();
-  await Promise.all([markRead(user.id), markAiringsRead(user.id)]);
+  await markAllRead(user.id);
   return new Response(null, { status: 204 });
 }

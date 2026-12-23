@@ -16,7 +16,7 @@ export async function withCovers(
   notices: Notice[],
   now: Date,
 ): Promise<Notice[]> {
-  if (notices.every(({ kind }) => kind === "reply")) return notices;
+  if (notices.every(({ kind }) => kind !== "upcoming")) return notices;
   const schedules = await Promise.race([
     Promise.all([load(recentRange(now)), load(scheduleRange(now))]),
     new Promise<[]>((resolve) => setTimeout(() => resolve([]), MAX_WAIT)),
@@ -25,9 +25,9 @@ export async function withCovers(
     schedules.flat().map(({ id, coverImage }) => [id, coverImage]),
   );
   return notices.map((notice) =>
-    notice.kind === "reply"
-      ? notice
-      : { ...notice, cover: covers.get(notice.mediaId) },
+    notice.kind === "upcoming"
+      ? { ...notice, cover: covers.get(notice.mediaId) }
+      : notice,
   );
 }
 

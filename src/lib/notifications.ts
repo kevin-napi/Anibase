@@ -18,6 +18,11 @@ export const SWITCHES = [
     label: "New forum topics",
     about: "When someone starts a topic.",
   },
+  {
+    name: "friends",
+    label: "Friend requests",
+    about: "When someone wants to be friends or accepts your request.",
+  },
 ] as const;
 export type SwitchName = (typeof SWITCHES)[number]["name"];
 export type Switches = Record<SwitchName, boolean>;
@@ -119,7 +124,32 @@ export type AiringNotice = Pick<
   at: Date;
 };
 
-export type Notice = ReplyNotice | AiringNotice;
+/** Someone who asked this person to be friends, or accepted their request. */
+export type FriendItem = {
+  userId: string;
+  name: string;
+  isAccepted: boolean;
+  isUnread: boolean;
+  at: Date;
+};
+
+export type FriendNotice = Pick<FriendItem, "userId" | "isUnread" | "at"> & {
+  kind: "friend";
+  /** Their name. */
+  title: string;
+  /** Goes after the name. */
+  text: string;
+};
+
+export function friendNotice(item: FriendItem): FriendNotice {
+  const { userId, name, isAccepted, isUnread, at } = item;
+  const text = isAccepted
+    ? "accepted your friend request"
+    : "wants to be friends";
+  return { kind: "friend", userId, title: name, text, isUnread, at };
+}
+
+export type Notice = ReplyNotice | AiringNotice | FriendNotice;
 
 export function airingNotice(item: AiringItem, now: Date): AiringNotice {
   const { mediaId, title, isUnread, airsAt, createdAt } = item;
