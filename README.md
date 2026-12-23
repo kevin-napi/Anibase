@@ -65,8 +65,16 @@ Ideas for later, in no order:
 - A better profile page, maybe with badges
 - Notifications in a small window that opens from the bell, instead of a page
 - A small menu that opens from the profile picture: My profile, Friends, etc.
-- Anime and manga pages that help people browse instead of listing everything:
-  rows to slide through, such as popular genres, and genres and themes to pick
+- Anime and manga pages that help people browse instead of listing everything
+  (design agreed, not built):
+  - A ticket for each genre, with its own color and a character who fits, and
+    one for today's full list and filters
+  - Rows to slide through: trending, airing this season, best of all time, and
+    a genre that changes daily
+  - 20 to 30 themes picked by hand from AniList's tags, with friendlier names
+    where it helps ("Cooking" for Food), and a page of all themes by type.
+    Leave out adult and spoiler tags, and anime that a tag barely fits
+  - "Surprise me", which opens a random, well-rated anime
 
 ### Shasho, the Discord bot
 
