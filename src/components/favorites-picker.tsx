@@ -30,6 +30,8 @@ type Props = {
 /** Search for favorites of one kind and put up to five in order. */
 export function FavoritesPicker({ kind, saved, savedIds }: Props) {
   const [chosen, setChosen] = useState(saved);
+  // The same array as `chosen` until something changes here.
+  const [start, setStart] = useState(saved);
   const [before, setBefore] = useState(savedIds);
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<FavoriteOption[]>([]);
@@ -51,7 +53,10 @@ export function FavoritesPicker({ kind, saved, savedIds }: Props) {
       savedIds,
     );
     setBefore(savedIds);
-    setChosen(ids.flatMap((id) => known.get(id) ?? []));
+    setStart(saved);
+    setChosen(
+      chosen === start ? saved : ids.flatMap((id) => known.get(id) ?? []),
+    );
   }
 
   function search() {

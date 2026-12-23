@@ -11,14 +11,14 @@ const TILTS = [
   "-rotate-3",
 ];
 
-/** Two rows of four. Phones show two rows of three. */
+/** Two rows of four. Phones show two rows of three, or three of two. */
 const PLACES = 8;
 
 /** On profiles: the hardest ones they have, then empty places. */
 export function StampRow({ badges }: { badges: Badge[] }) {
   const shown = badges.slice(0, PLACES);
   return (
-    <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4">
+    <div className="grid grid-cols-2 min-[340px]:grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 sm:gap-x-4">
       <ul className="contents">
         {shown.map((badge, index) => (
           <li key={badge.id} className="text-center max-sm:nth-[n+7]:hidden">
