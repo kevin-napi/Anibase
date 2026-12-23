@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Logo } from "@/components/logo";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
-import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
+import { HeaderSearch } from "@/components/header-search";
 import { Town } from "@/components/scenery";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
@@ -21,11 +21,10 @@ export const metadata: Metadata = {
   description: "See what's airing, what's trending and what's coming next.",
 };
 
+/** Characters and voice actors are in the search box, to keep this short. */
 const NAV = [
   { href: "/search", label: "Anime" },
   { href: "/manga", label: "Manga" },
-  { href: "/characters", label: "Characters" },
-  { href: "/voice-actors", label: "Voices" },
   { href: "/calendar", label: "Calendar" },
   { href: "/forum", label: "Forum" },
 ];
@@ -51,20 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               {/* There is no room for the name next to it on small phones. */}
               <span className="max-[390px]:sr-only">Anibase</span>
             </Link>
-            <Form
-              action="/search"
-              role="search"
-              className="order-last w-full sm:order-none sm:w-36 md:w-52 lg:w-36 xl:w-64"
-            >
-              <input
-                type="search"
-                name="q"
-                maxLength={100}
-                aria-label="Search anime"
-                placeholder="Search anime"
-                className="w-full rounded-md bg-panel px-3 py-2 text-fg placeholder:text-muted"
-              />
-            </Form>
+            <HeaderSearch />
             <nav className="order-last flex w-full flex-wrap justify-between gap-x-1.5 text-sm font-semibold sm:justify-start sm:gap-x-6 lg:order-none lg:ml-auto lg:w-auto lg:gap-x-4 xl:gap-x-6">
               {NAV.map((item) => (
                 <Link

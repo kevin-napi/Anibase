@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Paper cut-outs on a 40 by 40 sheet, by board id. */
+/** Paper cut-outs on a 40 by 40 sheet, by board id or place to search. */
 const ICONS: Record<string, ReactNode> = {
   // A television with rabbit ears.
   anime: (
@@ -138,13 +138,77 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M13 31h14v2H13z" className="fill-white" />
     </>
   ),
+  // A magnifying glass.
+  everything: (
+    <>
+      <path
+        d="m25 25 10 10"
+        className="stroke-ink stroke-6 [stroke-linecap:round]"
+      />
+      <circle
+        cx="17"
+        cy="17"
+        r="11"
+        className="fill-white stroke-ink stroke-4"
+      />
+      <path
+        d="M11 17q0-6 6-6"
+        className="fill-none stroke-sun stroke-3 [stroke-linecap:round]"
+      />
+    </>
+  ),
+  // Someone with a fringe.
+  characters: (
+    <>
+      <path d="M4 38q0-14 16-14t16 14z" className="fill-ink" />
+      <circle cx="20" cy="15" r="11" className="fill-white" />
+      <path d="M8 17Q7 3 20 3t12 14q-7-1-10-6-4 6-14 6z" className="fill-ink" />
+      <path d="m15 26 5 6 5-6z" className="fill-sun" />
+    </>
+  ),
+  // A microphone.
+  voices: (
+    <>
+      <path
+        d="M8 18q0 12 12 12t12-12M20 30v7M13 37h14"
+        className="fill-none stroke-ink stroke-3 [stroke-linecap:round]"
+      />
+      <rect x="13" y="2" width="14" height="23" rx="7" className="fill-white" />
+      <path d="M13 14h14v4q0 7-7 7t-7-7z" className="fill-sun" />
+    </>
+  ),
+  // Two speech bubbles.
+  forum: (
+    <>
+      <path
+        d="M5 4h19q4 0 4 4v9q0 4-4 4H13l-7 6v-6q-5 0-5-4V8q0-4 4-4z"
+        className="fill-ink"
+      />
+      <path
+        d="M18 15h17q4 0 4 4v9q0 4-4 4v6l-7-6H18q-4 0-4-4v-9q0-4 4-4z"
+        className="fill-white"
+      />
+      <path
+        d="M20 21h13M20 26h8"
+        className="stroke-sun stroke-3 [stroke-linecap:round]"
+      />
+    </>
+  ),
 };
 
+type Props = { board: string; isSmall?: boolean };
+
 /** The picture next to a board's name. */
-export function BoardIcon({ board }: { board: string }) {
+export function BoardIcon({ board, isSmall }: Props) {
   return (
-    <span className="grid size-13 shrink-0 place-items-center rounded-lg bg-accent">
-      <svg aria-hidden viewBox="0 0 40 40" className="size-9">
+    <span
+      className={`grid shrink-0 place-items-center bg-accent ${isSmall ? "size-8 rounded-md" : "size-13 rounded-lg"}`}
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 40 40"
+        className={isSmall ? "size-5.5" : "size-9"}
+      >
         {ICONS[board]}
       </svg>
     </span>

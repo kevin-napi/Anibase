@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_PAGE, parseFilters, searchHref } from "./search.ts";
+import {
+  findHref,
+  MAX_PAGE,
+  MAX_QUERY,
+  parseFilters,
+  parseQuery,
+  searchHref,
+  sectionOrder,
+} from "./search.ts";
 
 test("valid params become filters", () => {
   assert.deepEqual(
@@ -61,4 +69,33 @@ test("manga search has its own path and formats, and no seasons", () => {
   assert.equal(filters.season, undefined);
   assert.equal(searchHref(filters, "manga"), "/manga?genre=Drama&format=NOVEL");
   assert.equal(parseFilters({ format: "TV" }, "manga").format, undefined);
+});
+
+test("searching everything has its own address, and takes any query", () => {
+  assert.equal(findHref(" re:zero & co "), "/find?q=re%3Azero+%26+co");
+  assert.equal(findHref("a", "/manga"), "/manga?q=a");
+  assert.equal(parseQuery("  one \n piece "), "one piece");
+  assert.equal(parseQuery(["naruto", "bleach"]), "naruto");
+  assert.equal(parseQuery(undefined), "");
+  assert.equal(parseQuery([]), "");
+  assert.equal(parseQuery("x".repeat(500)).length, MAX_QUERY);
+});
+
+test("someone's exact name puts them first, unless it's a title too", () => {
+  const names = {
+    anime: ["Naruto", "Naruto: Shippuden"],
+    manga: ["Naruto"],
+    characters: ["Naruto Uzumaki", "Naruto"],
+    voices: ["Junko Takeuchi"],
+  };
+  const usual = ["anime", "manga", "characters", "voices"];
+  assert.deepEqual(sectionOrder("naruto", names), usual);
+  assert.deepEqual(sectionOrder("nar", names), usual);
+  assert.equal(sectionOrder("uzumaki  naruto", names)[0], "characters");
+  assert.deepEqual(sectionOrder("JUNKO TAKEUCHI", names), [
+    "voices",
+    "anime",
+    "manga",
+    "characters",
+  ]);
 });

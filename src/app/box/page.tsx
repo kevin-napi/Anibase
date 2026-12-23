@@ -104,9 +104,17 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
       <section className="mt-14">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <h2 className="font-display text-2xl font-bold">Your collection</h2>
-          <Link href="/lineup" className="underline hover:text-accent-ink">
-            See who you can get
-          </Link>
+          <p className="flex flex-wrap gap-x-6 gap-y-1">
+            <Link href="/lineup" className="underline hover:text-accent-ink">
+              See who you can get
+            </Link>
+            <Link
+              href="/characters"
+              className="underline hover:text-accent-ink"
+            >
+              Browse all characters
+            </Link>
+          </p>
         </div>
         <Rarities counts={counts} />
         {!collection ? (

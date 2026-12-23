@@ -539,6 +539,48 @@ export const MAX_PEOPLE_PAGE = 5000 / PEOPLE_PER_PAGE;
 
 type PageInfo = { pageInfo: { hasNextPage: boolean } };
 
+type StaffNode = {
+  id: number;
+  name: { full: string };
+  image: { large: string | null };
+  primaryOccupations: string[];
+  languageV2: string | null;
+  characters: { nodes: { id: number }[] };
+};
+
+const STAFF_FIELDS = `
+  id
+  name { full }
+  image { large }
+  primaryOccupations
+  languageV2
+  characters(perPage: 1) { nodes { id } }
+`;
+
+const toCharacters = (nodes: CharacterNode[]): PeopleResults["people"] =>
+  toCandidates(nodes).map(({ id, name, image, series }) => ({
+    id,
+    name,
+    image,
+    note: displayTitle(series),
+  }));
+
+/** Leaves out staff with other jobs. */
+const toVoiceActors = (staff: StaffNode[]): PeopleResults["people"] =>
+  staff
+    .filter(({ primaryOccupations, characters }) =>
+      // Many lesser-known people have no job listed, only roles.
+      primaryOccupations.length > 0
+        ? primaryOccupations.includes("Voice Actor")
+        : characters.nodes.length > 0,
+    )
+    .map(({ id, name, image, languageV2 }) => ({
+      id,
+      name: name.full,
+      image: realPicture(image.large),
+      note: languageV2 ?? "",
+    }));
+
 /** Most favourited first, or the best matches for a name. */
 export async function searchCharacters(
   q: string | undefined,
@@ -560,14 +602,7 @@ export async function searchCharacters(
   );
   if (!data) throw new Error("AniList returned no characters");
   return {
-    people: toCandidates(data.Page.characters).map(
-      ({ id, name, image, series }) => ({
-        id,
-        name,
-        image,
-        note: displayTitle(series),
-      }),
-    ),
+    people: toCharacters(data.Page.characters),
     hasNextPage: page < MAX_PEOPLE_PAGE && data.Page.pageInfo.hasNextPage,
   };
 }
@@ -580,46 +615,85 @@ export async function searchVoiceActors(
   "use cache: remote";
   cacheLife("hours");
 
-  type StaffNode = {
-    id: number;
-    name: { full: string };
-    image: { large: string | null };
-    primaryOccupations: string[];
-    languageV2: string | null;
-    characters: { nodes: { id: number }[] };
-  };
   const data = await query<{ Page: PageInfo & { staff: StaffNode[] } }>(
     `query ($q: String, $page: Int, $sort: [StaffSort]) {
       Page(page: $page, perPage: ${PEOPLE_PER_PAGE}) {
         pageInfo { hasNextPage }
-        staff(search: $q, sort: $sort) {
-          id
-          name { full }
-          image { large }
-          primaryOccupations
-          languageV2
-          characters(perPage: 1) { nodes { id } }
-        }
+        staff(search: $q, sort: $sort) { ${STAFF_FIELDS} }
       }
     }`,
     { q, page, sort: q ? "SEARCH_MATCH" : "FAVOURITES_DESC" },
   );
   if (!data) throw new Error("AniList returned no voice actors");
   return {
-    people: data.Page.staff
-      .filter(({ primaryOccupations, characters }) =>
-        // Many lesser-known people have no job listed, only roles.
-        primaryOccupations.length > 0
-          ? primaryOccupations.includes("Voice Actor")
-          : characters.nodes.length > 0,
-      )
-      .map(({ id, name, image, languageV2 }) => ({
-        id,
-        name: name.full,
-        image: realPicture(image.large),
-        note: languageV2 ?? "",
-      })),
+    people: toVoiceActors(data.Page.staff),
     hasNextPage: page < MAX_PEOPLE_PAGE && data.Page.pageInfo.hasNextPage,
+  };
+}
+
+/** The first few results of one kind, and whether there are more. */
+export type Found<T> = { items: T[]; hasMore: boolean };
+
+export type Everything = {
+  anime: Found<AnimeSummary>;
+  manga: Found<AnimeSummary>;
+  characters: Found<PeopleResults["people"][number]>;
+  voices: Found<PeopleResults["people"][number]>;
+};
+
+/** Searches anime, manga, characters and voice actors in a single request. */
+export async function searchEverything(
+  q: string,
+  limit: number,
+): Promise<Everything> {
+  // Names match case-insensitively, so share cache entries between casings.
+  return cachedEverything(q.toLowerCase(), limit);
+}
+
+async function cachedEverything(q: string, limit: number): Promise<Everything> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  const data = await query<{
+    anime: PageInfo & { media: AnimeSummary[] };
+    manga: PageInfo & { media: AnimeSummary[] };
+    characters: PageInfo & { characters: CharacterNode[] };
+    voices: PageInfo & { staff: StaffNode[] };
+  }>(
+    // More people than are shown, as some get left out.
+    `query ($q: String, $limit: Int) {
+      anime: Page(perPage: $limit) {
+        pageInfo { hasNextPage }
+        media(type: ANIME, isAdult: false, search: $q, sort: POPULARITY_DESC) { ${SUMMARY_FIELDS} }
+      }
+      manga: Page(perPage: $limit) {
+        pageInfo { hasNextPage }
+        media(type: MANGA, isAdult: false, search: $q, sort: POPULARITY_DESC) { ${SUMMARY_FIELDS} }
+      }
+      characters: Page(perPage: 25) {
+        pageInfo { hasNextPage }
+        characters(search: $q, sort: SEARCH_MATCH) { ${CHARACTER_FIELDS} }
+      }
+      voices: Page(perPage: 25) {
+        pageInfo { hasNextPage }
+        staff(search: $q, sort: SEARCH_MATCH) { ${STAFF_FIELDS} }
+      }
+    }`,
+    { q, limit },
+  );
+  if (!data) throw new Error("AniList returned no results");
+  const first = <T>(items: T[], { pageInfo }: PageInfo): Found<T> => ({
+    items: items.slice(0, limit),
+    hasMore: items.length > limit || pageInfo.hasNextPage,
+  });
+  return {
+    anime: first(data.anime.media, data.anime),
+    manga: first(data.manga.media, data.manga),
+    characters: first(
+      toCharacters(data.characters.characters),
+      data.characters,
+    ),
+    voices: first(toVoiceActors(data.voices.staff), data.voices),
   };
 }
 

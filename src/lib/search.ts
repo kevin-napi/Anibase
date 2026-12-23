@@ -116,3 +116,44 @@ export function searchHref(
   const query = params.toString();
   return SEARCH_PATHS[kind] + (query && `?${query}`);
 }
+
+/** Where to search, besides everything at once. */
+export const PLACES = [
+  { id: "anime", label: "Anime", path: SEARCH_PATHS.anime },
+  { id: "manga", label: "Manga", path: SEARCH_PATHS.manga },
+  { id: "characters", label: "Characters", path: "/characters" },
+  { id: "voices", label: "Voices", path: "/voice-actors" },
+  { id: "forum", label: "Forum", path: "/forum/search" },
+] as const;
+
+export const MAX_QUERY = 100;
+
+/** Searches everything at `/find`, or one place at its own page. */
+export const findHref = (q: string, path = "/find") =>
+  `${path}?${new URLSearchParams({ q: q.trim() })}`;
+
+/** A search from the address, which may be anything. */
+export const parseQuery = (value: string | string[] | undefined): string =>
+  String((Array.isArray(value) ? value[0] : value) ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_QUERY);
+
+/** The same for "Naruto Uzumaki" and "uzumaki naruto". */
+const nameKey = (name: string) =>
+  name.toLowerCase().split(/\s+/).filter(Boolean).sort().join(" ");
+
+type Names = Record<"anime" | "manga" | "characters" | "voices", string[]>;
+type Section = keyof Names;
+
+/**
+ * Which results to show first. Anime usually, but someone who types a person's
+ * exact name is looking for that person.
+ */
+export function sectionOrder(q: string, names: Names): Section[] {
+  const isExact = (section: Section) =>
+    names[section].some((name) => nameKey(name) === nameKey(q));
+  const usual: Section[] = ["anime", "manga", "characters", "voices"];
+  const best = usual.find(isExact) ?? "anime";
+  return [best, ...usual.filter((section) => section !== best)];
+}

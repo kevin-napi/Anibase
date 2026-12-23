@@ -60,6 +60,7 @@ Ideas for later, in no order:
 - A page of upcoming anime by season (winter, spring, summer, fall 2027), with
   the ones that have no date yet under "TBA". It replaces the two plain links at
   the top of the calendar.
+- A real footer
 
 ### Testing boxes
 
