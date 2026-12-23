@@ -67,6 +67,11 @@ export async function planToWatch(
     }
     const entry = await getEntry(user.id, mediaId);
     refresh();
+    if (!isPlanned && entry) {
+      return {
+        error: "This one has more on your list. Change it on its page.",
+      };
+    }
     return { entry };
   } catch (error) {
     console.error("Could not plan to watch an anime", error);

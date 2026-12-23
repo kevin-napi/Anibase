@@ -13,7 +13,7 @@ export type Message = {
 
 const COMPONENTS_V2 = 1 << 15;
 /** Only the person who pressed the button sees it. */
-const ONLY_YOU = 1 << 6;
+export const ONLY_YOU = 1 << 6;
 
 const SUN = 0xffd44f;
 const SKY = 0x6fcbf6;

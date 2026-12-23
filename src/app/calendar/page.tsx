@@ -6,7 +6,6 @@ import { LoadError } from "@/components/load-error";
 import { WeekCalendar } from "@/components/week-calendar";
 import { getSchedule } from "@/lib/anilist";
 import { scheduleRange } from "@/lib/calendar";
-import { currentSeason } from "@/lib/format";
 import type { Airing } from "@/lib/types";
 import { comingSeasons, upcomingTitle } from "@/lib/upcoming";
 
@@ -55,7 +54,7 @@ async function Week() {
       >
         <span className="ticket-body flex-1 rounded-l-lg bg-panel px-5 py-3">
           <span className="block font-display text-lg font-bold group-hover:text-accent-ink">
-            {upcomingTitle(comingSeasons(currentSeason(now)))}
+            {upcomingTitle(comingSeasons(now))}
           </span>
           <span className="block text-sm text-muted">
             The next four seasons, and what has no date yet

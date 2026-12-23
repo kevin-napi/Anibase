@@ -18,11 +18,15 @@ import type {
   MediaDetail,
   MediaKind,
   Person,
-  Season,
   Title,
   VoiceActorDetail,
 } from "./types";
-import type { UpcomingAnime, UpcomingGroup } from "./upcoming";
+import {
+  toUpcoming,
+  withoutSeason,
+  type UpcomingGroup,
+  type UpcomingMedia,
+} from "./upcoming";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
 // source can be swapped here. AniList's terms forbid mass collection: fetch on
@@ -161,13 +165,7 @@ export async function getUpcoming(
   "use cache: remote";
   cacheLife("hours");
 
-  type Media = Omit<UpcomingAnime, "studio" | "prequels"> & {
-    season: Season | null;
-    popularity: number | null;
-    studios: { nodes: { name: string }[] };
-    relations: { edges: { relationType: string; node: { id: number } }[] };
-  };
-  type Page = { pageInfo: { hasNextPage: boolean }; media: Media[] };
+  type Page = { pageInfo: { hasNextPage: boolean }; media: UpcomingMedia[] };
   const page = (name: string, filters: string) =>
     `${name}: Page(perPage: ${MAX_IDS}) {
       pageInfo { hasNextPage }
@@ -200,39 +198,22 @@ export async function getUpcoming(
   );
   if (!data) throw new Error("AniList returned no upcoming anime");
 
-  const group = (media: Media[], hasMore: boolean): UpcomingGroup => ({
-    hasMore,
-    anime: media.map((item) => ({
-      id: item.id,
-      title: item.title,
-      coverImage: item.coverImage,
-      format: item.format,
-      startDate: item.startDate,
-      studio: item.studios.nodes[0]?.name ?? null,
-      prequels: item.relations.edges
-        .filter(({ relationType }) => relationType === "PREQUEL")
-        .map(({ node }) => node.id),
-    })),
+  const group = (media: UpcomingMedia[], { pageInfo }: Page) => ({
+    anime: media.map(toUpcoming),
+    hasMore: pageInfo.hasNextPage,
   });
   // AniList can't search for "no season". Asking for dates before the year 1000
   // finds the ones without any date, and the popular ones add those that only
   // have a year.
   const { popular, undated } = data;
-  const seasonless = new Map(
-    [...undated.media, ...popular.media]
-      .filter(({ season }) => !season)
-      .map((item) => [item.id, item]),
-  );
   return {
     seasons: seasons.map((_, i) => {
-      const { media, pageInfo } = data[`season${i}`];
-      return group(media, pageInfo.hasNextPage);
+      const page = data[`season${i}`];
+      return group(page.media, page);
     }),
     undated: group(
-      [...seasonless.values()].sort(
-        (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0),
-      ),
-      undated.pageInfo.hasNextPage,
+      withoutSeason([...undated.media, ...popular.media]),
+      undated,
     ),
   };
 }

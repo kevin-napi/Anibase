@@ -1,6 +1,6 @@
-import { nextSeason, type SeasonOfYear } from "./format.ts";
+import { currentSeason, nextSeason, type SeasonOfYear } from "./format.ts";
 import type { ListEntry } from "./list";
-import type { Cover, Title } from "./types";
+import type { Cover, Season, Title } from "./types";
 
 type FuzzyDate = {
   year: number | null;
@@ -22,12 +22,46 @@ export type UpcomingAnime = {
 /** hasMore when AniList knows of more than we asked for. */
 export type UpcomingGroup = { anime: UpcomingAnime[]; hasMore: boolean };
 
-/** The four seasons after the one we're in. */
-export function comingSeasons(current: SeasonOfYear): SeasonOfYear[] {
-  const seasons = [nextSeason(current)];
+const MONTH = 31 * 86_400_000;
+
+/**
+ * The next four seasons. One that just began still counts for a month, as many
+ * of its anime haven't started yet.
+ */
+export function comingSeasons(now: Date): SeasonOfYear[] {
+  const lastMonth = new Date(now.getTime() - MONTH);
+  const seasons = [nextSeason(currentSeason(lastMonth))];
   while (seasons.length < 4) seasons.push(nextSeason(seasons.at(-1)!));
   return seasons;
 }
+
+/** An upcoming anime the way AniList sends it. */
+export type UpcomingMedia = Omit<UpcomingAnime, "studio" | "prequels"> & {
+  season: Season | null;
+  popularity: number | null;
+  studios: { nodes: { name: string }[] };
+  relations: { edges: { relationType: string; node: { id: number } }[] };
+};
+
+export const toUpcoming = (media: UpcomingMedia): UpcomingAnime => ({
+  id: media.id,
+  title: media.title,
+  coverImage: media.coverImage,
+  format: media.format,
+  startDate: media.startDate,
+  studio: media.studios.nodes[0]?.name ?? null,
+  prequels: media.relations.edges
+    .filter(({ relationType }) => relationType === "PREQUEL")
+    .map(({ node }) => node.id),
+});
+
+/** Each anime without a season once, most popular first. */
+export const withoutSeason = (media: UpcomingMedia[]): UpcomingMedia[] =>
+  [
+    ...new Map(
+      media.filter(({ season }) => !season).map((item) => [item.id, item]),
+    ).values(),
+  ].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
 
 /** "Coming in 2027", unless the seasons span two years. */
 export function upcomingTitle(seasons: SeasonOfYear[]): string {

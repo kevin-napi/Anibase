@@ -74,8 +74,14 @@ test("only takes requests that Discord signed just now", () => {
   assert.equal(isFromDiscord(key, signed("{}"), "{}", now), true);
   assert.equal(isFromDiscord(key, signed("{}"), "{} ", now), false);
   assert.equal(isFromDiscord(key, new Headers(), "{}", now), false);
-  const old = signed("{}", now / 1000 - 600);
-  assert.equal(isFromDiscord(key, old, "{}", now), false);
+  for (const [seconds, isFine] of [
+    [-299, true],
+    [-301, false],
+    [600, false],
+  ] as const) {
+    const headers = signed("{}", now / 1000 + seconds);
+    assert.equal(isFromDiscord(key, headers, "{}", now), isFine, `${seconds}`);
+  }
   const other = generateKeyPairSync("ed25519").publicKey;
   const otherKey = Buffer.from(
     other.export({ format: "jwk" }).x!,
@@ -104,20 +110,30 @@ test("only people who manage the server can make it post", () => {
   assert.equal(answer(command("secrets"), options).later, undefined);
 });
 
-test("posting makes missing roles, and passes over powerful ones", async () => {
-  const existing = [
-    { id: GUILD, name: "@everyone", permissions: "1024", managed: false },
-    { id: "11", name: "Passenger", permissions: "1024", managed: false },
-    { id: "12", name: "New episodes", permissions: "8", managed: false },
-    { id: "13", name: "Events", permissions: "0", managed: true },
-  ];
+const role = (
+  id: string,
+  name: string,
+  permissions = "0",
+  managed = false,
+) => ({
+  id,
+  name,
+  permissions,
+  managed,
+});
+// Members can't do anything until they're Passengers, who can see and write.
+const EVERYONE = role(GUILD, "@everyone");
+const PASSENGER = role("11", "Passenger", String((1 << 10) | (1 << 11)));
+
+test("posting makes the missing roles and keeps the others", async () => {
   let next = 100;
   const calls = fakeDiscord(({ method, path }) => {
     if (path !== `/guilds/${GUILD}/roles`) return {};
-    return method === "GET" ? existing : { id: String(next++) };
+    return method === "GET" ? [EVERYONE, PASSENGER] : { id: String(next++) };
   });
   const { body, later } = answer(command("welcome"), options);
-  assert.equal(body.type, 5);
+  // Discord may refuse other flags here.
+  assert.deepEqual(body, { type: 5, data: { flags: 64 } });
   await later!();
 
   const made = calls.filter(
@@ -143,6 +159,59 @@ test("posting makes missing roles, and passes over powerful ones", async () => {
   assert.match(JSON.stringify(last.body), /Posted!/);
 });
 
+test("posts the rules and the roles, with the right buttons", async () => {
+  const all = [EVERYONE, ...ROLE_NAMES.map((name, i) => role(`${i}`, name))];
+  for (const [message, expected] of [
+    ["rules", ["read:0"]],
+    ["roles", ["toggle:1", "toggle:2", "toggle:3", "toggle:4"]],
+  ] as const) {
+    const calls = fakeDiscord(({ method }) => (method === "GET" ? all : {}));
+    await answer(command(message), options).later!();
+    const posted = calls.find(({ path }) => path === "/channels/5/messages")!;
+    assert.deepEqual(Object.values(buttons(posted.body)), expected);
+    mock.restoreAll();
+  }
+});
+
+test("never hands out a role with power", async () => {
+  const MANAGE_MESSAGES = String(1 << 13);
+  for (const powerful of [
+    role("11", "Passenger", "8"),
+    role("11", "Passenger", MANAGE_MESSAGES),
+    role("11", "Passenger", "0", true),
+  ]) {
+    for (const interaction of [command("welcome"), press("read:11")]) {
+      const calls = fakeDiscord(({ method }) =>
+        method === "GET" ? [EVERYONE, powerful] : {},
+      );
+      await answer(interaction, options).later!();
+      assert.deepEqual(
+        calls.map(({ method }) => method),
+        ["GET", "PATCH"],
+      );
+      assert.match(JSON.stringify(calls[1].body), /more than I should/);
+      mock.restoreAll();
+    }
+  }
+});
+
+test("says so when a role was deleted", async () => {
+  const calls = fakeDiscord(({ method }) =>
+    method === "GET" ? [EVERYONE] : {},
+  );
+  await answer(press("toggle:23"), options).later!();
+  assert.match(JSON.stringify(calls.at(-1)!.body), /role is gone/);
+});
+
+test("does nothing outside of servers", () => {
+  const { body, later } = answer(
+    { ...press("toggle:23"), guild_id: undefined },
+    options,
+  );
+  assert.equal(later, undefined);
+  assert.match(JSON.stringify(body), /only work in servers/);
+});
+
 test("a button turns a role on, and off again", async () => {
   const id = buttons(roles(["21", "22", "23", "24"]))["Events"];
   assert.equal(id, "toggle:23");
@@ -150,19 +219,24 @@ test("a button turns a role on, and off again", async () => {
     [[], "PUT", /Done!/],
     [["23"], "DELETE", /no more news/],
   ] as const) {
-    const calls = fakeDiscord();
+    const calls = fakeDiscord((call) =>
+      call.method === "GET" ? [EVERYONE, role("23", "Events")] : undefined,
+    );
     await answer(press(id, [...mine]), options).later!();
-    assert.equal(calls[0].method, method);
-    assert.equal(calls[0].path, `/guilds/${GUILD}/members/7/roles/23`);
-    assert.match(JSON.stringify(calls[1].body), says);
+    const change = calls.at(-2)!;
+    assert.equal(change.method, method);
+    assert.equal(change.path, `/guilds/${GUILD}/members/7/roles/23`);
+    assert.match(JSON.stringify(calls.at(-1)!.body), says);
     mock.restoreAll();
   }
 });
 
 test("reading the rules gives the passenger role, and never takes it", async () => {
-  const calls = fakeDiscord();
+  const calls = fakeDiscord(({ method }) =>
+    method === "GET" ? [EVERYONE, PASSENGER] : undefined,
+  );
   await answer(press("read:11"), options).later!();
-  assert.equal(calls[0].method, "PUT");
+  assert.equal(calls[1].method, "PUT");
   assert.equal(answer(press("read:11", ["11"]), options).later, undefined);
 });
 
@@ -173,7 +247,9 @@ test("says so when Discord refuses", async () => {
     [500, /delayed/],
   ] as const) {
     const calls = fakeDiscord(({ method }) =>
-      method === "PUT" ? new Response("no", { status }) : {},
+      method === "PUT"
+        ? new Response("no", { status })
+        : [EVERYONE, role("23", "Events")],
     );
     await answer(press("toggle:23"), options).later!();
     assert.match(JSON.stringify(calls.at(-1)!.body), says);
@@ -192,4 +268,25 @@ test("button ids fit what Discord allows, and odd ones do nothing", () => {
   for (const odd of ["", "toggle:", "toggle:1/../2", "read:x", "nope:1"]) {
     assert.equal(readPress(odd), null, odd);
   }
+});
+
+test("the address turns away anything Discord didn't sign", async () => {
+  const { POST } = await import("../app/api/discord/route");
+  const request = () =>
+    new Request("https://anibase.test/api/discord", {
+      method: "POST",
+      body: '{"type":1}',
+      headers: {
+        "x-signature-timestamp": String(Math.floor(Date.now() / 1000)),
+        "x-signature-ed25519": "00".repeat(64),
+      },
+    });
+  assert.equal((await POST(request())).status, 503);
+  const { publicKey } = generateKeyPairSync("ed25519");
+  process.env.DISCORD_BOT_PUBLIC_KEY = Buffer.from(
+    publicKey.export({ format: "jwk" }).x!,
+    "base64url",
+  ).toString("hex");
+  process.env.DISCORD_BOT_TOKEN = "secret";
+  assert.equal((await POST(request())).status, 401);
 });

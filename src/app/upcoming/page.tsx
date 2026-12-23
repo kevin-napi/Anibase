@@ -13,7 +13,7 @@ import {
 import { getDb } from "@/db";
 import { getUpcoming } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
-import { currentSeason, humanize } from "@/lib/format";
+import { humanize } from "@/lib/format";
 import { getEntries } from "@/lib/list-data";
 import { searchHref } from "@/lib/search";
 import type { Season } from "@/lib/types";
@@ -76,7 +76,7 @@ async function loadEntries(ids: number[]): Promise<Entries | null | undefined> {
 async function Upcoming() {
   await connection();
   const now = new Date();
-  const seasons = comingSeasons(currentSeason(now));
+  const seasons = comingSeasons(now);
   let data: Awaited<ReturnType<typeof getUpcoming>>;
   try {
     data = await getUpcoming(seasons);

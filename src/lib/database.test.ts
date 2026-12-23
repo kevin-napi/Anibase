@@ -5,6 +5,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import type { ListEntry } from "./list";
 
 const SERVER = process.env.TEST_DATABASE_URL;
 const NAME = `anibase_test_${randomBytes(6).toString("hex")}`;
@@ -16,6 +17,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let bans: typeof import("./ban-data");
   let friends: typeof import("./friend-data");
   let forum: typeof import("./forum-data");
+  let lists: typeof import("./list-data");
   let reviews: typeof import("./report-data");
 
   before(async () => {
@@ -34,6 +36,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     bans = await import("./ban-data");
     friends = await import("./friend-data");
     forum = await import("./forum-data");
+    lists = await import("./list-data");
     reviews = await import("./report-data");
   });
 
@@ -581,5 +584,30 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     );
     await reviews.reportReview("bob", "ann", 3, "spam");
     assert.equal(await reports(), "24");
+  });
+
+  test("planning to watch never changes an entry with more in it", async () => {
+    await addUser("ann");
+    await addUser("bob");
+    const watching: ListEntry = { status: "watching", score: 7, progress: 3 };
+    const begun: ListEntry = { status: "planning", score: null, progress: 2 };
+    const rated: ListEntry = { status: "planning", score: 9, progress: 0 };
+    await lists.saveEntry("ann", "anime", 1, watching);
+    await lists.saveEntry("ann", "anime", 2, begun);
+    await lists.saveEntry("ann", "anime", 3, rated);
+    for (const id of [1, 2, 3, 4]) await lists.addPlanned("ann", "anime", id);
+    await lists.addPlanned("bob", "anime", 4);
+    const planned: ListEntry = { status: "planning", score: null, progress: 0 };
+    const entries = (user: string) => lists.getEntries(user, [1, 2, 3, 4, 5]);
+    const kept: [number, ListEntry][] = [
+      [1, watching],
+      [2, begun],
+      [3, rated],
+    ];
+    assert.deepEqual(await entries("ann"), new Map([...kept, [4, planned]]));
+
+    for (const id of [1, 2, 3, 4]) await lists.deletePlanned("ann", id);
+    assert.deepEqual(await entries("ann"), new Map(kept));
+    assert.deepEqual(await entries("bob"), new Map([[4, planned]]));
   });
 });

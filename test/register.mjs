@@ -11,6 +11,8 @@ registerHooks({
     if (name === "server-only") {
       return { url: "data:text/javascript,", shortCircuit: true };
     }
+    // Its package.json leaves out how to find this outside of a bundler.
+    if (name === "next/server") return next("next/server.js", context);
     const isOurs = name.startsWith("@/") || name.startsWith(".");
     if (isOurs && context.parentURL?.startsWith(SRC.href)) {
       const url = name.startsWith("@/")

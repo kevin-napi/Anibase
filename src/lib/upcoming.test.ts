@@ -7,7 +7,10 @@ import {
   countdown,
   dateStub,
   upcomingTitle,
+  toUpcoming,
+  withoutSeason,
   type UpcomingAnime,
+  type UpcomingMedia,
 } from "./upcoming.ts";
 
 const date = (
@@ -17,13 +20,15 @@ const date = (
 ) => ({ year, month, day });
 
 test("shows the four seasons after this one", () => {
-  const fromFall = comingSeasons({ season: "FALL", year: 2026 });
+  const fromFall = comingSeasons(new Date("2026-12-23"));
   assert.deepEqual(
     fromFall.map(({ season, year }) => `${season} ${year}`),
     ["WINTER 2027", "SPRING 2027", "SUMMER 2027", "FALL 2027"],
   );
   assert.equal(upcomingTitle(fromFall), "Coming in 2027");
-  const fromWinter = comingSeasons({ season: "WINTER", year: 2027 });
+  // Most of a season starts in its first weeks.
+  assert.deepEqual(comingSeasons(new Date("2027-01-20")), fromFall);
+  const fromWinter = comingSeasons(new Date("2027-02-10"));
   assert.deepEqual(fromWinter.at(-1), { season: "WINTER", year: 2028 });
   assert.equal(upcomingTitle(fromWinter), "Coming up");
 });
@@ -54,6 +59,7 @@ test("finds sequels of what someone watched, best rated first", () => {
   });
   const list = new Map([
     [1, entry("completed")],
+    [11, entry("dropped")],
     [2, entry("completed", 8)],
     [3, entry("watching")],
     [4, entry("dropped", 2)],
@@ -61,7 +67,9 @@ test("finds sequels of what someone watched, best rated first", () => {
     [6, entry("completed", 10)],
     [106, entry("dropped")],
   ]);
-  const anime = [1, 2, 3, 4, 5, 6, 7].map((id) => sequel(100 + id, id));
+  const anime = [1, 2, 3, 4, 5, 6, 7].map((id) =>
+    sequel(100 + id, 10 + id, id),
+  );
   assert.deepEqual(
     comingBack([...anime, sequel(108)], list).map(({ anime, reason }) => [
       anime.id,
@@ -73,4 +81,39 @@ test("finds sequels of what someone watched, best rated first", () => {
       [103, "You're watching the last one"],
     ],
   );
+});
+
+test("reads what AniList sends", () => {
+  const media = (id: number, more: Partial<UpcomingMedia> = {}) =>
+    ({
+      id,
+      season: null,
+      popularity: id,
+      studios: { nodes: [] },
+      relations: { edges: [] },
+      ...more,
+    }) as unknown as UpcomingMedia;
+  assert.deepEqual(
+    withoutSeason([
+      media(1),
+      media(3),
+      media(9, { season: "FALL" }),
+      media(3),
+      media(2, { popularity: null }),
+    ]).map(({ id }) => id),
+    [3, 1, 2],
+  );
+  const edge = (relationType: string, id: number) => ({
+    relationType,
+    node: { id },
+  });
+  const sequel = toUpcoming(
+    media(1, {
+      studios: { nodes: [{ name: "MAPPA" }] },
+      relations: { edges: [edge("SIDE_STORY", 5), edge("PREQUEL", 6)] },
+    }),
+  );
+  assert.deepEqual(sequel.prequels, [6]);
+  assert.equal(sequel.studio, "MAPPA");
+  assert.equal(toUpcoming(media(1)).studio, null);
 });

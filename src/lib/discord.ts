@@ -4,6 +4,7 @@ import {
   canPost,
   COMMANDS,
   note,
+  ONLY_YOU,
   onlyYou,
   POSTS,
   readPress,
@@ -89,6 +90,7 @@ const createApi =
       method,
       headers: {
         Authorization: `Bot ${token}`,
+        "User-Agent": "DiscordBot (https://anibase-brown.vercel.app, 1.0)",
         "Content-Type": "application/json",
       },
       body: body && JSON.stringify(body),
@@ -109,18 +111,46 @@ type Role = {
   managed: boolean;
 };
 
+/** Something that went wrong in a way people can fix. */
+class Problem extends Error {}
+
+// What ordinary members may do: see, read, write, react, listen and speak.
+// https://discord.com/developers/docs/topics/permissions
+const ORDINARY = [
+  0, 6, 9, 10, 11, 14, 15, 16, 18, 20, 21, 25, 26, 31, 32, 35, 36, 37, 38, 39,
+  42, 45, 46, 49, 50,
+].reduce((all, bit) => all | (BigInt(1) << BigInt(bit)), BigInt(0));
+
+const getRoles = (api: Api, guild: string) =>
+  api<Role[]>("GET", `/guilds/${guild}/roles`);
+
+/** Anyone can take these roles, so none may do more than members should. */
+function checkHarmless(
+  { name, permissions, managed }: Role,
+  all: Role[],
+  guild: string,
+) {
+  // Everybody has the role with the server's own id.
+  const everyone = all.find(({ id }) => id === guild)?.permissions ?? "0";
+  const extra = BigInt(permissions) & ~BigInt(everyone) & ~ORDINARY;
+  if (managed || extra !== BigInt(0)) {
+    throw new Problem(
+      `The role **${name}** can do more than I should hand out. A moderator can rename it or take its extra permissions away, then try again.`,
+    );
+  }
+}
+
 /** Finds the roles that Shasho hands out, and makes the missing ones. */
 async function ensureRoles(api: Api, guild: string): Promise<RoleIds> {
-  const existing = await api<Role[]>("GET", `/guilds/${guild}/roles`);
-  // Everybody has the role with the server's own id.
-  const everyone = existing.find(({ id }) => id === guild)?.permissions ?? "0";
-  // Anyone can take these, so a role that can do more than others won't do.
-  const isHarmless = ({ permissions, managed }: Role) =>
-    !managed && (BigInt(permissions) & ~BigInt(everyone)) === BigInt(0);
+  const existing = await getRoles(api, guild);
+  const found = ROLE_NAMES.map((name) =>
+    existing.find((role) => role.name === name),
+  );
+  for (const role of found) if (role) checkHarmless(role, existing, guild);
   const ids: string[] = [];
-  for (const name of ROLE_NAMES) {
+  for (const [i, name] of ROLE_NAMES.entries()) {
     const role =
-      existing.find((role) => role.name === name && isHarmless(role)) ??
+      found[i] ??
       (await api<Role>("POST", `/guilds/${guild}/roles`, {
         name,
         permissions: "0",
@@ -144,9 +174,10 @@ function replyLater(
   work: () => Promise<string>,
 ): Answer {
   return {
-    body: { type: 5, data: { flags: note("").flags } },
+    body: { type: 5, data: { flags: ONLY_YOU } },
     later: async () => {
       const content = await work().catch((error) => {
+        if (error instanceof Problem) return error.message;
         console.error("Shasho could not finish something", error);
         return error instanceof DiscordError && error.status === 403
           ? "I'm not allowed to do that here. A moderator can check that I have **Manage Roles**, that my role is above the ones I hand out, and that I can post in this channel."
@@ -217,6 +248,17 @@ export function answer(
     return reply(note("You're already aboard. Enjoy the ride!"));
   }
   return replyLater(interaction, api, async () => {
+    if (!has) {
+      // The role may have changed since the button was posted.
+      const all = await getRoles(api, guild);
+      const wanted = all.find(({ id }) => id === role);
+      if (!wanted) {
+        throw new Problem(
+          "That role is gone. A moderator can bring it back by using `/post` again.",
+        );
+      }
+      checkHarmless(wanted, all, guild);
+    }
     await api(
       has ? "DELETE" : "PUT",
       `/guilds/${guild}/members/${member.user.id}/roles/${role}`,
