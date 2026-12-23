@@ -231,7 +231,12 @@ export async function getMedia(
     `query ($id: Int, $type: MediaType) {
       Media(id: $id, type: $type, isAdult: false) {
         ${SUMMARY_FIELDS}
+        title { native }
         volumes
+        endDate { year month day }
+        rankings { rank type year season allTime }
+        tags { name rank isGeneralSpoiler isMediaSpoiler isAdult }
+        externalLinks { url site type language color icon notes isDisabled }
         staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }
         status
         duration

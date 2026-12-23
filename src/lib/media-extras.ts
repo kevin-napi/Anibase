@@ -1,0 +1,114 @@
+import type { MediaDetail } from "./types";
+
+type Link = MediaDetail["externalLinks"][number];
+
+/** The two best places it holds, one for its score and one for its fans. */
+export function bestRankings(
+  rankings: MediaDetail["rankings"],
+): { rank: number; what: string; when: string }[] {
+  return (["RATED", "POPULAR"] as const).flatMap((type) => {
+    const good = rankings.filter(
+      (item) => item.type === type && item.rank <= 100,
+    );
+    const best =
+      good.find((item) => item.allTime) ??
+      good.find((item) => !item.season) ??
+      good[0];
+    if (!best) return [];
+    const season = best.season
+      ? best.season.charAt(0) + best.season.slice(1).toLowerCase()
+      : null;
+    return {
+      rank: best.rank,
+      what: type === "RATED" ? "Highest rated" : "Most popular",
+      when: best.allTime
+        ? "of all time"
+        : `of ${[season, best.year].filter(Boolean).join(" ")}`,
+    };
+  });
+}
+
+const LANGUAGES = [null, "English", "Japanese"];
+
+/**
+ * Links that work, are safe to follow, and lead to pages in English or
+ * Japanese. AniList's users add these.
+ */
+export function usefulLinks(links: Link[]): {
+  watch: Link[];
+  official: Link[];
+} {
+  const useful = links
+    .filter(
+      ({ url, language, isDisabled }) =>
+        /^https?:\/\//i.test(url ?? "") &&
+        LANGUAGES.includes(language) &&
+        !isDisabled,
+    )
+    .toSorted(
+      (a, b) => LANGUAGES.indexOf(a.language) - LANGUAGES.indexOf(b.language),
+    );
+  return {
+    watch: useful.filter(({ type }) => type === "STREAMING"),
+    official: useful.filter(({ type }) => type !== "STREAMING"),
+  };
+}
+
+/** What tells a link apart from others to the same site: "Japanese". */
+export function linkDetail(link: Link, links: Link[]): string | null {
+  const same = links.filter(({ site }) => site === link.site);
+  if (same.length < 2) return null;
+  return link.notes || link.language;
+}
+
+const MAX_TAGS = 8;
+
+/** What the story is about, without giving it away. */
+export const storyTags = (tags: MediaDetail["tags"]): string[] =>
+  tags
+    .filter(
+      (tag) =>
+        !tag.isMediaSpoiler &&
+        !tag.isGeneralSpoiler &&
+        !tag.isAdult &&
+        tag.rank >= 60,
+    )
+    .toSorted((a, b) => b.rank - a.rank)
+    .slice(0, MAX_TAGS)
+    .map(({ name }) => name);
+
+type FuzzyDate = MediaDetail["startDate"];
+
+function monthOf({ year, month }: FuzzyDate): string | null {
+  if (!year) return null;
+  if (!month) return String(year);
+  const name = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  }).format(Date.UTC(2000, month - 1));
+  return `${name} ${year}`;
+}
+
+/** "Sep 2023 – Mar 2024", or "Since Oct 1999" while it's running. */
+export function runDates({
+  startDate,
+  endDate,
+  status,
+}: Pick<MediaDetail, "startDate" | "endDate" | "status">): string | null {
+  const start = monthOf(startDate);
+  const end = monthOf(endDate);
+  if (!start) return null;
+  if (end && end !== start) return `${start} – ${end}`;
+  return status === "RELEASING" && !end ? `Since ${start}` : start;
+}
+
+/** What a clock counting down shows. All zero once it's over. */
+export function countdown(airingAt: number, now: number) {
+  const left = Math.max(0, airingAt - Math.floor(now / 1000));
+  return {
+    days: Math.floor(left / 86_400),
+    hours: Math.floor(left / 3600) % 24,
+    min: Math.floor(left / 60) % 60,
+    sec: left % 60,
+  };
+}

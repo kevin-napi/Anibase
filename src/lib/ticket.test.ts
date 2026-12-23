@@ -54,7 +54,7 @@ test("source credits read naturally and skip unknown sources", () => {
 
 test("an anime page's stub fits where the show is in its run", () => {
   const stub = (values: Partial<MediaDetail>) =>
-    Object.values(detailStub({ ...anime({}), ...values } as MediaDetail, 0));
+    Object.values(detailStub({ ...anime({}), ...values } as MediaDetail));
   const next = { episode: 1, airingAt: 3600 };
   assert.deepEqual(
     stub({
@@ -64,11 +64,11 @@ test("an anime page's stub fits where the show is in its run", () => {
     }),
     ["January", "9", "2027"],
   );
-  assert.deepEqual(stub({ status: "RELEASING", nextAiringEpisode: next }), [
-    "Episode",
-    "1",
-    "in 1h 0m",
-  ]);
+  // Its page counts down to the next episode elsewhere.
+  assert.deepEqual(
+    stub({ status: "RELEASING", nextAiringEpisode: next, averageScore: 70 }),
+    ["AniList score", "70%", "Releasing"],
+  );
   assert.deepEqual(stub({ status: "FINISHED", averageScore: 86 }), [
     "AniList score",
     "86%",

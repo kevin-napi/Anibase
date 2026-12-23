@@ -30,6 +30,7 @@ export type AnimePreview = AnimeSummary &
 
 /** An anime or manga page. Fields that only fit the other kind are empty. */
 export type MediaDetail = AnimeSummary & {
+  title: Title & { native: string | null };
   volumes: number | null;
   staff: { edges: { role: string; node: { name: { full: string } } }[] };
   status: string | null;
@@ -37,6 +38,32 @@ export type MediaDetail = AnimeSummary & {
   popularity: number | null;
   source: string | null;
   startDate: { year: number | null; month: number | null; day: number | null };
+  endDate: { year: number | null; month: number | null; day: number | null };
+  rankings: {
+    rank: number;
+    type: "RATED" | "POPULAR";
+    year: number | null;
+    season: Season | null;
+    allTime: boolean | null;
+  }[];
+  tags: {
+    name: string;
+    /** How well it fits, in percent. */
+    rank: number;
+    isGeneralSpoiler: boolean;
+    isMediaSpoiler: boolean;
+    isAdult: boolean;
+  }[];
+  externalLinks: {
+    url: string | null;
+    site: string;
+    type: "INFO" | "STREAMING" | "SOCIAL";
+    language: string | null;
+    color: string | null;
+    icon: string | null;
+    notes: string | null;
+    isDisabled: boolean | null;
+  }[];
   studios: { nodes: { id: number; name: string }[] };
   trailer: { id: string | null; site: string | null } | null;
   characters: {

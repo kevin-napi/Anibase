@@ -67,10 +67,9 @@ export function premiereStub({
   };
 }
 
-/** An anime page's stub: the premiere, the next episode, or else the score. */
-export function detailStub(anime: MediaDetail, now?: number): Stub {
+/** An anime page's stub: the premiere, or once it's out, the score. */
+export function detailStub(anime: MediaDetail): Stub {
   if (anime.status === "NOT_YET_RELEASED") return premiereStub(anime);
-  if (anime.nextAiringEpisode) return airingStub(anime, now);
   return scoreStub(anime);
 }
 

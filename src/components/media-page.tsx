@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { EpisodeTopics } from "@/components/episode-topics";
@@ -9,6 +8,7 @@ import { FoldedList } from "@/components/folded-list";
 import { GenrePills } from "@/components/genre-pills";
 import { ListPanel } from "@/components/list-panel";
 import { LoadError } from "@/components/load-error";
+import { MediaExtras, MediaFacts } from "@/components/media-sidebar";
 import { Reviews } from "@/components/reviews";
 import { Synopsis } from "@/components/synopsis";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
@@ -127,28 +127,24 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
               </div>
             </div>
           </TicketBody>
-          <Suspense
-            fallback={
-              <TicketStub
-                stub={{ top: "", main: "", bottom: "" }}
-                className="min-h-11 lg:w-40"
-              />
-            }
-          >
-            <DetailStub kind={kind} anime={anime} />
-          </Suspense>
+          <TicketStub
+            stub={kind === "anime" ? detailStub(anime) : scoreStub(anime)}
+            className="lg:w-40"
+          />
         </div>
 
-        <div className="mt-5 grid gap-x-6 gap-y-5 md:grid-cols-[210px_1fr] md:grid-rows-[auto_1fr]">
-          <div className="min-w-0 md:col-start-2">
+        {/* Two columns that each stack on their own. Phones mix them, so that
+            the extras come last there. */}
+        <div className="mt-5 flow-root space-y-5 md:space-y-0">
+          <div className={RIGHT}>
             <Suspense fallback={<div className="h-28" />}>
               <ListPanel kind={kind} media={anime} />
             </Suspense>
           </div>
-          <div className="min-w-0 md:col-start-1 md:row-span-2 md:row-start-1">
-            <Facts kind={kind} anime={anime} />
+          <div className={LEFT}>
+            <MediaFacts kind={kind} media={anime} />
           </div>
-          <div className="min-w-0 space-y-7 md:col-start-2">
+          <div className={`${RIGHT} space-y-7`}>
             <Related edges={anime.relations.edges} />
             <Characters edges={anime.characters.edges} />
             {kind === "anime" && (
@@ -163,74 +159,19 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
               <Reviews kind={kind} media={anime} searchParams={searchParams} />
             </Suspense>
           </div>
+          <div className={LEFT}>
+            <MediaExtras kind={kind} media={anime} />
+          </div>
         </div>
       </div>
     </article>
   );
 }
 
-async function DetailStub({
-  kind,
-  anime,
-}: {
-  kind: MediaKind;
-  anime: MediaDetail;
-}) {
-  // Countdowns depend on the current time, so they can't be prerendered.
-  if (anime.nextAiringEpisode) await connection();
-  return (
-    <TicketStub
-      stub={kind === "anime" ? detailStub(anime) : scoreStub(anime)}
-      className="lg:w-40"
-    />
-  );
-}
-
-function Facts({ kind, anime }: { kind: MediaKind; anime: MediaDetail }) {
-  const authors =
-    kind === "manga"
-      ? anime.staff.edges
-          .filter(({ role }) => /^(story|art|original creator)/i.test(role))
-          .map(({ node }) => node.name.full)
-      : [];
-  const facts: [string, string | number | null | undefined][] = [
-    ["AniList score", anime.averageScore && `${anime.averageScore}%`],
-    ["Format", anime.format && humanize(anime.format)],
-    ["Status", anime.status && humanize(anime.status)],
-    ["Episodes", anime.episodes],
-    ["Chapters", anime.chapters],
-    ["Volumes", anime.volumes],
-    ["Episode length", anime.duration && `${anime.duration} min`],
-    [
-      "Season",
-      anime.season &&
-        anime.seasonYear &&
-        `${humanize(anime.season)} ${anime.seasonYear}`,
-    ],
-    ["Author", authors.join(", ")],
-    ["Started", kind === "manga" ? anime.startDate.year : null],
-    ["Studio", anime.studios.nodes.map((studio) => studio.name).join(", ")],
-    ["Source", anime.source && humanize(anime.source)],
-    ["On lists", anime.popularity?.toLocaleString("en-US")],
-  ];
-  return (
-    <dl className="grid grid-cols-2 gap-x-4 min-[360px]:grid-cols-3 gap-y-2.5 rounded-lg bg-panel p-4 text-sm shadow-[0_3px_0_var(--color-line)] md:block md:space-y-1.5">
-      {facts.map(
-        ([label, value]) =>
-          value && (
-            <div key={label} className="md:flex md:justify-between md:gap-3">
-              <dt className="shrink-0 text-muted">{label}</dt>
-              <dd className="font-semibold wrap-anywhere md:text-right">
-                {value}
-              </dd>
-            </div>
-          ),
-      )}
-    </dl>
-  );
-}
-
 const HEADING = "mb-3 font-display text-xl font-bold";
+const LEFT = "md:float-left md:clear-left md:mb-4 md:w-59";
+const RIGHT =
+  "md:float-right md:clear-right md:mb-5 md:w-[calc(100%-var(--spacing)*65)]";
 const TILES = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const TILE =
   "group relative flex overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]";
