@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { deleteEpisodeChannel, saveEpisodeChannel } from "@/lib/discord-data";
+import { latestEpisode } from "@/lib/timetable";
 import { answer, isFromDiscord, type Interaction } from "@/lib/discord";
 
 /** Where Discord tells us what people press and type: see lib/shasho.ts. */
@@ -13,11 +14,24 @@ export async function POST(request: Request) {
     return new Response("Not signed by Discord", { status: 401 });
   }
 
+  const site = new URL(request.url).origin;
   const interaction: Interaction = JSON.parse(body);
   const { body: reply, later } = answer(interaction, {
-    site: new URL(request.url).origin,
+    site,
     botToken: DISCORD_BOT_TOKEN,
-    channels: { save: saveEpisodeChannel, remove: deleteEpisodeChannel },
+    channels: {
+      save: saveEpisodeChannel,
+      remove: deleteEpisodeChannel,
+      latest: async () => {
+        // Hardly ever needed, so it doesn't slow down everything else.
+        const { getSchedule } = await import("@/lib/anilist");
+        return latestEpisode({
+          site,
+          botToken: DISCORD_BOT_TOKEN,
+          getSchedule,
+        });
+      },
+    },
   });
   if (later) {
     after(() =>

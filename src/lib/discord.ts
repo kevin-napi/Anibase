@@ -12,7 +12,9 @@ import {
   roles,
   rules,
   welcome,
+  testEpisode,
   type Message,
+  type NewEpisode,
   type Post,
   type RoleIds,
 } from "./shasho.ts";
@@ -214,30 +216,36 @@ export type EpisodeChannels = {
   save: (guild: string, channel: string, role: string) => Promise<void>;
   /** False if there was none. */
   remove: (guild: string) => Promise<boolean>;
+  /** What aired last, to show what an announcement looks like. */
+  latest: () => Promise<NewEpisode | undefined>;
 };
 
-async function startEpisodes(
-  { app_permissions = "0" }: Interaction,
-  api: Api,
-  channels: EpisodeChannels,
-  guild: string,
-  channel: string,
-): Promise<string> {
-  const has = (bit: number) =>
-    [bit, ADMINISTRATOR].some(
-      (bit) =>
-        (BigInt(app_permissions) >> BigInt(bit)) % BigInt(2) !== BigInt(0),
-    );
-  const missing = NEEDED.filter(([bit]) => !has(bit));
+const isAllowed = ({ app_permissions = "0" }: Interaction, bit: number) =>
+  [bit, ADMINISTRATOR].some(
+    (bit) => (BigInt(app_permissions) >> BigInt(bit)) % BigInt(2) !== BigInt(0),
+  );
+
+function checkCanPost(interaction: Interaction) {
+  const missing = NEEDED.filter(([bit]) => !isAllowed(interaction, bit));
   if (missing.length > 0) {
     throw new Problem(
       `I can't post in this channel yet. In its settings, under Permissions, turn on ${missing.map(([, name]) => `**${name}**`).join(" and ")} for me, then try again.`,
     );
   }
+}
+
+async function startEpisodes(
+  interaction: Interaction,
+  api: Api,
+  channels: EpisodeChannels,
+  guild: string,
+  channel: string,
+): Promise<string> {
+  checkCanPost(interaction);
   const { pings } = await ensureRoles(api, guild);
   await channels.save(guild, channel, pings[0]);
   const done = `All set! From now on I'll announce new episodes here, for <@&${pings[0]}>.`;
-  return has(MENTION_ROLES)
+  return isAllowed(interaction, MENTION_ROLES)
     ? done
     : `${done}\n\nOne thing left: I'm not allowed to notify that role yet. In this channel's settings, under Permissions, turn on **Mention @\u200beveryone, @\u200bhere, and All Roles** for me. Nobody else needs it.`;
 }
@@ -275,13 +283,23 @@ export function answer(
   }
   if (type === 2 && data?.name === "episodes" && channel) {
     const wanted = data.options?.[0]?.name;
-    if (wanted === "start" && [10, 11, 12].includes(channel.type ?? 0)) {
+    if (wanted !== "stop" && [10, 11, 12].includes(channel.type ?? 0)) {
       return reply(note("Use that in a normal channel, not in a thread."));
     }
     if (wanted === "start") {
       return replyLater(interaction, api, () =>
         startEpisodes(interaction, api, channels, guild, channel.id),
       );
+    }
+    if (wanted === "test") {
+      return replyLater(interaction, api, async () => {
+        checkCanPost(interaction);
+        const episode = await channels.latest();
+        if (!episode) return "Nothing aired lately, so I have no example.";
+        const path = `/channels/${channel.id}/messages`;
+        await api("POST", path, testEpisode(site, episode));
+        return "Posted a test! Nobody was notified.";
+      });
     }
     if (wanted === "stop") {
       return replyLater(interaction, api, async () =>

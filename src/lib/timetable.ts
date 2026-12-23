@@ -65,6 +65,38 @@ export async function announceEpisodes({
   ).filter(isNews);
   if (airings.length === 0) return 0;
 
+  const episodes = await prepare(airings, site, botToken);
+  const api = createApi(botToken);
+  let count = 0;
+  for (const channel of channels) {
+    try {
+      count += await announceIn(channel, episodes, site, api);
+    } catch (error) {
+      // Others still get theirs.
+      console.error(`Could not announce in ${channel.channelId}`, error);
+    }
+  }
+  return count;
+}
+
+/** The episode that aired last, for a test. */
+export async function latestEpisode({
+  site,
+  botToken,
+  getSchedule,
+  now = new Date(),
+}: Omit<Options, "getFreshSchedule">): Promise<NewEpisode | undefined> {
+  const { from, to } = recentRange(now);
+  const last = dueEpisodes(await getSchedule(from, to), now).at(-1);
+  return last && (await prepare([last], site, botToken))[0];
+}
+
+/** Finds or makes what announcements link to and show. */
+async function prepare(
+  airings: Airing[],
+  site: string,
+  botToken: string,
+): Promise<NewEpisode<Airing>[]> {
   // They link to the forum, which otherwise waits for a visitor.
   await insertEpisodeTopics(airings).catch((error) =>
     console.error("Could not open topics for Shasho", error),
@@ -82,17 +114,7 @@ export async function announceEpisodes({
         Date.now() < deadline && (await isDrawn(picture)) ? picture : undefined,
     });
   }
-  const api = createApi(botToken);
-  let count = 0;
-  for (const channel of channels) {
-    try {
-      count += await announceIn(channel, episodes, site, api);
-    } catch (error) {
-      // Others still get theirs.
-      console.error(`Could not announce in ${channel.channelId}`, error);
-    }
-  }
-  return count;
+  return episodes;
 }
 
 /** Draws a ticket ahead of Discord, which gives up on slow pictures. */
@@ -185,14 +207,18 @@ async function isGone(
   );
 }
 
+type Command = { name: string; options?: { name: string }[] };
+const outline = ({ name, options = [] }: Command) =>
+  [name, ...options.map((option) => option.name)].join(" ");
+
 /** Teaches Discord new commands, so nobody has to after an update. */
 export async function addMissingCommands(botToken: string) {
   const api = createApi(botToken);
   const { id } = await api<{ id: string }>("GET", "/applications/@me");
   const path = `/applications/${id}/commands`;
-  const known = await api<{ name: string }[]>("GET", path);
-  const names = new Set(known.map(({ name }) => name));
-  if (COMMANDS.some(({ name }) => !names.has(name))) {
+  const known = await api<Command[]>("GET", path);
+  const have = new Set(known.map(outline));
+  if (COMMANDS.some((command) => !have.has(outline(command)))) {
     await api("PUT", path, COMMANDS);
   }
 }

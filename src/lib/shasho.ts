@@ -181,6 +181,18 @@ export type NewEpisode<
   picture: string | undefined;
 };
 
+/** Shows moderators what announcements look like, without notifying anyone. */
+export function testEpisode(site: string, episode: NewEpisode): Message {
+  const announcement = newEpisodes(site, [episode]);
+  return {
+    ...announcement,
+    components: [
+      text("**This is a test.** New episodes will look like this."),
+      ...announcement.components,
+    ],
+  };
+}
+
 /** Discord takes 40 components in a message, and an episode uses 6. */
 export const EPISODES_PER_MESSAGE = 6;
 
@@ -281,6 +293,11 @@ export const COMMANDS = [
         description: "Announce new episodes in this channel from now on",
       },
       { type: 1, name: "stop", description: "Stop announcing new episodes" },
+      {
+        type: 1,
+        name: "test",
+        description: "Post the latest episode here as a test",
+      },
     ],
   },
 ];

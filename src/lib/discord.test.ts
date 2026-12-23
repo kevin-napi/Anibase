@@ -17,9 +17,20 @@ import {
 } from "./shasho.ts";
 import { isSigned, ticketPath } from "./ticket-picture.ts";
 
+const EPISODE = {
+  airing: {
+    id: 1,
+    title: { english: "Frieren", romaji: null },
+    episode: 12,
+    isFinale: false,
+  },
+  topicId: 3,
+  picture: "https://anibase.test/ticket.png",
+};
 const channels = {
   save: mock.fn<EpisodeChannels["save"]>(async () => {}),
   remove: mock.fn<EpisodeChannels["remove"]>(async () => true),
+  latest: mock.fn<EpisodeChannels["latest"]>(async () => EPISODE),
 };
 const options = {
   site: "https://anibase.test",
@@ -312,7 +323,11 @@ test("the address turns away anything Discord didn't sign", async () => {
   assert.equal((await POST(request())).status, 401);
 });
 
-const episodes = (what: "start" | "stop", mine: number, theirs = "32") => ({
+const episodes = (
+  what: "start" | "stop" | "test",
+  mine: number,
+  theirs = "32",
+) => ({
   ...command("", theirs),
   app_permissions: String(mine),
   data: { name: "episodes", options: [{ name: what }] },
@@ -342,13 +357,37 @@ test("/episodes start remembers the channel, if Shasho can post there", async ()
   }
 });
 
-test("/episodes start wants a normal channel", () => {
-  const { body, later } = answer(
-    { ...episodes("start", ADMIN), channel: { id: "5", type: 11 } },
-    options,
+test("/episodes start and test want a normal channel", () => {
+  for (const what of ["start", "test"] as const) {
+    const { body, later } = answer(
+      { ...episodes(what, ADMIN), channel: { id: "5", type: 11 } },
+      options,
+    );
+    assert.equal(later, undefined);
+    assert.match(JSON.stringify(body), /not in a thread/);
+  }
+});
+
+test("/episodes test posts an example that notifies nobody", async () => {
+  let calls = fakeDiscord(() => ({}));
+  await answer(episodes("test", VIEW | SEND | MENTION), options).later!();
+  assert.equal(calls[0].path, "/channels/5/messages");
+  const sent = calls[0].body as ReturnType<typeof newEpisodes>;
+  assert.deepEqual(sent.allowed_mentions, { parse: [] });
+  assert.match(JSON.stringify(sent), /This is a test.*Frieren, episode 12/);
+  assert.match(JSON.stringify(calls[1].body), /Posted a test/);
+
+  mock.restoreAll();
+  calls = fakeDiscord(() => ({}));
+  await answer(episodes("test", VIEW), options).later!();
+  channels.latest.mock.mockImplementationOnce(async () => undefined);
+  await answer(episodes("test", ADMIN), options).later!();
+  assert.deepEqual(
+    calls.map(({ method }) => method),
+    ["PATCH", "PATCH"],
   );
-  assert.equal(later, undefined);
-  assert.match(JSON.stringify(body), /not in a thread/);
+  assert.match(JSON.stringify(calls[0].body), /Send Messages/);
+  assert.match(JSON.stringify(calls[1].body), /Nothing aired/);
 });
 
 test("ticket pictures only come with our signature", () => {
@@ -363,7 +402,7 @@ test("/episodes stop forgets the channel, and members can't use either", async (
   fakeDiscord();
   await answer(episodes("stop", VIEW), options).later!();
   assert.deepEqual(channels.remove.mock.calls[0].arguments, [GUILD]);
-  for (const what of ["start", "stop"] as const) {
+  for (const what of ["start", "stop", "test"] as const) {
     const { body, later } = answer(episodes(what, ADMIN, "2048"), options);
     assert.equal(later, undefined);
     assert.match(JSON.stringify(body), /manage the server/);

@@ -6,6 +6,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import type { ListEntry } from "./list";
+import { COMMANDS } from "./shasho";
 import type { Airing } from "./types";
 
 const SERVER = process.env.TEST_DATABASE_URL;
@@ -831,8 +832,10 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
 
     test("teaches Discord only the commands it doesn't know", async () => {
       for (const [known, puts] of [
-        [["post"], 1],
-        [["post", "episodes"], 0],
+        [[{ name: "post", options: [{ name: "message" }] }], 1],
+        // An older version, without everything that /episodes can do.
+        [[COMMANDS[0], { name: "episodes", options: [{ name: "start" }] }], 1],
+        [COMMANDS, 0],
       ] as const) {
         const methods: string[] = [];
         mock.restoreAll();
@@ -841,11 +844,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
           "fetch",
           async (url: string, init: RequestInit) => {
             methods.push(init.method!);
-            return Response.json(
-              url.endsWith("/@me")
-                ? { id: "1" }
-                : known.map((name) => ({ name })),
-            );
+            return Response.json(url.endsWith("/@me") ? { id: "1" } : known);
           },
         );
         await timetable.addMissingCommands("secret");
@@ -876,6 +875,22 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       await start("a");
       assert.equal(await discord.deleteEpisodeChannel("a", "old"), false);
       assert.equal(await discord.deleteEpisodeChannel("a", "a-news"), true);
+    });
+
+    test("a test shows what aired last, and doesn't count", async () => {
+      await start("a");
+      const sent = fakeDiscord();
+      const airings = [airing(1, 30), airing(2, 13), airing(3, -1)];
+      const latest = await timetable.latestEpisode({
+        site: "https://anibase.test",
+        botToken: "secret",
+        getSchedule: async () => airings,
+        now,
+      });
+      assert.equal(latest?.airing.id, 2);
+      assert.ok(latest?.topicId && latest.picture);
+      assert.equal(await announce([airing(2, 1)]), 1);
+      assert.equal(sent.length, 1);
     });
 
     test("forgets servers that Shasho was removed from", async () => {
