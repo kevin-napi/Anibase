@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { mediaLength, UNITS } from "@/lib/list";
+import { isUnreleased, mediaLength, UNITS } from "@/lib/list";
 import { getCommunityScore, getEntry } from "@/lib/list-data";
 import { getDb } from "@/db";
 import { communityStub } from "@/lib/ticket";
@@ -28,6 +28,7 @@ export async function ListPanel({ kind, media }: Props) {
     return null;
   }
   const [community, entry] = data;
+  const unreleased = isUnreleased(media);
 
   return (
     <section aria-label="Your list" className={`${TICKET} mb-5`}>
@@ -39,23 +40,28 @@ export async function ListPanel({ kind, media }: Props) {
               mediaId={media.id}
               length={mediaLength(kind, media)}
               saved={entry}
+              unreleased={unreleased}
             />
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p>
-                Keep track of your {UNITS[kind].unit}s and give this a rating.
+                {unreleased
+                  ? "This isn't out yet. Put it on your list so you don't forget it."
+                  : `Keep track of your ${UNITS[kind].unit}s and give this a rating.`}
               </p>
               <Link
                 href={`/sign-in?next=/${kind}/${media.id}`}
                 className="inline-block rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page"
               >
-                Sign in to rate and track this
+                {unreleased
+                  ? "Sign in to add this to your list"
+                  : "Sign in to rate and track this"}
               </Link>
             </div>
           )}
         </div>
       </TicketBody>
-      <TicketStub stub={communityStub(community)} />
+      <TicketStub stub={communityStub(unreleased ? null : community)} />
     </section>
   );
 }

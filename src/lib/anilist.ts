@@ -351,6 +351,7 @@ export async function findAmong(
 type MalMatch = {
   id: number;
   idMal: number;
+  status: string | null;
   episodes: number | null;
   chapters: number | null;
 };
@@ -366,7 +367,7 @@ export async function getMediaByMalIds(
   const data = await query<{ Page: { media: MalMatch[] } }>(
     `query ($ids: [Int], $type: MediaType, $perPage: Int) {
       Page(perPage: $perPage) {
-        media(idMal_in: $ids, type: $type, isAdult: false) { id idMal episodes chapters }
+        media(idMal_in: $ids, type: $type, isAdult: false) { id idMal status episodes chapters }
       }
     }`,
     { ids: malIds, type: kind.toUpperCase(), perPage: MAX_IDS },
@@ -384,6 +385,7 @@ export type UserListEntry = {
   updatedAt: number | null;
   media: {
     id: number;
+    status: string | null;
     episodes: number | null;
     chapters: number | null;
     isAdult: boolean;
@@ -417,7 +419,7 @@ export async function getUserList(
               score(format: POINT_10)
               progress
               updatedAt
-              media { id episodes chapters isAdult title { romaji english } }
+              media { id status episodes chapters isAdult title { romaji english } }
             }
           }
         }

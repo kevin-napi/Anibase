@@ -20,6 +20,7 @@ import {
   parseId,
   plainDescription,
 } from "@/lib/format";
+import { isUnreleased } from "@/lib/list";
 import { detailStub, scoreStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 
@@ -155,9 +156,15 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
                 />
               </Suspense>
             )}
-            <Suspense>
-              <Reviews kind={kind} media={anime} searchParams={searchParams} />
-            </Suspense>
+            {!isUnreleased(anime) && (
+              <Suspense>
+                <Reviews
+                  kind={kind}
+                  media={anime}
+                  searchParams={searchParams}
+                />
+              </Suspense>
+            )}
           </div>
           <div className={LEFT}>
             <MediaExtras kind={kind} media={anime} />

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isMediaId, normalizeEntry } from "./list.ts";
+import { isMediaId, isUnreleased, normalizeEntry } from "./list.ts";
 
 const entry = { status: "watching", score: 8, progress: 3 };
 
@@ -37,6 +37,18 @@ test("invalid entries are rejected", () => {
   ]) {
     assert.equal(normalizeEntry(bad, 12), null);
   }
+});
+
+test("something that isn't out yet can only be planned", () => {
+  assert.ok(isUnreleased({ status: "NOT_YET_RELEASED" }));
+  for (const status of ["RELEASING", "FINISHED", "CANCELLED", null]) {
+    assert.ok(!isUnreleased({ status }));
+  }
+  assert.deepEqual(
+    normalizeEntry({ status: "completed", score: 10, progress: 12 }, 12, true),
+    { status: "planning", score: null, progress: 0 },
+  );
+  assert.equal(normalizeEntry({ ...entry, score: 11 }, 12, true), null);
 });
 
 test("anime ids must be positive integers", () => {

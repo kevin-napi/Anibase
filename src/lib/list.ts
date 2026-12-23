@@ -41,6 +41,11 @@ export function mediaLength(
   return kind === "anime" ? media.episodes : media.chapters;
 }
 
+/** Whether AniList says it isn't out yet, so there's nothing to rate or review. */
+export function isUnreleased(media: { status: string | null }): boolean {
+  return media.status === "NOT_YET_RELEASED";
+}
+
 export const MAX_SCORE = 10;
 /** Above the longest-running series; only used when the total is unknown. */
 const MAX_PROGRESS = 10_000;
@@ -63,11 +68,13 @@ export function isMediaId(value: unknown): value is number {
 
 /**
  * Validates an entry sent by the browser. Progress is capped at the length,
- * and completing a series counts all of it.
+ * and completing a series counts all of it. Something that isn't out yet can
+ * only be planned.
  */
 export function normalizeEntry(
   input: unknown,
   length: number | null,
+  unreleased = false,
 ): ListEntry | null {
   if (typeof input !== "object" || input === null) return null;
   const { status, score, progress } = input as Record<string, unknown>;
@@ -84,6 +91,7 @@ export function normalizeEntry(
   }
   if (!Number.isInteger(progress) || Number(progress) < 0) return null;
 
+  if (unreleased) return { status: "planning", score: null, progress: 0 };
   return {
     status,
     score: score as number | null,

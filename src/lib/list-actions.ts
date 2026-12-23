@@ -6,6 +6,7 @@ import { getCurrentUser } from "./auth";
 import {
   isMediaId,
   isMediaKind,
+  isUnreleased,
   mediaLength,
   normalizeEntry,
   type ListEntry,
@@ -36,7 +37,9 @@ export async function saveToList(
   if (!isMediaKind(kind) || !isMediaId(mediaId)) return FAILED;
   try {
     const media = await getMedia(kind, mediaId);
-    const entry = media && normalizeEntry(input, mediaLength(kind, media));
+    const entry =
+      media &&
+      normalizeEntry(input, mediaLength(kind, media), isUnreleased(media));
     if (!entry) return FAILED;
     await saveEntry(user.id, kind, mediaId, entry);
     refresh();
@@ -104,6 +107,7 @@ export async function finishNext(
   try {
     const media = await getMedia(kind, mediaId);
     if (!media) return FAILED;
+    if (isUnreleased(media)) return { error: "This isn't out yet." };
     const entry = await addProgress(user.id, mediaId, mediaLength(kind, media));
     refresh();
     return { entry };

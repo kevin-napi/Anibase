@@ -53,13 +53,6 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 11. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
-### To fix
-
-- Anime and manga that aren't out yet can be reviewed: the list form accepts
-  "Completed", episodes watched and a rating for them, and `canReview` only looks
-  at that. Hide their reviews, refuse new ones in `postReview`, and only offer
-  "Plan to watch" or "Plan to read", also checked on the server
-
 ### Back burner
 
 Ideas for later, in no order:

@@ -22,13 +22,23 @@ type Props = {
   /** Its episodes or chapters. */
   length: number | null;
   saved: ListEntry | null;
+  /** It isn't out yet, so all anyone can do is plan it. */
+  unreleased: boolean;
 };
 
 const NEW_ENTRY: ListEntry = { status: "planning", score: null, progress: 0 };
 const FIELD =
   "mt-1 block h-11 w-full rounded-md border border-line bg-page px-3 text-base text-fg";
+const BUTTON =
+  "rounded-md bg-accent h-11 px-4 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60";
 
-export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
+export function ListEntryForm({
+  kind,
+  mediaId,
+  length,
+  saved,
+  unreleased,
+}: Props) {
   const { unit, done } = UNITS[kind];
   const [entry, setEntry] = useState(saved ?? NEW_ENTRY);
   const [message, setMessage] = useState("");
@@ -61,6 +71,60 @@ export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
   function submit(event: FormEvent) {
     event.preventDefault();
     run(() => saveToList(kind, mediaId, entry), "Saved to your list.");
+  }
+
+  const footer = (
+    <div className="flex flex-wrap items-center gap-x-4">
+      {saved && (
+        <button
+          type="button"
+          disabled={isPending}
+          onClick={() =>
+            run(() => removeFromList(mediaId), "Removed from your list.")
+          }
+          className="pt-3 text-sm underline hover:text-accent-ink disabled:opacity-60"
+        >
+          Remove from list
+        </button>
+      )}
+      <p role="status" className="text-sm not-empty:pt-3">
+        {message}
+      </p>
+    </div>
+  );
+
+  if (unreleased) {
+    const planned = STATUS_LABELS[kind].planning;
+    // Older entries can have more in them, from before this was checked.
+    const isPlanned =
+      saved?.status === "planning" && !saved.score && !saved.progress;
+    return (
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p>
+            {isPlanned
+              ? `On your list: ${planned}. It isn't out yet.`
+              : "This isn't out yet. You can rate it once it is."}
+          </p>
+          {!isPlanned && (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() =>
+                run(
+                  () => saveToList(kind, mediaId, NEW_ENTRY),
+                  "Saved to your list.",
+                )
+              }
+              className={BUTTON}
+            >
+              {planned}
+            </button>
+          )}
+        </div>
+        {footer}
+      </div>
+    );
   }
 
   return (
@@ -108,30 +172,11 @@ export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
             className={FIELD}
           />
         </label>
-        <button
-          disabled={isPending}
-          className="rounded-md bg-accent h-11 px-4 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60"
-        >
+        <button disabled={isPending} className={BUTTON}>
           {saved ? "Save changes" : "Add to my list"}
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4">
-        {saved && (
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={() =>
-              run(() => removeFromList(mediaId), "Removed from your list.")
-            }
-            className="pt-3 text-sm underline hover:text-accent-ink disabled:opacity-60"
-          >
-            Remove from list
-          </button>
-        )}
-        <p role="status" className="text-sm not-empty:pt-3">
-          {message}
-        </p>
-      </div>
+      {footer}
     </form>
   );
 }

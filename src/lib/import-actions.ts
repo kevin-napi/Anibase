@@ -16,7 +16,7 @@ import {
   parseBatch,
   type ImportResult,
 } from "./import";
-import { isMediaKind, mediaLength, normalizeEntry } from "./list";
+import { isMediaKind, isUnreleased, mediaLength, normalizeEntry } from "./list";
 import { saveImported, type ImportedRow } from "./list-data";
 import type { MediaKind } from "./types";
 
@@ -44,7 +44,11 @@ function readUserList(kind: MediaKind, list: UserListEntry[]) {
   const rows: ImportedRow[] = [];
   const missing: string[] = [];
   for (const { media, updatedAt, ...item } of list) {
-    const entry = normalizeEntry(fromAniList(item), mediaLength(kind, media));
+    const entry = normalizeEntry(
+      fromAniList(item),
+      mediaLength(kind, media),
+      isUnreleased(media),
+    );
     if (media.isAdult || !entry) {
       missing.push(displayTitle(media.title));
       continue;
@@ -125,7 +129,9 @@ export async function importMalBatch(
     const missing: string[] = [];
     for (const item of batch) {
       const match = found.get(item.malId);
-      const entry = match && normalizeEntry(item, mediaLength(kind, match));
+      const entry =
+        match &&
+        normalizeEntry(item, mediaLength(kind, match), isUnreleased(match));
       if (!entry) {
         missing.push(item.title);
         continue;

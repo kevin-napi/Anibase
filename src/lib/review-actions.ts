@@ -6,7 +6,7 @@ import { getCurrentUser } from "./auth";
 import { banMessage } from "./ban";
 import { getBan } from "./ban-data";
 import { PostError } from "./forum-data";
-import { isMediaId, isMediaKind } from "./list";
+import { isMediaId, isMediaKind, isUnreleased } from "./list";
 import { getEntry } from "./list-data";
 import { parseHandle } from "./profile";
 import { getOwnProfile } from "./profile-data";
@@ -46,6 +46,9 @@ export async function postReview(
     ]);
     if (ban) return { error: banMessage(ban) };
     if (!media) return FAILED;
+    if (isUnreleased(media)) {
+      return { error: "This isn't out yet, so it can't be reviewed." };
+    }
     if (!profile) return { error: "Create your public profile first." };
     if (!canReview(entry)) {
       return { error: "You can review this once you've started it." };
