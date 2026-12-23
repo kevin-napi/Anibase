@@ -51,7 +51,7 @@ export async function UserMenu() {
       countOpenReports(user.id).catch(orFallback(null)),
       countRequests(user.id).catch(orFallback(0)),
       countUnread(user.id).catch(orFallback(0)),
-      getReplies(user.id, LATEST).catch(orFallback([])),
+      getReplies(user.id, LATEST).catch(orFallback(null)),
     ]);
   // The picture people chose for their profile is theirs here too.
   const image = profile
@@ -97,6 +97,7 @@ export async function UserMenu() {
       <HeaderMenu
         label={unread ? `Notifications, ${unread} unread` : "Notifications"}
         button={bell}
+        isRefreshed
         className="grid size-8 place-items-center rounded-full bg-panel transition-transform hover:rotate-12"
       >
         <div className="w-88 max-w-full">
@@ -110,12 +111,16 @@ export async function UserMenu() {
               </form>
             )}
           </div>
-          <NoticeList
-            notices={groupReplies(replies).slice(0, LINES)}
-            now={new Date()}
-            isSmall
-          />
-          {replies.length > 0 && (
+          {replies ? (
+            <NoticeList
+              notices={groupReplies(replies).slice(0, LINES)}
+              now={new Date()}
+              isSmall
+            />
+          ) : (
+            <p className="px-2 py-3">We couldn&apos;t load these.</p>
+          )}
+          {replies?.length !== 0 && (
             <Link
               href="/notifications"
               className="mt-1 block rounded-lg py-2.5 text-center text-sm font-semibold hover:bg-page"

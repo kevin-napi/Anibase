@@ -1,12 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useId,
   useRef,
   useState,
   type FocusEvent,
-  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -16,6 +16,8 @@ type Props = {
   label: string;
   button: ReactNode;
   className: string;
+  /** Gets the latest when it opens, as the header stays while people browse. */
+  isRefreshed?: boolean;
   /** The small window that opens. */
   children: ReactNode;
 };
@@ -24,7 +26,14 @@ type Props = {
  * A round button in the header that opens a small window. The window hangs from
  * the nearest positioned parent, so that it fits on phones.
  */
-export function HeaderMenu({ label, button, className, children }: Props) {
+export function HeaderMenu({
+  label,
+  button,
+  className,
+  isRefreshed = false,
+  children,
+}: Props) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -36,10 +45,18 @@ export function HeaderMenu({ label, button, className, children }: Props) {
     const closeOutside = (event: PointerEvent) => {
       if (!box.current?.contains(event.target as Node)) close();
     };
+    // On the whole page, as focus isn't always in the window.
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      close();
+      opener.current?.focus();
+    };
     document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
     window.addEventListener("popstate", close);
     return () => {
       document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
       window.removeEventListener("popstate", close);
     };
   }, [isOpen]);
@@ -50,10 +67,9 @@ export function HeaderMenu({ label, button, className, children }: Props) {
     if (next && !box.current?.contains(next)) setIsOpen(false);
   }
 
-  function closeOnEscape(event: KeyboardEvent) {
-    if (event.key !== "Escape" || !isOpen) return;
-    setIsOpen(false);
-    opener.current?.focus();
+  function toggle() {
+    if (!isOpen && isRefreshed) router.refresh();
+    setIsOpen(!isOpen);
   }
 
   function closeOnLink(event: MouseEvent) {
@@ -61,14 +77,14 @@ export function HeaderMenu({ label, button, className, children }: Props) {
   }
 
   return (
-    <div ref={box} onBlur={closeWhenLeft} onKeyDown={closeOnEscape}>
+    <div ref={box} onBlur={closeWhenLeft}>
       <button
         ref={opener}
         type="button"
         aria-label={label}
         aria-expanded={isOpen}
         aria-controls={isOpen ? id : undefined}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggle}
         className={`relative cursor-pointer ${className}`}
       >
         {button}
