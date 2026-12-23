@@ -3,10 +3,12 @@ import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { isUnreleased, mediaLength, UNITS } from "@/lib/list";
 import { getCommunityScore, getEntry } from "@/lib/list-data";
+import { hasUnreadAirings } from "@/lib/notification-data";
 import { getDb } from "@/db";
 import { communityStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 import { ListEntryForm } from "./list-entry-form";
+import { MarkMediaSeen } from "./mark-seen";
 import { TICKET, TicketBody, TicketStub } from "./ticket";
 
 type Props = { kind: MediaKind; media: MediaDetail };
@@ -21,17 +23,19 @@ export async function ListPanel({ kind, media }: Props) {
     data = await Promise.all([
       getCommunityScore(media.id),
       user && getEntry(user.id, media.id),
+      user && kind === "anime" && hasUnreadAirings(user.id, media.id),
     ]);
   } catch (error) {
     unstable_rethrow(error); // Next.js signals prerendering with errors.
     console.error("Could not load the list panel", error);
     return null;
   }
-  const [community, entry] = data;
+  const [community, entry, hasNews] = data;
   const unreleased = isUnreleased(media);
 
   return (
     <section aria-label="Your list" className={`${TICKET} mb-5`}>
+      {hasNews && <MarkMediaSeen mediaId={media.id} />}
       <TicketBody>
         <div className="min-w-0 flex-1 self-center p-4">
           {user ? (

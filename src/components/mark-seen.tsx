@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useRef } from "react";
-import { markSeen } from "@/lib/notification-actions";
+import { markMediaSeen, markSeen } from "@/lib/notification-actions";
 
 /**
  * Clears the notifications for the posts on this page. Done from the browser,
@@ -18,5 +18,15 @@ export function MarkSeen({ postIds }: { postIds: number[] }) {
       await markSeen(postIds).catch(() => {});
     });
   }, [postIds]);
+  return null;
+}
+
+/** The same for what's new about the anime on this page. */
+export function MarkMediaSeen({ mediaId }: { mediaId: number }) {
+  useEffect(() => {
+    startTransition(async () => {
+      await markMediaSeen(mediaId).catch(() => {});
+    });
+  }, [mediaId]);
   return null;
 }

@@ -64,12 +64,8 @@ Ideas for later, in no order:
 - A `robots.txt`, so search engines don't use up AniList's request limit
 - A better profile page, maybe with badges
 - Favorite characters and voice actors
-- Notifications for new episodes of anime people follow, and for upcoming anime
-  that are about to start
-- Switches for what people get notified about: upcoming anime, new episodes, new
-  messages, new forum posts, etc.
 - Messages between users. How it should work is still open, as this isn't a chat
-  site
+  site. They need a switch in the account settings too: see "Notifications"
 - Shasho on the site too, as a bot that sends new users a welcome message
 - Anime and manga pages that help people browse instead of listing everything
   (design agreed, not built):
@@ -120,6 +116,18 @@ The Episodes board fills itself: visits to the forum open topics for episodes
 that aired in the last week, if the anime is popular enough (see
 `src/lib/episodes.ts`). People rate episodes there from 1 to 5, and anime pages
 show the averages.
+
+### Notifications
+
+The bell tells people about forum replies, new episodes of anime they're
+watching, and planned anime whose first episode airs within a day. The last two
+come from the timetable: the workflow that wakes Shasho makes them too, also
+without a Discord bot (see `src/lib/airing-notices.ts`). Anime that AniList has
+no airing times for don't get any. They're deleted after 30 days.
+
+Each kind has a switch in the account settings. For a new one, add a column to
+`notification_settings` and a line to `SWITCHES` in `src/lib/notifications.ts`,
+and check it where the notifications are made.
 
 ### Images in posts
 

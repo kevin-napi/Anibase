@@ -28,6 +28,7 @@ import {
   image,
   moderator,
   notification,
+  notificationSettings,
   poll,
   pollOption,
   pollVote,
@@ -760,6 +761,18 @@ export async function insertReply(
       if (body.includes(quoteHeading(name ?? NO_PROFILE))) people.set(id, true);
     }
     people.delete(userId);
+    if (people.size > 0) {
+      const optedOut = await tx
+        .select({ id: notificationSettings.userId })
+        .from(notificationSettings)
+        .where(
+          and(
+            inArray(notificationSettings.userId, [...people.keys()]),
+            eq(notificationSettings.replies, false),
+          ),
+        );
+      for (const { id } of optedOut) people.delete(id);
+    }
     if (people.size > 0) {
       await tx
         .insert(notification)

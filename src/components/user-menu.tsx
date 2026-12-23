@@ -36,16 +36,17 @@ export async function UserMenu() {
       </Link>
     );
   }
+  const now = new Date();
   const [isBoxReady, profile, reports, requests, unread, notices] =
     await Promise.all([
-      hasOpenedBox(user.id, boxDay(new Date()))
+      hasOpenedBox(user.id, boxDay(now))
         .then((opened) => !opened)
         .catch(orFallback(false)),
       getOwnProfile(user.id).catch(orFallback(null)),
       countOpenReports(user.id).catch(orFallback(null)),
       countRequests(user.id).catch(orFallback(0)),
       countUnread(user.id).catch(orFallback(0)),
-      getLatest(user.id).catch(orFallback(null)),
+      getLatest(user.id, now).catch(orFallback(null)),
     ]);
   // The picture people chose for their profile is theirs here too.
   const image = profile
