@@ -61,6 +61,7 @@ export async function UserMenu() {
       ? { href: `/u/${profile.handle}`, label: "My profile" }
       : { href: "/account/profile", label: "Create your profile" },
     { href: "/friends", label: "Friends", count: requests },
+    { href: "/messages", label: "Messages" },
     ...(reports === null
       ? []
       : [{ href: "/moderation", label: "Moderation", count: reports }]),

@@ -7,6 +7,7 @@ import {
   gt,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   ne,
   notExists,
@@ -53,10 +54,10 @@ export async function getFriendship(
 }
 
 type Db = NonNullable<ReturnType<typeof getDb>>;
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-/** So that a request can't slip past a block made at the same moment. */
-function lockPair(tx: Tx, userId: string, otherId: string) {
+/** So that nothing can slip past a block made at the same moment. */
+export function lockPair(tx: Tx, userId: string, otherId: string) {
   const pair = [userId, otherId].sort().join();
   return tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${pair}, 0))`,
@@ -213,6 +214,27 @@ export async function acceptFriend(userId: string, otherId: string) {
     .update(friendship)
     .set({ acceptedAt: new Date() })
     .where(isRequest(otherId, userId));
+}
+
+/** Whether they may write to each other. Callers hold the pair's lock. */
+export async function areFriends(tx: Tx, userId: string, otherId: string) {
+  const rows = await tx
+    .select({ fromId: friendship.fromId })
+    .from(friendship)
+    .where(
+      and(
+        between(userId, otherId),
+        isNotNull(friendship.acceptedAt),
+        // Blocking ends a friendship too, but this must never go wrong.
+        notExists(
+          tx
+            .select({ one: sql`1` })
+            .from(block)
+            .where(or(isBlock(userId, otherId), isBlock(otherId, userId))),
+        ),
+      ),
+    );
+  return rows.length > 0;
 }
 
 /** Ends a friendship, declines a request or takes one back. */

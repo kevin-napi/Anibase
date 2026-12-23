@@ -50,7 +50,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 10. **Forum:** boards with topics and replies, images, spoilers, quotes and
     polls; the boards are listed in `src/lib/forum.ts`. A bell tells people when
     someone replies to their topic or quotes them (done)
-11. **Design:** a paper cut-out sky and town in light blue, with a
+11. **Messages:** friends can write to each other in private (done)
+12. **Design:** a paper cut-out sky and town in light blue, with a
    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
 ### Back burner
@@ -64,8 +65,6 @@ Ideas for later, in no order:
 - A `robots.txt`, so search engines don't use up AniList's request limit
 - A better profile page, maybe with badges
 - Favorite characters and voice actors
-- Messages between users. How it should work is still open, as this isn't a chat
-  site. They need a switch in the account settings too: see "Notifications"
 - Shasho on the site too, as a bot that sends new users a welcome message
 - Anime and manga pages that help people browse instead of listing everything
   (design agreed, not built):
@@ -119,16 +118,30 @@ show the averages.
 
 ### Notifications
 
-The bell tells people about new forum topics, replies, and planned anime whose
-first episode airs within a day. The anime come from the timetable: the workflow
-that wakes Shasho makes those notifications too, also without a Discord bot (see
-`src/lib/airing-notices.ts`). Anime that AniList has no airing times for don't
-get any. Topics on the Episodes board, which the site starts itself, don't notify
+The bell tells people about new forum topics, replies, messages from friends, and
+planned anime whose first episode airs within a day. The anime come from the
+timetable: the workflow that wakes Shasho makes those notifications too, also
+without a Discord bot (see `src/lib/airing-notices.ts`). Anime that AniList has
+no airing times for don't get any. Topics on the Episodes board, which the site starts itself, don't notify
 anyone. Notifications about anime and new topics are deleted after 30 days.
 
 Each kind has a switch in the account settings. For a new one, add a column to
 `notification_settings` and a line to `SWITCHES` in `src/lib/notifications.ts`,
 and check it where the notifications are made.
+
+### Messages
+
+Only friends can write to each other, in plain text, up to 2,000 characters and
+30 messages in 10 minutes (see `src/lib/messages.ts`). Once a friendship ends,
+both can still read the conversation. An open conversation looks for new messages
+every 30 seconds.
+
+A conversation's address has the other person's id, and `src/lib/message-data.ts`
+always looks it up together with the signed-in person's, so nobody can reach one
+they aren't part of. Moderators only see single messages that someone reported.
+
+Deleting an account deletes its conversations for both people, along with any
+reports about them.
 
 ### Images in posts
 
@@ -145,9 +158,9 @@ run `npm run db:migrate` against both, `development` first.
 
 ### Moderators
 
-Moderators settle reported reviews and posts at `/moderation`, can pin and close
-forum topics, and can ban people from posting for a while or for good. To make
-someone one, add their user id to the `moderator` table of that database. One
+Moderators settle reported reviews, posts and messages at `/moderation`, can pin
+and close forum topics, and can ban people from posting for a while or for good.
+To make someone one, add their user id to the `moderator` table of that database. One
 person can send 20 reports a day (`REPORTS_PER_DAY` in `src/lib/review.ts`).
 
 Bans outlast deleted accounts by keeping a code of the logins made with

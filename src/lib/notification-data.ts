@@ -20,6 +20,7 @@ import {
   topic,
 } from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
+import { countMessageNotices, getMessageNotices } from "./message-data";
 import {
   airingNotice,
   groupReplies,
@@ -49,11 +50,12 @@ const isVisible = and(
 );
 
 export async function countUnread(userId: string): Promise<number> {
-  const [replies, airings] = await Promise.all([
+  const [replies, airings, messages] = await Promise.all([
     countUnreadReplies(userId),
     countUnreadAirings(userId),
+    countMessageNotices(userId),
   ]);
-  return replies + airings;
+  return replies + airings + messages;
 }
 
 async function countUnreadAirings(userId: string): Promise<number> {
@@ -133,13 +135,15 @@ export async function getNotices(
   limit: number,
   now: Date,
 ): Promise<Notice[]> {
-  const [replies, airings] = await Promise.all([
+  const [replies, airings, messages] = await Promise.all([
     getReplies(userId, limit),
     getAirings(userId, limit),
+    getMessageNotices(userId, limit),
   ]);
   return sortNotices(
     groupReplies(replies),
     airings.map((airing) => airingNotice(airing, now)),
+    messages,
   );
 }
 
@@ -218,12 +222,12 @@ export async function markAiringsRead(userId: string, mediaId?: number) {
 }
 
 export async function getSwitches(userId: string): Promise<Switches> {
-  const { upcoming, replies, topics } = notificationSettings;
+  const { upcoming, replies, topics, messages } = notificationSettings;
   const [row] = await requireDb()
-    .select({ upcoming, replies, topics })
+    .select({ upcoming, replies, topics, messages })
     .from(notificationSettings)
     .where(eq(notificationSettings.userId, userId));
-  return row ?? { upcoming: true, replies: true, topics: true };
+  return row ?? { upcoming: true, replies: true, topics: true, messages: true };
 }
 
 export async function saveSwitch(

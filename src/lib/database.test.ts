@@ -25,6 +25,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let airingNotices: typeof import("./airing-notices");
   let lists: typeof import("./list-data");
   let reviews: typeof import("./report-data");
+  let messages: typeof import("./message-data");
 
   before(async () => {
     admin = new pg.Client(SERVER);
@@ -48,6 +49,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     airingNotices = await import("./airing-notices");
     lists = await import("./list-data");
     reviews = await import("./report-data");
+    messages = await import("./message-data");
   });
 
   after(async () => {
@@ -738,6 +740,330 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     assert.deepEqual(await unread(), [0, 0, 0, 0]);
   });
 
+  describe("private messages", () => {
+    beforeEach(async () => {
+      for (const id of ["ann", "bob", "cat"]) {
+        await signUp(id, `discord-${id}`);
+        await pool.query(
+          "insert into profile (user_id, handle, name) values ($1, $1, $1)",
+          [id],
+        );
+      }
+      await befriend("ann", "bob");
+    });
+
+    const befriend = async (a: string, b: string) => {
+      await friends.requestFriend(a, b);
+      await friends.acceptFriend(b, a);
+    };
+    const send = (from: string, to: string, body: string) =>
+      messages.insertMessage(from, to, body);
+    /** What someone sees of the messages with someone else. */
+    const read = async (userId: string, otherId: string) =>
+      (await messages.getMessages(userId, otherId))?.messages.map(
+        ({ body, isOwn }) => `${isOwn ? "me" : "them"}: ${body}`,
+      );
+    const unread = async (userId: string) =>
+      (await messages.getConversations(userId, 1)).map((c) => [
+        c.userId,
+        c.unread,
+      ]);
+    const reported = async () =>
+      (await messages.getModeratedMessages("reported", 10)).map((m) => m.body);
+    const notFriends = /only write to your friends/;
+
+    test("only the two people in a conversation can read it", async () => {
+      await send("ann", "bob", "Hi");
+      await send("bob", "ann", "Hey");
+      assert.deepEqual(await read("ann", "bob"), ["me: Hi", "them: Hey"]);
+      assert.deepEqual(await read("bob", "ann"), ["them: Hi", "me: Hey"]);
+      // A friend of one of them finds nothing under either's address.
+      await befriend("cat", "ann");
+      for (const id of ["ann", "bob", "nobody"]) {
+        assert.equal(await messages.getMessages("cat", id), null);
+      }
+      assert.deepEqual(await messages.getConversations("cat", 1), []);
+      assert.equal(await messages.countConversations("cat"), 0);
+      // Nor can they touch how far the others have read.
+      await messages.markMessagesRead("cat", "ann", 2 ** 31 - 1);
+      await messages.markMessagesRead("cat", "bob", 2 ** 31 - 1);
+      assert.deepEqual(await unread("ann"), [["bob", 1]]);
+    });
+
+    test("only friends can write", async () => {
+      await assert.rejects(send("ann", "cat", "Hi"), notFriends);
+      await assert.rejects(send("ann", "nobody", "Hi"), notFriends);
+      await assert.rejects(send("ann", "ann", "Hi"), notFriends);
+      await friends.requestFriend("ann", "cat");
+      // A request isn't enough, from either side.
+      await assert.rejects(send("ann", "cat", "Hi"), notFriends);
+      await assert.rejects(send("cat", "ann", "Hi"), notFriends);
+      const { rows } = await pool.query("select id from conversation");
+      assert.equal(rows.length, 0);
+    });
+
+    test("writing takes a public profile", async () => {
+      await pool.query("delete from profile where user_id = 'ann'");
+      await assert.rejects(send("ann", "bob", "Hi"), /public profile first/);
+      await send("bob", "ann", "Hi");
+      assert.deepEqual(await read("ann", "bob"), ["them: Hi"]);
+    });
+
+    test("former friends can read but not write", async () => {
+      await send("ann", "bob", "Hi");
+      await friends.removeFriend("bob", "ann");
+      await assert.rejects(send("ann", "bob", "Hello?"), notFriends);
+      await assert.rejects(send("bob", "ann", "Bye"), notFriends);
+      assert.deepEqual(await read("ann", "bob"), ["me: Hi"]);
+      assert.deepEqual(await read("bob", "ann"), ["them: Hi"]);
+      await befriend("bob", "ann");
+      await send("bob", "ann", "Sorry");
+      assert.deepEqual(await read("ann", "bob"), ["me: Hi", "them: Sorry"]);
+    });
+
+    test("a block stops messages both ways and quiets the bell", async () => {
+      await send("bob", "ann", "Hi");
+      assert.equal(await notices.countUnread("ann"), 1);
+      await friends.blockPerson("ann", "bob");
+      await assert.rejects(send("bob", "ann", "Hello?"), notFriends);
+      await assert.rejects(send("ann", "bob", "No"), notFriends);
+      assert.equal(await notices.countUnread("ann"), 0);
+      assert.deepEqual(await notices.getNotices("ann", 20, new Date()), []);
+      const [conversation] = await messages.getConversations("ann", 1);
+      assert.equal(conversation.isBlocked, true);
+      assert.equal(conversation.unread, 0);
+      // Nothing tells the other person.
+      const [theirs] = await messages.getConversations("bob", 1);
+      assert.equal(theirs.isBlocked, false);
+      // Not even a friendship that shouldn't be there gets around it.
+      await pool.query(
+        "insert into friendship (from_id, to_id, accepted_at) values ('ann', 'bob', now())",
+      );
+      await assert.rejects(send("bob", "ann", "Hello?"), notFriends);
+    });
+
+    test("a block that's made while someone writes holds", async () => {
+      await Promise.allSettled([
+        ...Array.from({ length: 5 }, () => send("bob", "ann", "Hi")),
+        friends.blockPerson("ann", "bob"),
+      ]);
+      const before = (await read("ann", "bob"))?.length;
+      await assert.rejects(send("bob", "ann", "Hi"), notFriends);
+      assert.equal((await read("ann", "bob"))?.length, before);
+    });
+
+    test("banned people can read, but not write or report", async () => {
+      const { id } = await send("bob", "ann", "Hi");
+      await bans.saveBan("ann", forDays(1));
+      await assert.rejects(send("ann", "bob", "Hi"), /banned/);
+      await assert.rejects(messages.reportMessage("ann", id, "spam"), /banned/);
+      assert.deepEqual(await reported(), []);
+      assert.deepEqual(await read("ann", "bob"), ["them: Hi"]);
+      await send("bob", "ann", "You there?");
+      await bans.deleteBan("ann");
+      await send("ann", "bob", "Back");
+    });
+
+    test("two people get one conversation, whoever starts", async () => {
+      await Promise.all([
+        send("ann", "bob", "Hi"),
+        send("bob", "ann", "Hi"),
+        send("ann", "bob", "Hi"),
+      ]);
+      const { rows } = await pool.query("select id from conversation");
+      assert.equal(rows.length, 1);
+      assert.equal((await read("ann", "bob"))?.length, 3);
+    });
+
+    test("people can only send so many in 10 minutes", async () => {
+      await befriend("ann", "cat");
+      // All at once and to several people, so none can slip past the limit.
+      const sent = await Promise.allSettled(
+        Array.from({ length: 35 }, (_, index) =>
+          send("ann", index % 2 ? "bob" : "cat", "Hi"),
+        ),
+      );
+      const refused = sent.filter(({ status }) => status === "rejected");
+      assert.equal(refused.length, 5);
+      await assert.rejects(send("ann", "bob", "Hi"), /very fast/);
+      // The others aren't held back by it.
+      await send("bob", "ann", "Slow down");
+      await pool.query(
+        "update message set created_at = now() - interval '11 minutes'",
+      );
+      await send("ann", "bob", "Sorry");
+    });
+
+    test("long conversations load in parts", async () => {
+      await send("ann", "bob", "0");
+      await pool.query(
+        "insert into message (conversation_id, user_id, body) select id, 'ann', n from conversation, generate_series(1, 70) n",
+      );
+      const latest = await messages.getMessages("bob", "ann");
+      assert.equal(latest?.messages.length, 50);
+      assert.equal(latest.messages.at(-1)?.body, "70");
+      assert.equal(latest.hasOlder, true);
+      const first = latest.messages[0].id;
+      const older = await messages.getMessages("bob", "ann", first);
+      assert.equal(older?.messages.length, 21);
+      assert.equal(older.messages[0].body, "0");
+      assert.equal(older.hasOlder, false);
+      assert.equal(await messages.getMessages("cat", "ann", first), null);
+    });
+
+    test("the newest conversation comes first", async () => {
+      await befriend("ann", "cat");
+      await send("bob", "ann", "1");
+      await send("cat", "ann", "2");
+      await send("cat", "ann", "3");
+      assert.deepEqual(await unread("ann"), [
+        ["cat", 2],
+        ["bob", 1],
+      ]);
+      const { id } = await send("ann", "bob", "4");
+      await messages.markMessagesRead("ann", "bob", id);
+      assert.deepEqual(await unread("ann"), [
+        ["bob", 0],
+        ["cat", 2],
+      ]);
+    });
+
+    test("the bell has one line per conversation, until it's opened", async () => {
+      await befriend("ann", "cat");
+      const first = await send("bob", "ann", "1");
+      const second = await send("bob", "ann", "2");
+      await send("cat", "ann", "3");
+      const lines = async () =>
+        (await notices.getNotices("ann", 20, new Date())).map(
+          ({ title, isUnread }) => `${title} ${isUnread}`,
+        );
+      assert.deepEqual(await lines(), ["cat true", "bob true"]);
+      assert.equal(await notices.countUnread("ann"), 2);
+      assert.equal(await notices.countUnread("bob"), 0);
+      // What came in after they looked is still news.
+      await messages.markMessagesRead("ann", "bob", first.id);
+      assert.equal(await notices.countUnread("ann"), 2);
+      await messages.markMessagesRead("ann", "bob", second.id);
+      assert.deepEqual(await lines(), ["cat true", "bob false"]);
+      // An older page that's still open takes nothing back.
+      await messages.markMessagesRead("ann", "bob", first.id);
+      // Clearing the bell doesn't make a message read.
+      await messages.clearMessageNotices("ann");
+      assert.equal(await notices.countUnread("ann"), 0);
+      assert.deepEqual(await unread("ann"), [
+        ["cat", 1],
+        ["bob", 0],
+      ]);
+      await send("bob", "ann", "4");
+      assert.deepEqual(await lines(), ["bob true", "cat false"]);
+    });
+
+    test("messages only notify people who want that", async () => {
+      await notices.saveSwitch("ann", "messages", false);
+      await send("bob", "ann", "Hi");
+      assert.equal(await notices.countUnread("ann"), 0);
+      assert.deepEqual(await unread("ann"), [["bob", 1]]);
+      await notices.saveSwitch("ann", "messages", true);
+      await send("bob", "ann", "Hi");
+      assert.equal(await notices.countUnread("ann"), 1);
+    });
+
+    test("only whoever got a message can report it", async () => {
+      await pool.query("insert into moderator (user_id) values ('cat')");
+      const secret = await send("bob", "ann", "Secret");
+      const rude = await send("bob", "ann", "Rude");
+      await messages.reportMessage("bob", rude.id, "abuse"); // Their own.
+      await messages.reportMessage("cat", rude.id, "abuse"); // Not in it.
+      await messages.reportMessage("ann", 2 ** 31 - 1, "abuse");
+      assert.deepEqual(await reported(), []);
+      assert.equal(await reviews.countOpenReports("cat"), 0);
+
+      // Ending the friendship doesn't take that away.
+      await friends.blockPerson("ann", "bob");
+      await messages.reportMessage("ann", rude.id, "abuse");
+      await messages.reportMessage("ann", rude.id, "spam");
+      const [item, ...rest] = await messages.getModeratedMessages(
+        "reported",
+        10,
+      );
+      assert.equal(rest.length, 0);
+      assert.equal(item.body, "Rude");
+      assert.equal(item.userId, "bob");
+      assert.deepEqual(
+        item.reasons.map(({ reason, count }) => `${reason} ${count}`),
+        ["abuse 1"],
+      );
+      assert.equal(await reviews.countOpenReports("cat"), 1);
+      assert.equal(await reviews.countOpenReports("ann"), null);
+      // Moderators can't read or remove the rest.
+      assert.equal(await messages.getMessages("cat", "ann"), null);
+      await messages.decideMessage(secret.id, "remove");
+      assert.deepEqual(await read("ann", "bob"), [
+        "them: Secret",
+        "them: Rude",
+      ]);
+    });
+
+    test("moderators settle a report once", async () => {
+      const { id } = await send("bob", "ann", "Rude");
+      await messages.reportMessage("ann", id, "abuse");
+      await messages.decideMessage(id, "remove");
+      assert.deepEqual(await reported(), []);
+      for (const [a, b] of [
+        ["ann", "bob"],
+        ["bob", "ann"],
+      ]) {
+        const page = await messages.getMessages(a, b);
+        assert.equal(page?.messages[0].body, null);
+        const [conversation] = await messages.getConversations(a, 1);
+        assert.equal(conversation.last.body, null);
+        assert.equal(conversation.unread, 0);
+      }
+      const removed = await messages.getModeratedMessages("removed", 10);
+      assert.deepEqual(
+        removed.map(({ body }) => body),
+        ["Rude"],
+      );
+      await messages.decideMessage(id, "restore");
+      assert.deepEqual(await read("ann", "bob"), ["them: Rude"]);
+      await messages.reportMessage("ann", id, "abuse");
+      assert.deepEqual(await reported(), []);
+    });
+
+    test("reported messages count towards the daily limit", async () => {
+      const { id } = await send("bob", "ann", "0");
+      await pool.query(
+        "insert into message (conversation_id, user_id, body) select id, 'bob', n from conversation, generate_series(1, 20) n",
+      );
+      const { rows } = await pool.query(
+        "select id from message where id <> $1 order by id",
+        [id],
+      );
+      for (const row of rows) {
+        await messages.reportMessage("ann", row.id, "spam");
+      }
+      await assert.rejects(
+        messages.reportMessage("ann", id, "spam"),
+        /20 reports a day/,
+      );
+    });
+
+    test("deleting an account deletes its conversations", async () => {
+      await befriend("ann", "cat");
+      const { id } = await send("bob", "ann", "Hi");
+      await send("ann", "bob", "Hey");
+      await send("ann", "cat", "Hi");
+      await messages.reportMessage("ann", id, "spam");
+      await deleteAccount("bob");
+      assert.equal(await messages.getMessages("ann", "bob"), null);
+      assert.deepEqual(await unread("ann"), [["cat", 0]]);
+      assert.equal(await notices.countUnread("ann"), 0);
+      assert.deepEqual(await reported(), []);
+      const { rows } = await pool.query("select body from message");
+      assert.equal(rows.length, 1);
+    });
+  });
+
   describe("notifying about anime", () => {
     const now = new Date();
     const airing = (
@@ -766,9 +1092,9 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       );
     const lines = async (id: string) =>
       (await notices.getNotices(id, 20, now)).map((notice) =>
-        notice.kind === "reply"
-          ? notice.text
-          : `${notice.title} ${notice.text}`,
+        notice.kind === "upcoming"
+          ? `${notice.title} ${notice.text}`
+          : notice.title,
       );
     const list = (user: string, id: number, status: ListEntry["status"]) =>
       lists.saveEntry(user, "anime", id, { status, score: null, progress: 0 });
@@ -811,6 +1137,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         upcoming: false,
         replies: true,
         topics: true,
+        messages: true,
       });
       await notify([airing(1, 1, 2)]);
       assert.deepEqual(await lines("ann"), []);

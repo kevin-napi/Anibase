@@ -26,6 +26,7 @@ import {
   episodeRating,
   episodeTopic,
   image,
+  messageReport,
   moderator,
   notification,
   notificationSettings,
@@ -74,7 +75,7 @@ export type Author = {
   loginImage: string | null;
 } | null;
 
-const AUTHOR_FIELDS = {
+export const AUTHOR_FIELDS = {
   handle: profile.handle,
   name: profile.name,
   picture: profile.picture,
@@ -88,7 +89,12 @@ type AuthorRow = {
   loginImage: string | null;
 };
 
-const toAuthor = ({ handle, name, picture, loginImage }: AuthorRow): Author =>
+export const toAuthor = ({
+  handle,
+  name,
+  picture,
+  loginImage,
+}: AuthorRow): Author =>
   handle === null || name === null
     ? null
     : { handle, name, picture: parsePicture(picture), loginImage };
@@ -597,7 +603,7 @@ const MAX_POSTS_PER_10_MINUTES = 15;
 export class PostError extends Error {}
 
 /** Makes this person's other requests of the same kind wait for this one. */
-const lockUser = (tx: Tx, userId: string) =>
+export const lockUser = (tx: Tx, userId: string) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
 
 /** Slows down floods. */
@@ -1051,7 +1057,14 @@ export async function checkReportPace(tx: Tx, reporterId: string) {
       gt(reviewReport.createdAt, dayAgo),
     ),
   );
-  if (posts + reviews >= REPORTS_PER_DAY) {
+  const messages = await tx.$count(
+    messageReport,
+    and(
+      eq(messageReport.reporterId, reporterId),
+      gt(messageReport.createdAt, dayAgo),
+    ),
+  );
+  if (posts + reviews + messages >= REPORTS_PER_DAY) {
     throw new PostError(
       `You can send ${REPORTS_PER_DAY} reports a day. Try again tomorrow.`,
     );

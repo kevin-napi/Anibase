@@ -23,6 +23,11 @@ import { banLength } from "@/lib/ban";
 import { getBannedPeople } from "@/lib/ban-data";
 import { NO_PROFILE } from "@/lib/forum";
 import { displayTitle, humanize } from "@/lib/format";
+import { decideOnMessage, type MessageDecision } from "@/lib/message-actions";
+import {
+  getModeratedMessages,
+  type ModeratedMessage,
+} from "@/lib/message-data";
 import { mediaLength } from "@/lib/list";
 import { decideOnReview } from "@/lib/report-actions";
 import {
@@ -65,15 +70,25 @@ async function Moderation() {
   // Looks like any missing page to everyone else.
   if (!user || !(await isModerator(user.id))) notFound();
 
-  const [reported, removed, posts, removedPosts, removedTopics, banned] =
-    await Promise.all([
-      getReportedReviews(REPORTED),
-      getRemovedReviews(REMOVED),
-      getModeratedPosts("reported", REPORTED),
-      getModeratedPosts("removed", REMOVED),
-      getRemovedTopics(REMOVED),
-      getBannedPeople(BANNED),
-    ]);
+  const [
+    reported,
+    removed,
+    posts,
+    removedPosts,
+    removedTopics,
+    messages,
+    removedMessages,
+    banned,
+  ] = await Promise.all([
+    getReportedReviews(REPORTED),
+    getRemovedReviews(REMOVED),
+    getModeratedPosts("reported", REPORTED),
+    getModeratedPosts("removed", REMOVED),
+    getRemovedTopics(REMOVED),
+    getModeratedMessages("reported", REPORTED),
+    getModeratedMessages("removed", REMOVED),
+    getBannedPeople(BANNED),
+  ]);
   const ids = [...reported, ...removed].map((review) => review.mediaId);
   // Reports still work without AniList, just with no titles.
   const media = await getMediaByIds([...new Set(ids)]).catch((error) => {
@@ -124,6 +139,30 @@ async function Moderation() {
                 ...KEEP,
                 ...(review.hasSpoilers ? [] : SPOILERS),
                 ...REMOVE,
+              ]}
+            />
+          ))}
+        </ul>
+      )}
+
+      <h2 className="mt-14 font-display text-2xl font-bold">
+        Reported messages
+      </h2>
+      <p className="mt-2 text-muted">
+        You only see messages that someone reported, not the rest of the
+        conversation.
+      </p>
+      {messages.length === 0 ? (
+        <p className="mt-3">No messages to look at.</p>
+      ) : (
+        <ul className="mt-5 space-y-5">
+          {messages.map((message) => (
+            <MessageCase
+              key={message.id}
+              message={message}
+              choices={[
+                { decision: "keep", label: "Keep it" },
+                { decision: "remove", label: "Remove it" },
               ]}
             />
           ))}
@@ -198,6 +237,21 @@ async function Moderation() {
         </section>
       )}
 
+      {removedMessages.length > 0 && (
+        <section className="mt-14">
+          <h2 className="font-display text-2xl font-bold">Removed messages</h2>
+          <ul className="mt-5 space-y-5">
+            {removedMessages.map((message) => (
+              <MessageCase
+                key={message.id}
+                message={message}
+                choices={[{ decision: "restore", label: "Put it back" }]}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
       {removed.length > 0 && (
         <section className="mt-14">
           <h2 className="font-display text-2xl font-bold">Removed reviews</h2>
@@ -234,6 +288,44 @@ const BanLink = ({ userId }: { userId: string }) => (
     ban
   </Link>
 );
+
+function MessageCase({
+  message,
+  choices,
+}: {
+  message: ModeratedMessage;
+  choices: { decision: MessageDecision; label: string }[];
+}) {
+  const { id, userId, author, body, reasons } = message;
+  return (
+    <li className="rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)]">
+      {reasons.length > 0 && (
+        <p className="mb-3 font-semibold">{listReasons(reasons)}</p>
+      )}
+      <p className="mb-3">
+        By{" "}
+        {author ? (
+          <Link
+            href={`/u/${author.handle}`}
+            className="underline hover:text-accent-ink"
+          >
+            {author.name}
+          </Link>
+        ) : (
+          "someone without a profile"
+        )}{" "}
+        (<BanLink userId={userId} />)
+      </p>
+      <p className="whitespace-pre-line wrap-anywhere">{body}</p>
+      <div className="mt-5">
+        <DecisionButtons
+          decide={decideOnMessage.bind(null, id)}
+          choices={choices}
+        />
+      </div>
+    </li>
+  );
+}
 
 function PostCase({
   post,

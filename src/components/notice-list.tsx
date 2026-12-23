@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { postHref, timeAgo } from "@/lib/forum";
+import { conversationHref } from "@/lib/messages";
 import type { Notice } from "@/lib/notifications";
 import { BoardIcon } from "./board-icon";
 import { CutImage } from "./ticket";
@@ -16,7 +17,8 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
     return (
       <p className={isSmall ? "px-2 py-3" : "mt-6"}>
         Nothing yet. You&apos;ll hear here about anime you plan to watch that
-        are about to start, and new topics and replies in the{" "}
+        are about to start, messages from friends, and new topics and replies in
+        the{" "}
         <Link href="/forum" className="underline hover:text-accent-ink">
           forum
         </Link>
@@ -40,7 +42,7 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
               href={href}
               className={`flex items-center ${isSmall ? "gap-3 rounded-lg p-2 text-sm hover:bg-page" : "gap-4 px-4 py-4 hover:bg-page/60 sm:px-5"}`}
             >
-              {notice.kind !== "reply" && notice.cover?.extraLarge ? (
+              {notice.kind === "upcoming" && notice.cover?.extraLarge ? (
                 <CutImage
                   src={notice.cover.extraLarge}
                   color={notice.cover.color}
@@ -50,10 +52,7 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
                   }
                 />
               ) : (
-                <BoardIcon
-                  board={notice.kind === "reply" ? notice.board : "episodes"}
-                  isSmall={isSmall}
-                />
+                <BoardIcon board={iconOf(notice)} isSmall={isSmall} />
               )}
               <div className="min-w-0 flex-1 wrap-anywhere">
                 <p className={isSmall ? "line-clamp-2" : undefined}>
@@ -78,6 +77,11 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
   );
 }
 
+function iconOf(notice: Notice) {
+  if (notice.kind === "reply") return notice.board;
+  return notice.kind === "message" ? "messages" : "episodes";
+}
+
 /** Where a notice leads, and what goes around its title. */
 function lineOf(notice: Notice) {
   if (notice.kind === "reply") {
@@ -87,6 +91,14 @@ function lineOf(notice: Notice) {
       href: postHref(topicId, first.postId, first.before),
       before: `${text} `,
       after: "",
+    };
+  }
+  if (notice.kind === "message") {
+    return {
+      key: `message ${notice.userId}`,
+      href: conversationHref(notice.userId),
+      before: "",
+      after: " wrote to you",
     };
   }
   const { mediaId, isUnread, text } = notice;

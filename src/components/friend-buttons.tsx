@@ -34,7 +34,7 @@ export function BlockButton({
   const [isPending, startTransition] = useTransition();
 
   function run() {
-    const question = `Block ${name}? Their posts and reviews will be covered up for you, and you won't get requests or notifications from them. They aren't told, but they can't add you.`;
+    const question = `Block ${name}? Their posts and reviews will be covered up for you, and you won't get requests or notifications from them. They aren't told, but they can't add you or write to you.`;
     if (!window.confirm(question)) return;
     startTransition(async () => {
       const result = await changeFriend("block", handle).catch(() => ({

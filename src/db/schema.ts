@@ -304,6 +304,102 @@ export const friendship = pgTable(
   ],
 );
 
+/**
+ * The private messages between two people, one row per pair. Deleting either
+ * account deletes all of it: see "Messages" in README.md.
+ */
+export const conversation = pgTable(
+  "conversation",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    /** Who wrote first. */
+    fromId: text("from_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    toId: text("to_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** The newest message, to sort by. */
+    lastMessageId: integer("last_message_id").notNull().default(0),
+  },
+  (table) => [
+    index("conversation_from_idx").on(table.fromId),
+    index("conversation_to_idx").on(table.toId),
+    uniqueIndex("conversation_pair_idx").on(
+      sql`least(${table.fromId}, ${table.toId})`,
+      sql`greatest(${table.fromId}, ${table.toId})`,
+    ),
+    check("conversation_self_check", sql`${table.fromId} <> ${table.toId}`),
+  ],
+);
+
+export const message = pgTable(
+  "message",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    /** Who wrote it. */
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Plain text. */
+    body: text("body").notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    /** Set by a moderator. */
+    removedAt: timestamptz("removed_at"),
+  },
+  (table) => [
+    index("message_conversation_idx").on(table.conversationId, table.id),
+    index("message_user_idx").on(table.userId, table.createdAt),
+  ],
+);
+
+/** How far someone has read, and what the bell tells them. */
+export const conversationMember = pgTable(
+  "conversation_member",
+  {
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** The newest message they've had in front of them. */
+    readId: integer("read_id").notNull().default(0),
+    /** When the bell last told them about a message. Null if it never did. */
+    notifiedAt: timestamptz("notified_at"),
+    /** When they cleared that. */
+    noticeReadAt: timestamptz("notice_read_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.conversationId] }),
+    index("conversation_member_conversation_idx").on(table.conversationId),
+  ],
+);
+
+/** Lets moderators see that one message, and none of the others. */
+export const messageReport = pgTable(
+  "message_report",
+  {
+    messageId: integer("message_id")
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    reason: reportReason("reason").notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    /** Set once a moderator has decided. */
+    resolvedAt: timestamptz("resolved_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.messageId, table.reporterId] }),
+    index("message_report_reporter_idx").on(table.reporterId),
+  ],
+);
+
 export const topic = pgTable(
   "topic",
   {
@@ -482,6 +578,7 @@ export const notificationSettings = pgTable("notification_settings", {
   upcoming: boolean("upcoming").notNull().default(true),
   replies: boolean("replies").notNull().default(true),
   topics: boolean("topics").notNull().default(true),
+  messages: boolean("messages").notNull().default(true),
 });
 
 /** A topic's poll. One each. */

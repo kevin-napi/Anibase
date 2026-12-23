@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Notice } from "@/lib/notifications";
 import { HeaderMenu } from "./header-menu";
 import { NoticeList } from "./notice-list";
@@ -14,6 +14,11 @@ type News = {
 };
 
 const URL = "/api/notifications";
+
+const CHANGED = "anistub:notices";
+
+/** Has the bell look again, after something on the page cleared a notice. */
+export const updateBell = () => window.dispatchEvent(new Event(CHANGED));
 
 /** The bell in the header. Starts with the news the page came with. */
 export function Bell({ news }: { news: News }) {
@@ -53,6 +58,13 @@ export function Bell({ news }: { news: News }) {
       // Offline: what it had is still worth showing.
     }
   }
+
+  const loadAgain = useEffectEvent(load);
+  useEffect(() => {
+    const listener = () => void loadAgain();
+    window.addEventListener(CHANGED, listener);
+    return () => window.removeEventListener(CHANGED, listener);
+  }, []);
 
   async function markAllRead() {
     turn.current++;

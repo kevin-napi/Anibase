@@ -60,8 +60,9 @@ async function BanSomeone({ params }: Pick<Props, "params">) {
         <>
           <p className="mt-4 mb-8 max-w-prose">
             They can still sign in, look around, keep their list and open boxes.
-            They can&apos;t post, vote, review, report, add friends or change
-            their profile. What they already wrote stays up until you remove it.
+            They can&apos;t post, vote, review, report, add friends, write to
+            them or change their profile. What they already wrote stays up until
+            you remove it.
           </p>
           {ban && (
             <div className="mb-8">

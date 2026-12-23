@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Paper cut-outs on a 40 by 40 sheet, by board id or place to search. */
+/** Paper cut-outs on a 40 by 40 sheet, by board id or other place. */
 const ICONS: Record<string, ReactNode> = {
   // A television with rabbit ears.
   anime: (
@@ -198,6 +198,22 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="14" cy="14" r="8" className="fill-ink" />
       <path d="M1 37q0-13 13-13t13 13z" className="fill-ink" />
       <path d="m9 25 5 6 5-6z" className="fill-sun" />
+    </>
+  ),
+  // An envelope.
+  messages: (
+    <>
+      <path d="M3 9h34v23q0 3-3 3H6q-3 0-3-3z" className="fill-ink" />
+      <path d="M8 4h24v18l-12 8-12-8z" className="fill-white" />
+      <path
+        d="M13 10h14M13 16h9"
+        className="stroke-sun stroke-3 [stroke-linecap:round]"
+      />
+      <path d="m3 15 17 11 17-11v17q0 3-3 3H6q-3 0-3-3z" className="fill-ink" />
+      <path
+        d="m5 33 11-9M35 33l-11-9"
+        className="stroke-white stroke-2 [stroke-linecap:round]"
+      />
     </>
   ),
   // Two speech bubbles.

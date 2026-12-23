@@ -19,6 +19,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getFriendship, getOverlaps } from "@/lib/friend-data";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength, STATUS_LABELS } from "@/lib/list";
+import { conversationHref } from "@/lib/messages";
 import { sendReport } from "@/lib/review-actions";
 import { isModerator } from "@/lib/report-data";
 import { getReviewsBy } from "@/lib/review-data";
@@ -172,11 +173,21 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     </div>
                   ) : friendship &&
                     (visitorProfile || friendship !== "none") ? (
-                    <FriendButtons
-                      handle={profile.handle}
-                      name={name}
-                      friendship={friendship}
-                    />
+                    <div className="flex flex-wrap gap-3">
+                      {friendship === "friends" && (
+                        <Link
+                          href={conversationHref(userId)}
+                          className={`self-start ${BUTTON}`}
+                        >
+                          Message<span className="sr-only"> {name}</span>
+                        </Link>
+                      )}
+                      <FriendButtons
+                        handle={profile.handle}
+                        name={name}
+                        friendship={friendship}
+                      />
+                    </div>
                   ) : (
                     <Link
                       href={

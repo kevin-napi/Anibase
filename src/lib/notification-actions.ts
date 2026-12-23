@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { getCurrentUser } from "./auth";
 import { areRowIds, POSTS_PER_PAGE } from "./forum";
 import { isMediaId } from "./list";
+import { clearMessageNotices } from "./message-data";
 import { markAiringsRead, markRead, saveSwitch } from "./notification-data";
 import { isSwitchName, type SwitchName } from "./notifications";
 
@@ -26,7 +27,11 @@ export async function markMediaSeen(mediaId: number) {
 export async function markAllRead() {
   const user = await getCurrentUser();
   if (!user) return;
-  await Promise.all([markRead(user.id), markAiringsRead(user.id)]);
+  await Promise.all([
+    markRead(user.id),
+    markAiringsRead(user.id),
+    clearMessageNotices(user.id),
+  ]);
   refresh();
 }
 

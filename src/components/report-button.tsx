@@ -7,14 +7,20 @@ import { REASON_LABELS, REPORT_REASONS, type ReportReason } from "@/lib/review";
 const QUIET = "text-sm text-muted underline hover:text-accent-ink";
 
 type Props = {
-  /** What's being reported: "review" or "post". */
+  /** What's being reported: "review", "post" or "message". */
   what: string;
   send: (reason: ReportReason) => Promise<{ error?: string }>;
   /** Set for people who have to sign in first. */
   signInHref: string | null;
+  className?: string;
 };
 
-export function ReportButton({ what, send, signInHref }: Props) {
+export function ReportButton({
+  what,
+  send,
+  signInHref,
+  className = "mt-4",
+}: Props) {
   const [step, setStep] = useState<"closed" | "open" | "sent">("closed");
   const [error, setError] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -32,7 +38,7 @@ export function ReportButton({ what, send, signInHref }: Props) {
   }
 
   return (
-    <div className="mt-4">
+    <div className={className}>
       {signInHref && (
         <Link href={signInHref} className={QUIET}>
           Report

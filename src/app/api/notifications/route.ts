@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/auth";
+import { clearMessageNotices } from "@/lib/message-data";
 import { withCovers } from "@/lib/notice-covers";
 import {
   countUnread,
@@ -29,6 +30,10 @@ export async function GET() {
 export async function POST() {
   const user = await getCurrentUser();
   if (!user) return signedOut();
-  await Promise.all([markRead(user.id), markAiringsRead(user.id)]);
+  await Promise.all([
+    markRead(user.id),
+    markAiringsRead(user.id),
+    clearMessageNotices(user.id),
+  ]);
   return new Response(null, { status: 204 });
 }

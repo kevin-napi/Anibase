@@ -18,6 +18,11 @@ export const SWITCHES = [
     label: "New forum topics",
     about: "When someone starts a topic.",
   },
+  {
+    name: "messages",
+    label: "New messages",
+    about: "When a friend writes to you.",
+  },
 ] as const;
 export type SwitchName = (typeof SWITCHES)[number]["name"];
 export type Switches = Record<SwitchName, boolean>;
@@ -119,7 +124,18 @@ export type AiringNotice = Pick<
   at: Date;
 };
 
-export type Notice = ReplyNotice | AiringNotice;
+/** A conversation with something new in it. One line each. */
+export type MessageNotice = {
+  kind: "message";
+  /** Who wrote; also the conversation's address. */
+  userId: string;
+  /** Their name. */
+  title: string;
+  isUnread: boolean;
+  at: Date;
+};
+
+export type Notice = ReplyNotice | AiringNotice | MessageNotice;
 
 export function airingNotice(item: AiringItem, now: Date): AiringNotice {
   const { mediaId, title, isUnread, airsAt, createdAt } = item;

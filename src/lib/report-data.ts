@@ -21,6 +21,7 @@ import {
   reviewReport,
 } from "@/db/schema";
 import { checkReportPace, countReportedPosts } from "./forum-data";
+import { countReportedMessages } from "./message-data";
 import type { ReportReason } from "./review";
 import { isReview, ownEntry, REVIEW_FIELDS, type Review } from "./review-data";
 
@@ -82,7 +83,7 @@ const ofReview = and(
   eq(reviewReport.mediaId, review.mediaId),
 );
 
-/** How many reviews and posts wait for a decision; null for non-moderators. */
+/** How many reviews, posts and messages wait for a decision; null for non-moderators. */
 export async function countOpenReports(userId: string): Promise<number | null> {
   if (!(await isModerator(userId))) return null;
   const [row] = await requireDb()
@@ -94,7 +95,11 @@ export async function countOpenReports(userId: string): Promise<number | null> {
     .from(reviewReport)
     .innerJoin(review, ofReview)
     .where(and(isNull(reviewReport.resolvedAt), isNull(review.removedAt)));
-  return row.count + (await countReportedPosts());
+  const [posts, messages] = await Promise.all([
+    countReportedPosts(),
+    countReportedMessages(),
+  ]);
+  return row.count + posts + messages;
 }
 
 export type ModeratedReview = Review & {
