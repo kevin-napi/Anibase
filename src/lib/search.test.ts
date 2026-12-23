@@ -86,12 +86,13 @@ test("someone's exact name puts them first, unless it's a title too", () => {
     anime: ["Naruto", "Naruto: Shippuden"],
     manga: ["Naruto"],
     characters: ["Naruto Uzumaki", "Naruto"],
-    voices: ["Junko Takeuchi"],
+    voices: ["Junko Takeuchi", "Yuuki Kaji"],
   };
   const usual = ["anime", "manga", "characters", "voices"];
   assert.deepEqual(sectionOrder("naruto", names), usual);
   assert.deepEqual(sectionOrder("nar", names), usual);
   assert.equal(sectionOrder("uzumaki  naruto", names)[0], "characters");
+  assert.equal(sectionOrder("yuki kaji", names)[0], "voices");
   assert.deepEqual(sectionOrder("JUNKO TAKEUCHI", names), [
     "voices",
     "anime",

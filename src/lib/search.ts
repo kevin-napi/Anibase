@@ -139,9 +139,16 @@ export const parseQuery = (value: string | string[] | undefined): string =>
     .trim()
     .slice(0, MAX_QUERY);
 
-/** The same for "Naruto Uzumaki" and "uzumaki naruto". */
+/** The same for "Yuuki Kaji" and "kaji yuki": long vowels have many spellings. */
 const nameKey = (name: string) =>
-  name.toLowerCase().split(/\s+/).filter(Boolean).sort().join(" ");
+  name
+    .toLowerCase()
+    .replace(/ou|oo/g, "o")
+    .replace(/uu/g, "u")
+    .split(/\s+/)
+    .filter(Boolean)
+    .sort()
+    .join(" ");
 
 type Names = Record<"anime" | "manga" | "characters" | "voices", string[]>;
 type Section = keyof Names;

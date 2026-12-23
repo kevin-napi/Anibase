@@ -30,7 +30,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 ## Roadmap
 
 1. **Browse:** home page and anime detail pages (done)
-2. **Find:** search and filters (done)
+2. **Find:** one search for anime, manga, characters, voices and the forum, and
+   filters for anime and manga (done)
 3. **Accounts:** Discord and Google login, and anime and manga lists with
    ratings, which can be imported from AniList and MyAnimeList (done)
 4. **Lootboxes:** a daily box of collectable characters, rarer the more popular
