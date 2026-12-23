@@ -498,16 +498,25 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
 
   test("a postponed episode's topic moves to when it really aired", async () => {
     await signUp("ann", "discord-1");
-    await forum.insertEpisodeTopics([airing(1, 5), airing(2, 5)]);
-    const [{ id: replied }] = await forum.getTopics("episodes", 1);
-    await forum.insertReply("ann", replied, post("Hm"), []);
-    await forum.insertEpisodeTopics([airing(1, 5, 9000), airing(2, 5, 9000)]);
-    const topics = await forum.getTopics("episodes", 1);
+    const week = (airingAt: number) =>
+      [1, 2, 3].map((id) => airing(id, 5, airingAt));
+    await forum.insertEpisodeTopics(week(1000));
+    const [later, early] = await forum.getTopics("episodes", 1);
+    await forum.insertReply("ann", later.id, post("Finally"), []);
+    await forum.insertReply("ann", early.id, post("Postponed?"), []);
+    await pool.query(
+      "update post set created_at = to_timestamp(2000) where topic_id = $1",
+      [early.id],
+    );
+    await forum.insertEpisodeTopics(week(9000));
+    const [first, ...others] = await forum.getTopics("episodes", 1);
+    assert.equal(first.id, later.id);
+    assert.ok(+first.lastPostAt > 9_000_000);
     assert.deepEqual(
-      topics.map((topic) => [+topic.createdAt, +topic.lastPostAt > 9_000_000]),
+      others.map((topic) => [+topic.createdAt, +topic.lastPostAt]),
       [
-        [9_000_000, true],
-        [9_000_000, false],
+        [9_000_000, 9_000_000],
+        [9_000_000, 9_000_000],
       ],
     );
   });

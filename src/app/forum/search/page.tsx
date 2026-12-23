@@ -138,7 +138,9 @@ async function Results({ searchParams }: Pick<Props, "searchParams">) {
                 . {topic.replies} {topic.replies === 1 ? "reply" : "replies"},{" "}
                 {topic.episode && topic.replies === 0 ? "aired" : "latest"}{" "}
                 {timeAgo(
-                  topic.replies === 0 ? topic.createdAt : topic.lastPostAt,
+                  topic.episode && topic.replies === 0
+                    ? topic.createdAt
+                    : topic.lastPostAt,
                   now,
                 )}
               </p>

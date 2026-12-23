@@ -632,8 +632,8 @@ async function checkPace(tx: Tx, userId: string, isTopic: boolean) {
 /** Moves a topic back to where its newest visible post puts it. */
 async function refreshLastPost(tx: Tx, topicId: number) {
   // Waits for replies that are being saved, so they count.
-  await tx
-    .select({ id: topic.id })
+  const [{ createdAt }] = await tx
+    .select({ createdAt: topic.createdAt })
     .from(topic)
     .where(eq(topic.id, topicId))
     .for("update");
@@ -641,10 +641,9 @@ async function refreshLastPost(tx: Tx, topicId: number) {
     .select({ at: max(post.createdAt) })
     .from(post)
     .where(and(eq(post.topicId, topicId), isNull(post.removedAt)));
-  await tx
-    .update(topic)
-    .set({ lastPostAt: newest.at ?? topic.createdAt })
-    .where(eq(topic.id, topicId));
+  // A postponed episode can have replies from before it aired.
+  const lastPostAt = newest.at && newest.at > createdAt ? newest.at : createdAt;
+  await tx.update(topic).set({ lastPostAt }).where(eq(topic.id, topicId));
 }
 
 /** Gives a post exactly these pictures, in this order. */

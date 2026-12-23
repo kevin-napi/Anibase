@@ -64,7 +64,9 @@ export function TopicList({ topics, now, showBoard }: Props) {
                   </>
                 )}
                 {timeAgo(
-                  replies === 0 ? topic.createdAt : topic.lastPostAt,
+                  topic.episode && replies === 0
+                    ? topic.createdAt
+                    : topic.lastPostAt,
                   now,
                 )}
               </p>
