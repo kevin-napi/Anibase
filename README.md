@@ -63,6 +63,9 @@ Ideas for later, in no order:
 - Hovering over a small box, like Nami's in the characters on One Piece's page,
   shows more about her without crowding the box itself. Still open: what it
   shows, which boxes get it, and how it works on phones, which can't hover
+- Notifications for friend requests, and for when someone accepts yours. The
+  `notification` table only holds forum replies and quotes, so it needs a
+  migration
 - More for Shasho: upcoming anime and events, looking up anime and
   characters, profiles, similarity, and the daily box
 - Posts from X shown on the site
