@@ -119,11 +119,12 @@ show the averages.
 
 ### Notifications
 
-The bell tells people about forum replies, new episodes of anime they're
-watching, and planned anime whose first episode airs within a day. The last two
-come from the timetable: the workflow that wakes Shasho makes them too, also
-without a Discord bot (see `src/lib/airing-notices.ts`). Anime that AniList has
-no airing times for don't get any. They're deleted after 30 days.
+The bell tells people about new forum topics, replies, and planned anime whose
+first episode airs within a day. The anime come from the timetable: the workflow
+that wakes Shasho makes those notifications too, also without a Discord bot (see
+`src/lib/airing-notices.ts`). Anime that AniList has no airing times for don't
+get any. They're deleted after 30 days. Topics on the Episodes board, which the
+site starts itself, don't notify anyone.
 
 Each kind has a switch in the account settings. For a new one, add a column to
 `notification_settings` and a line to `SWITCHES` in `src/lib/notifications.ts`,

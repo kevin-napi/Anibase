@@ -17,7 +17,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { LIST_STATUSES } from "../lib/list";
 import { RARITIES } from "../lib/loot";
-import { AIRING_NEWS } from "../lib/notifications";
 import { REPORT_REASONS } from "../lib/review";
 import { MEDIA_KINDS } from "../lib/types";
 
@@ -426,7 +425,7 @@ export const notification = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** The reply. */
+    /** The reply, or the opening post of a new topic. */
     postId: integer("post_id")
       .notNull()
       .references(() => post.id, { onDelete: "cascade" }),
@@ -439,11 +438,12 @@ export const notification = pgTable(
   ],
 );
 
-export const airingNews = pgEnum("airing_news", AIRING_NEWS);
+/** Only "upcoming" is used: people don't hear about each new episode. */
+export const airingNews = pgEnum("airing_news", ["episode", "upcoming"]);
 
 /**
- * Tells someone about an anime on their list: that an episode is out, or that
- * the first one is about to be. Rows only stay for a while.
+ * Tells someone that an anime they plan to watch is about to start. Rows only
+ * stay for a while.
  */
 export const airingNotification = pgTable(
   "airing_notification",
@@ -477,9 +477,11 @@ export const notificationSettings = pgTable("notification_settings", {
   userId: text("user_id")
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
+  /** Not used, like "episode" above. */
   episodes: boolean("episodes").notNull().default(true),
   upcoming: boolean("upcoming").notNull().default(true),
   replies: boolean("replies").notNull().default(true),
+  topics: boolean("topics").notNull().default(true),
 });
 
 /** A topic's poll. One each. */

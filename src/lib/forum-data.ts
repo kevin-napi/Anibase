@@ -690,6 +690,7 @@ async function insertPoll(
     .values(options.map((text, position) => ({ topicId, position, text })));
 }
 
+/** Also notifies everyone who wants to hear about new topics. */
 export async function insertTopic(
   userId: string,
   board: string,
@@ -709,6 +710,13 @@ export async function insertTopic(
       .returning({ postId: post.id });
     await attachImages(tx, userId, postId, images);
     if (pollInput) await insertPoll(tx, topicId, pollInput);
+    await tx.execute(sql`
+      insert into notification (user_id, post_id, is_quote)
+      select ${user.id}, ${postId}::int, false from ${user}
+      left join ${notificationSettings}
+        on ${notificationSettings.userId} = ${user.id}
+      where ${user.id} <> ${userId}
+        and coalesce(${notificationSettings.topics}, true)`);
     return topicId;
   });
 }

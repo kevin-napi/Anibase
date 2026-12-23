@@ -1,0 +1,1 @@
+ALTER TABLE "notification_settings" ADD COLUMN "topics" boolean DEFAULT true NOT NULL;

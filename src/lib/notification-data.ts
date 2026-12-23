@@ -21,7 +21,7 @@ import {
 } from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
 import {
-  groupAirings,
+  airingNotice,
   groupReplies,
   sortNotices,
   type AiringItem,
@@ -48,7 +48,6 @@ const isVisible = and(
   ),
 );
 
-/** Counts every reply, but several new episodes of one anime only once. */
 export async function countUnread(userId: string): Promise<number> {
   const [replies, airings] = await Promise.all([
     countUnreadReplies(userId),
@@ -58,13 +57,10 @@ export async function countUnread(userId: string): Promise<number> {
 }
 
 async function countUnreadAirings(userId: string): Promise<number> {
-  const { mediaId, news, readAt } = airingNotification;
   const [row] = await requireDb()
-    .select({
-      count: sql<number>`count(distinct (${mediaId}, ${news}))`.mapWith(Number),
-    })
+    .select({ count: count() })
     .from(airingNotification)
-    .where(and(eq(airingNotification.userId, userId), isNull(readAt)));
+    .where(isUnreadAiring(userId));
   return row.count;
 }
 
@@ -84,7 +80,10 @@ async function countUnreadReplies(userId: string): Promise<number> {
   return row.count;
 }
 
-/** Replies this person was told about: unread ones first, then newest first. */
+/**
+ * Replies and topics this person was told about: unread ones first, then
+ * newest first.
+ */
 export async function getReplies(
   userId: string,
   limit: number,
@@ -99,6 +98,7 @@ export async function getReplies(
       authorId: post.userId,
       authorName: profile.name,
       isQuote: notification.isQuote,
+      isOpening: post.isOpening,
       readAt: notification.readAt,
       createdAt: post.createdAt,
     })
@@ -112,17 +112,17 @@ export async function getReplies(
   return rows.map(({ readAt, ...row }) => ({ ...row, isUnread: !readAt }));
 }
 
-/** Episodes this person was told about, in the order of getReplies. */
+/** Planned anime this person was told about, in the order of getReplies. */
 async function getAirings(
   userId: string,
   limit: number,
 ): Promise<AiringItem[]> {
-  const { readAt, airsAt, mediaId, episode } = airingNotification;
+  const { readAt, createdAt, mediaId } = airingNotification;
   const rows = await requireDb()
     .select()
     .from(airingNotification)
     .where(eq(airingNotification.userId, userId))
-    .orderBy(sql`${readAt} is not null`, desc(airsAt), mediaId, desc(episode))
+    .orderBy(sql`${readAt} is not null`, desc(createdAt), mediaId)
     .limit(limit);
   return rows.map((row) => ({ ...row, isUnread: !row.readAt }));
 }
@@ -137,7 +137,10 @@ export async function getNotices(
     getReplies(userId, limit),
     getAirings(userId, limit),
   ]);
-  return sortNotices(groupReplies(replies), groupAirings(airings, now));
+  return sortNotices(
+    groupReplies(replies),
+    airings.map((airing) => airingNotice(airing, now)),
+  );
 }
 
 /** How many of the latest of each kind the bell looks at, and lines it shows. */
@@ -166,7 +169,7 @@ export async function getUnseen(
   return rows.map(({ postId }) => postId);
 }
 
-/** Marks these posts as read, or all replies without any. */
+/** Marks these posts as read, or all posts without any. */
 export async function markRead(userId: string, postIds?: number[]) {
   await requireDb()
     .update(notification)
@@ -208,12 +211,12 @@ export async function markAiringsRead(userId: string, mediaId?: number) {
 }
 
 export async function getSwitches(userId: string): Promise<Switches> {
-  const { episodes, upcoming, replies } = notificationSettings;
+  const { upcoming, replies, topics } = notificationSettings;
   const [row] = await requireDb()
-    .select({ episodes, upcoming, replies })
+    .select({ upcoming, replies, topics })
     .from(notificationSettings)
     .where(eq(notificationSettings.userId, userId));
-  return row ?? { episodes: true, upcoming: true, replies: true };
+  return row ?? { upcoming: true, replies: true, topics: true };
 }
 
 export async function saveSwitch(

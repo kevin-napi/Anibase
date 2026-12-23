@@ -1,5 +1,5 @@
-# Lets people know about new episodes, on the site and through Shasho, the Discord
-# bot. See README.md.
+# Lets people know about anime that are about to start, and makes Shasho, the
+# Discord bot, announce new episodes. See README.md.
 name: Timetable
 on:
   schedule:

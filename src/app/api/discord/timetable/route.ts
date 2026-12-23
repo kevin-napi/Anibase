@@ -8,8 +8,8 @@ let ranAt = 0;
 let knowsCommands = false;
 
 /**
- * Tells people on the site about new episodes and anime that are about to
- * start, and makes Shasho announce what's new on Discord.
+ * Tells people on the site about anime that are about to start, and makes
+ * Shasho announce new episodes on Discord.
  * .github/workflows/timetable.yml calls this every few minutes. Anyone may:
  * everything is only told once.
  */

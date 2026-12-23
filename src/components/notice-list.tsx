@@ -15,9 +15,8 @@ export function NoticeList({ notices, now, isSmall = false }: Props) {
   if (notices.length === 0) {
     return (
       <p className={isSmall ? "px-2 py-3" : "mt-6"}>
-        Nothing yet. You&apos;ll hear here about new episodes of anime
-        you&apos;re watching, anime you plan to watch that are about to start,
-        and replies in the{" "}
+        Nothing yet. You&apos;ll hear here about anime you plan to watch that
+        are about to start, and new topics and replies in the{" "}
         <Link href="/forum" className="underline hover:text-accent-ink">
           forum
         </Link>
@@ -90,11 +89,11 @@ function lineOf(notice: Notice) {
       after: "",
     };
   }
-  const { kind, mediaId, isUnread, before, after } = notice;
+  const { mediaId, isUnread, text } = notice;
   return {
-    key: `${kind} ${mediaId} ${isUnread}`,
+    key: `anime ${mediaId} ${isUnread}`,
     href: `/anime/${mediaId}`,
-    before,
-    after,
+    before: "",
+    after: ` ${text}`,
   };
 }
