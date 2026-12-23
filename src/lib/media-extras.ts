@@ -102,13 +102,31 @@ export function runDates({
   return status === "RELEASING" && !end ? `Since ${start}` : start;
 }
 
-/** What a clock counting down shows. All zero once it's over. */
-export function countdown(airingAt: number, now: number) {
+/** What's left, like 5d 9h 13m. Seconds only matter in the last hour. */
+export function countdown(airingAt: number, now: number): [number, string][] {
   const left = Math.max(0, airingAt - Math.floor(now / 1000));
-  return {
-    days: Math.floor(left / 86_400),
-    hours: Math.floor(left / 3600) % 24,
-    min: Math.floor(left / 60) % 60,
-    sec: left % 60,
-  };
+  const days = Math.floor(left / 86_400);
+  const hours = Math.floor(left / 3600) % 24;
+  const minutes = Math.floor(left / 60) % 60;
+  if (days)
+    return [
+      [days, "d"],
+      [hours, "h"],
+      [minutes, "m"],
+    ];
+  if (hours)
+    return [
+      [hours, "h"],
+      [minutes, "m"],
+    ];
+  return [
+    [minutes, "m"],
+    [left % 60, "s"],
+  ];
 }
+
+const WEEK = 7 * 86_400;
+
+/** How much of the week before an episode is over, from 0 to 1. */
+export const weekProgress = (airingAt: number, now: number): number =>
+  Math.min(1, Math.max(0, 1 - (airingAt - now / 1000) / WEEK));

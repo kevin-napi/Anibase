@@ -11,7 +11,7 @@ import {
   usefulLinks,
 } from "@/lib/media-extras";
 import type { MediaDetail, MediaKind } from "@/lib/types";
-import { ArrivalsBoard } from "./arrivals-board";
+import { EpisodeCountdown } from "./episode-countdown";
 
 const PANEL = "rounded-lg bg-panel p-4 shadow-[0_3px_0_var(--color-line)]";
 const HEADING = "mb-2.5 text-sm font-bold";
@@ -23,7 +23,7 @@ export function MediaFacts({ kind, media }: Props) {
   return (
     <div className="space-y-4">
       {media.nextAiringEpisode && (
-        <Suspense fallback={<div className="h-44 rounded-lg bg-ink" />}>
+        <Suspense fallback={<div className="h-36 rounded-lg bg-panel" />}>
           <NextEpisode media={media} />
         </Suspense>
       )}
@@ -84,7 +84,7 @@ async function NextEpisode({ media }: Pick<Props, "media">) {
   const now = await timeOfRequest();
   const next = media.nextAiringEpisode!;
   return (
-    <ArrivalsBoard
+    <EpisodeCountdown
       episode={next.episode}
       isFinale={next.episode === media.episodes}
       airingAt={next.airingAt}

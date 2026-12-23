@@ -7,6 +7,7 @@ import {
   runDates,
   storyTags,
   usefulLinks,
+  weekProgress,
 } from "./media-extras.ts";
 import type { MediaDetail } from "./types";
 
@@ -125,16 +126,22 @@ test("a run is as precise as its known dates", () => {
   assert.equal(run(date(null), date(null)), null);
 });
 
-test("the countdown stops at zero", () => {
-  const at = 90_061 + 1000;
-  assert.deepEqual(countdown(at, 1_000_000), {
-    days: 1,
-    hours: 1,
-    min: 1,
-    sec: 1,
-  });
-  assert.deepEqual(
-    Object.values(countdown(at, at * 1000 + 5000)),
-    [0, 0, 0, 0],
-  );
+test("the countdown gets finer as it gets closer, and stops at zero", () => {
+  const left = (seconds: number) =>
+    countdown(1_000_000 + seconds, 1_000_000_000)
+      .map((part) => part.join(""))
+      .join(" ");
+  assert.equal(left(90_061), "1d 1h 1m");
+  assert.equal(left(86_400), "1d 0h 0m");
+  assert.equal(left(3660), "1h 1m");
+  assert.equal(left(3599), "59m 59s");
+  assert.equal(left(-5), "0m 0s");
+});
+
+test("the train crosses in the week before an episode", () => {
+  const day = 86_400;
+  assert.equal(weekProgress(7 * day, 0), 0);
+  assert.equal(weekProgress(30 * day, 0), 0); // On a break.
+  assert.equal(weekProgress(7 * day, 3.5 * day * 1000), 0.5);
+  assert.equal(weekProgress(7 * day, 8 * day * 1000), 1);
 });
