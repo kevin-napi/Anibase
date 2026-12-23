@@ -37,6 +37,7 @@ export function FavoritesPicker({ kind, saved, savedIds }: Props) {
   const [isPending, startTransition] = useTransition();
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const gone = savedIds.length - saved.length;
   const isFull = chosen.length >= MAX_FAVORITES;
   const name = `favorite ${FAVORITE_NAMES[kind]}`;
 
@@ -140,6 +141,12 @@ export function FavoritesPicker({ kind, saved, savedIds }: Props) {
           </li>
         ))}
       </ol>
+      {gone > 0 && (
+        <p className="mt-3 text-sm text-muted">
+          AniList doesn&apos;t have {gone} of your favorites any more. Save your
+          profile to make room for {gone === 1 ? "another" : "others"}.
+        </p>
+      )}
       {isFull ? (
         <p className="mt-3 text-sm text-muted">
           That&apos;s all {MAX_FAVORITES}. Remove one to add another.

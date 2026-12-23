@@ -93,7 +93,7 @@ function Stamp({ badge, tilt, isFaint = false }: StampProps) {
   return (
     <div
       data-ink={badge.ink}
-      className={`relative mx-auto grid aspect-square w-full max-w-30 place-content-center justify-items-center ${isFaint ? "" : tilt} ${text}`}
+      className={`@container relative mx-auto grid aspect-square w-full max-w-30 place-content-center justify-items-center ${isFaint ? "" : tilt} ${text}`}
     >
       <Outline shape={badge.shape} isFaint={isFaint} />
       <svg
@@ -105,7 +105,7 @@ function Stamp({ badge, tilt, isFaint = false }: StampProps) {
       >
         <path d={badge.icon} />
       </svg>
-      <h3 className="relative mt-1 w-19 font-display text-xs leading-tight font-extrabold text-balance">
+      <h3 className="relative mt-1 w-15 font-display text-[0.625rem] leading-tight @min-[5.5rem]:w-19 @min-[5.5rem]:text-xs font-extrabold text-balance">
         {badge.name}
       </h3>
     </div>

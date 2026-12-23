@@ -112,7 +112,8 @@ export async function findFavorites(
   q: string,
 ): Promise<{ options: FavoriteOption[] } | { error: string }> {
   if (!(await getCurrentUser())) return { error: SIGNED_OUT };
-  const text = String(q).replace(/\s+/g, " ").trim().slice(0, 100);
+  if (typeof q !== "string") return { options: [] };
+  const text = q.replace(/\s+/g, " ").trim().slice(0, 100);
   if (!isFavoriteKind(kind) || !text) return { options: [] };
   try {
     return { options: (await search(kind, text)).slice(0, OPTIONS) };

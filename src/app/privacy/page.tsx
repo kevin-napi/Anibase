@@ -90,11 +90,12 @@ export default function PrivacyPage() {
           <li>
             <b>Also everyone:</b> the month you joined, and the stamps on your
             profile. Some say how much you did here, such as that you have 5
-            friends, but not who they are, or that you wrote 10 reviews. If you
-            hide your list or your characters, the stamps for your list, or for
-            your characters and daily boxes, are hidden with them. We don&apos;t
-            save stamps: the site works them out when someone opens your
-            profile.
+            friends, but not who they are, or that you wrote 10 reviews. People
+            can also see which stamps you don&apos;t have yet. Characters you
+            traded in count too. If you hide your list or your characters, the
+            stamps for your list, or for your characters and daily boxes, are
+            hidden with them. We don&apos;t save stamps: the site works them out
+            when someone opens your profile.
           </li>
           <li>
             <b>Your friends:</b> the messages you write to them. They can still
@@ -151,9 +152,10 @@ export default function PrivacyPage() {
             list from there, so is the name you type in.
           </li>
           <li>
-            <b>Pictures</b> of anime, manga and characters load straight from
-            AniList, and some profile pictures from Discord or Google. Those
-            companies can see your IP address, as with any picture on the web.
+            <b>Pictures</b> of anime, manga, characters and voice actors load
+            straight from AniList, and some profile pictures from Discord or
+            Google. Those companies can see your IP address, as with any picture
+            on the web.
           </li>
         </List>
         <p>

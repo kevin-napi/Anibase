@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { changeFavorite, type FavoriteResult } from "@/lib/profile-actions";
 
 type Props = {
@@ -19,6 +19,10 @@ export const FAVORITE_LOOK =
 export function FavoriteButton({ kind, id, name, isFavorite, handle }: Props) {
   const [result, setResult] = useState<FavoriteResult | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Next.js keeps this page around, hidden, while people visit others. What it
+  // said may not be true any more when they come back.
+  useEffect(() => () => setResult(null), []);
 
   function run() {
     startTransition(async () => {

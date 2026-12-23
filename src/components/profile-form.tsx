@@ -240,7 +240,7 @@ function Checkbox({
         type="checkbox"
         name={name}
         defaultChecked={isOn}
-        className="size-5 accent-accent"
+        className="size-5 shrink-0 accent-accent"
       />
       {children}
     </label>

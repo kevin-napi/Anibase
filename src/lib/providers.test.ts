@@ -18,6 +18,9 @@ test("signing in returns to pages of ours, and nowhere else", () => {
   for (const path of [
     "//evil.test",
     "https://evil.test",
+    "https://evil.test/anime/1",
+    "//evil.test/character/40",
+    "/anime/1\n//evil.test",
     "/upcoming/x",
     "/character/x",
     "/messages/a/b",

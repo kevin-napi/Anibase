@@ -793,6 +793,85 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       assert.equal(await add(), "saved");
       await passports.setFavorite("bob", "voices", 1, false);
       assert.deepEqual(await savedFavorites("favorite_voices"), [1]);
+      await passports.setFavorite("bob", "voices", 2, true);
+      assert.deepEqual(await savedFavorites("favorite_voices"), [1]);
+    });
+
+    test("adding the same favorite at once adds it once", async () => {
+      await passports.saveProfile("ann", input());
+      const add = () => passports.setFavorite("ann", "characters", 7, true);
+      const results = await Promise.all([add(), add(), add()]);
+      assert.deepEqual(results, ["saved", "saved", "saved"]);
+      assert.deepEqual(await savedFavorites(), [7]);
+    });
+
+    test("every field of a form is saved, also over an old one", async () => {
+      const saved = async () => {
+        const { rows } = await pool.query(
+          "select name, bio, picture, show_list, show_collection from profile where user_id = 'ann'",
+        );
+        return Object.values(rows[0]);
+      };
+      const picture = { from: "character", id: 40 } as const;
+      await passports.saveProfile("ann", input({ picture, showList: false }));
+      assert.deepEqual(await saved(), ["Ann", "", "character:40", false, true]);
+      await passports.saveProfile(
+        "ann",
+        input({
+          name: "A",
+          bio: "Hi",
+          picture: { from: "login" },
+          showCollection: false,
+        }),
+      );
+      assert.deepEqual(await saved(), ["A", "Hi", "login", true, false]);
+    });
+
+    test("saving a form waits for a favorite that's being added", async () => {
+      const before = { ...none(), characters: [1, 2] };
+      await passports.saveProfile("ann", input({ favorites: before }));
+      const other = await pool.connect();
+      try {
+        await other.query("begin");
+        await other.query(
+          "update profile set favorite_characters = '{1,2,3}' where user_id = 'ann'",
+        );
+        const saving = passports.saveProfile(
+          "ann",
+          input({
+            favorites: { ...none(), characters: [2, 1] },
+            favoritesBefore: before,
+          }),
+        );
+        let isWaiting = false;
+        for (let i = 0; i < 100 && !isWaiting; i++) {
+          await setTimeout(20);
+          const { rowCount } = await pool.query(
+            "select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+          );
+          isWaiting = rowCount !== 0;
+        }
+        assert.ok(isWaiting);
+        await other.query("commit");
+        assert.ok(await saving);
+      } finally {
+        await other.query("rollback");
+        other.release();
+      }
+      assert.deepEqual(await savedFavorites(), [2, 1, 3]);
+    });
+
+    test("only a taken username is reported as one", async () => {
+      await assert.rejects(passports.saveProfile("nobody", input()));
+    });
+
+    test("favorites count by kind, not by number", async () => {
+      const kinds = async (favorites: ProfileInput["favorites"]) =>
+        (await passports.getBadgeFacts({ ...owner, favorites }, "everyone"))
+          .favoriteKinds;
+      assert.equal(await kinds({ ...none(), anime: [1, 2, 3, 4] }), 1);
+      const one = { anime: [1], manga: [2], characters: [3], voices: [4] };
+      assert.equal(await kinds(one), 4);
     });
 
     test("saving a form keeps a favorite that was added meanwhile", async () => {
@@ -835,7 +914,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         );
         await pool.query(
           `insert into loot_box (user_id, day) values
-             ($1, '2026-12-20'), ($1, '2026-12-10'), ($1, '2026-12-09'), ($1, '2026-12-07')`,
+             ($1, '2026-12-09'), ($1, '2026-12-20'), ($1, '2026-12-07'), ($1, '2026-12-10')`,
           [user],
         );
         await pool.query(
@@ -924,7 +1003,10 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         );
         return { reviews, posts, friends };
       };
-      for (const id of ["bob", "cat", "dan", "eve"]) await addUser(id);
+      for (const id of ["bob", "cat", "dan", "eve"]) {
+        await addUser(id);
+        await passports.saveProfile(id, input({ handle: id }));
+      }
       await pool.query(
         `insert into review (user_id, media_id, kind, body, removed_at) values
            ('ann', 1, 'anime', 'x', null), ('ann', 2, 'anime', 'x', now()),
@@ -937,7 +1019,8 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
            returning id, title
          )
          insert into post (topic_id, user_id, body, removed_at)
-         select id, 'ann', 'x', removed from topics
+         select id, author, 'x', removed from topics
+         cross join (values ('ann'), ('bob')) as authors (author)
          cross join (values (null::timestamptz), (now())) as states (removed)`,
       );
       await friends.requestFriend("ann", "bob");
@@ -949,6 +1032,11 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       await friends.acceptFriend("bob", "eve");
       assert.deepEqual(await facts(), { reviews: 1, posts: 1, friends: 2 });
       await friends.blockPerson("cat", "ann");
+      assert.equal((await facts()).friends, 1);
+      // Friends who take their profile down are hidden until they're back.
+      await pool.query("delete from profile where user_id = 'bob'");
+      assert.equal((await facts()).friends, 0);
+      await passports.saveProfile("bob", input({ handle: "bob" }));
       assert.equal((await facts()).friends, 1);
       await deleteAccount("bob");
       assert.deepEqual(await facts(), { reviews: 1, posts: 1, friends: 0 });

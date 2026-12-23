@@ -83,6 +83,8 @@ export function mergeFavorites(
   chosen: number[],
   saved: number[],
 ): number[] {
+  // Nothing changed in the form, so the order of what's saved counts too.
+  if (chosen.join() === before.join()) return saved;
   const kept = chosen.filter(
     (id) => !before.includes(id) || saved.includes(id),
   );

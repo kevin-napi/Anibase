@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  FAVORITE_KINDS,
+  isFavoriteKind,
   mergeFavorites,
   parseHandle,
   parsePicture,
@@ -82,10 +84,19 @@ test("a form keeps favorites that changed elsewhere since it was opened", () => 
   assert.deepEqual(mergeFavorites([1, 2], [2, 3], [1, 2]), [2, 3]);
   // Added and removed elsewhere, while the form didn't change.
   assert.deepEqual(mergeFavorites([1, 2], [1, 2], [2, 4]), [2, 4]);
+  // Put in another order elsewhere, while the form didn't change.
+  assert.deepEqual(mergeFavorites([1, 2, 3], [1, 2, 3], [3, 1, 2]), [3, 1, 2]);
   // Both at once.
   assert.deepEqual(mergeFavorites([1, 2], [3, 1, 2], [1, 4]), [3, 1, 4]);
   // The same one in both places.
   assert.deepEqual(mergeFavorites([], [7], [7]), [7]);
   // Never more than five.
   assert.deepEqual(mergeFavorites([], [1, 2, 3, 4], [8, 9]), [1, 2, 3, 4, 8]);
+});
+
+test("only the four kinds of favorites are accepted", () => {
+  for (const kind of FAVORITE_KINDS) assert.ok(isFavoriteKind(kind));
+  for (const kind of ["staff", "toString", "", null, undefined, ["anime"]]) {
+    assert.ok(!isFavoriteKind(kind));
+  }
 });

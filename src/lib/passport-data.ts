@@ -24,6 +24,7 @@ import {
   topic,
 } from "@/db/schema";
 import type { BadgeFacts, CollectionFacts, ListFacts } from "./badges";
+import { otherOf } from "./friend-data";
 import { longestStreak } from "./loot";
 import {
   eachKind,
@@ -229,6 +230,8 @@ async function getOpenFacts(userId: string) {
   const friends = db
     .select({ friends: count().as("friends") })
     .from(friendship)
+    // Friends who took their profile down are hidden, also from their friends.
+    .innerJoin(profile, eq(profile.userId, otherOf(userId)))
     .where(
       and(
         or(eq(friendship.fromId, userId), eq(friendship.toId, userId)),

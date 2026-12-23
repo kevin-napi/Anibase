@@ -117,6 +117,19 @@ async function EditProfile() {
         </div>
       ) : (
         <ProfileForm
+          // Starts over when these change. Next.js can show an older copy of
+          // this page first, and saving that would bring back what was changed,
+          // such as a hidden list. The form itself keeps up with favorites.
+          key={JSON.stringify(
+            profile && [
+              profile.handle,
+              profile.name,
+              profile.bio,
+              profile.picture,
+              profile.showList,
+              profile.showCollection,
+            ],
+          )}
           profile={profile}
           favorites={favorites}
           loginImage={user.image}

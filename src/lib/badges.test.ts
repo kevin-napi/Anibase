@@ -113,6 +113,17 @@ test("badges that count what can be hidden say so", () => {
   for (const badge of BADGES) if (!badge.from) badge.count(open);
 });
 
+test("badges show how far along someone is, in their own order", () => {
+  const states = badgeStates(list({ episodes: 42 }));
+  assert.deepEqual(
+    states.map(({ badge }) => badge),
+    BADGES,
+  );
+  const state = states.find(({ badge }) => badge.id === "night-train");
+  assert.ok(state?.status === "open");
+  assert.equal(state.progress, 42);
+});
+
 test("every badge has its own name and an ink that can be read", () => {
   assert.equal(new Set(BADGES.map(({ id }) => id)).size, BADGES.length);
   assert.equal(new Set(BADGES.map(({ name }) => name)).size, BADGES.length);
