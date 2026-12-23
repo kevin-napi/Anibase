@@ -27,7 +27,8 @@ export default function PrivacyPage() {
           <li>There are no ads, and we don&apos;t sell your data.</li>
           <li>You can look around without an account.</li>
           <li>
-            We keep what the site needs to work, and you can delete it yourself.
+            We keep what the site needs to work, and you can delete your account
+            yourself.
           </li>
           <li>Be kind, and only post what you&apos;re allowed to share.</li>
         </List>
@@ -48,8 +49,9 @@ export default function PrivacyPage() {
             your password, and we don&apos;t keep access to that account.
           </li>
           <li>
-            <b>While you&apos;re signed in:</b> your IP address and which
-            browser you use, along with your sign-in.
+            <b>When you sign in:</b> your IP address and which browser you use.
+            We delete those when you sign out. If you don&apos;t, they can stay
+            until you delete your account.
           </li>
           <li>
             <b>What you add:</b> your lists, ratings, reviews, profile, friends,
@@ -58,12 +60,18 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>If you run a Discord server with our bot:</b> the ids of the
-            server, and of the channel and role it uses for new episodes.
+            server, and of the channel and role it uses for new episodes. These
+            aren&apos;t part of an account: the bot&apos;s /episodes stop
+            command deletes them.
           </li>
         </List>
         <p>
           When you import a list, we save the entries, not the file or the name
           you typed in.
+        </p>
+        <p>
+          If something goes wrong on the site, our error logs can include what
+          you were saving at that moment.
         </p>
       </Part>
 
@@ -76,7 +84,8 @@ export default function PrivacyPage() {
             <Link href="/account/profile" className={LINK}>
               edit your profile
             </Link>
-            .
+            . Your reviews show your rating and progress for that title either
+            way.
           </li>
           <li>
             <b>Your friends:</b> the messages you write to them. They can still
@@ -146,28 +155,39 @@ export default function PrivacyPage() {
 
       <Part title="How long we keep it">
         <p>
-          Until you delete it, or your whole account at the bottom of your{" "}
+          Until you delete it, or your whole account. You can do that at the
+          bottom of your{" "}
           <Link href="/account" className={LINK}>
             account settings
           </Link>
-          . Single messages can&apos;t be deleted yet. Deleting your account
-          removes everything above, with these exceptions:
+          .
         </p>
+        <p>
+          Some things can&apos;t be deleted one by one: messages, votes, episode
+          ratings, reports, daily boxes, topics with replies, posts in closed
+          topics, and what a moderator removed. Deleting your account removes
+          them.
+        </p>
+        <p>These stay after you delete your account:</p>
         <List>
           <li>
-            Topics you started stay up for other people&apos;s replies, with
-            their title and any poll, but without your post or name.
+            The titles and polls of topics you started, without your post or
+            name. They stay up if other people replied.
           </li>
           <li>
-            A message with an open report is kept until a moderator has looked
-            at it, with its writer&apos;s name and a scrambled code of their
-            logins.
+            Quotes: if someone quoted you in their post, the quote and your name
+            stay there. That&apos;s also the case when you delete a single post.
           </li>
           <li>
-            If you&apos;re banned, we keep the reason and a scrambled code of
-            your logins, so that the ban also counts for a new account. Once the
-            ban is over, we don&apos;t need it anymore and clear it out from
-            time to time.
+            A message with an open report. It&apos;s kept until a moderator has
+            looked at it, with its writer&apos;s name and a scrambled code of
+            their logins.
+          </li>
+          <li>
+            If you&apos;re banned, the reason and a scrambled code of your
+            logins, so that the ban also counts for a new account. We clear out
+            bans that are over from time to time. If yours is for good, we keep
+            this for good.
           </li>
         </List>
         <p>
@@ -224,22 +244,26 @@ export default function PrivacyPage() {
         </List>
         <p>
           Please mark spoilers, too. If you see something that breaks these
-          rules, use the &quot;Report&quot; button next to it.
+          rules, use the &quot;Report&quot; button on the post, review or
+          message.
         </p>
       </Part>
 
       <Part title="What you post">
         <p>
           It stays yours. You let us store it and show it on Anistub, until you
-          delete it. Only post what you made or are allowed to share.
+          delete it, apart from what stays up as described under &quot;How long
+          we keep it&quot;. Only post what you made or are allowed to share.
         </p>
       </Part>
 
       <Part title="What we can do">
         <p>
           Moderators can remove posts, reviews and messages, close topics, and
-          ban people from posting for a while or for good. We can also change
-          the site, or stop running it.
+          ban people for a while or for good. Banned people can still look
+          around and keep their list, but not post, vote, review, report, send
+          messages, add friends or change their profile. We can also change the
+          site, or stop running it.
         </p>
       </Part>
 
