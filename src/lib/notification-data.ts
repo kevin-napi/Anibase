@@ -121,7 +121,7 @@ async function getAirings(
   const rows = await requireDb()
     .select()
     .from(airingNotification)
-    .where(eq(airingNotification.userId, userId))
+    .where(isTheirAiring(userId))
     .orderBy(sql`${readAt} is not null`, desc(createdAt), mediaId)
     .limit(limit);
   return rows.map((row) => ({ ...row, isUnread: !row.readAt }));
@@ -183,9 +183,16 @@ export async function markRead(userId: string, postIds?: number[]) {
     );
 }
 
-const isUnreadAiring = (userId: string, mediaId?: number) =>
+/** Leaves out new episodes, which people were told about for a short while. */
+const isTheirAiring = (userId: string) =>
   and(
     eq(airingNotification.userId, userId),
+    eq(airingNotification.news, "upcoming"),
+  );
+
+const isUnreadAiring = (userId: string, mediaId?: number) =>
+  and(
+    isTheirAiring(userId),
     isNull(airingNotification.readAt),
     mediaId === undefined ? undefined : eq(airingNotification.mediaId, mediaId),
   );

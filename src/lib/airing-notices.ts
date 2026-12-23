@@ -1,10 +1,12 @@
 import "server-only";
-import { lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   airingNotification,
   listEntry,
+  notification,
   notificationSettings,
+  post,
 } from "@/db/schema";
 import { scheduleRange } from "./calendar";
 import { displayTitle } from "./format";
@@ -143,9 +145,17 @@ async function followPostponed(airings: Airing[], from: number, now: Date) {
       )`);
 }
 
+/** Also for new topics, as those go to everyone. Replies stay. */
 async function forgetOld(now: Date) {
   const monthAgo = new Date(now.getTime() - 30 * 24 * HOUR * 1000);
   await requireDb()
     .delete(airingNotification)
     .where(lt(airingNotification.createdAt, monthAgo));
+  const oldTopics = requireDb()
+    .select({ id: post.id })
+    .from(post)
+    .where(and(eq(post.isOpening, true), lt(post.createdAt, monthAgo)));
+  await requireDb()
+    .delete(notification)
+    .where(inArray(notification.postId, oldTopics));
 }

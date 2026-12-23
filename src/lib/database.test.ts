@@ -903,6 +903,33 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       await notify([]);
       assert.deepEqual(await lines("ann"), []);
     });
+
+    test("forgets new topics after a month, but not replies", async () => {
+      const start = (title: string) =>
+        forum.insertTopic("ann", "anime", title, post("Hi"), null);
+      const old = await start("Old");
+      await forum.insertReply("bob", old, post("Yo"), []);
+      await pool.query("update post set created_at = now() - $1::interval", [
+        "31 days",
+      ]);
+      await start("New");
+      await notify([]);
+      const titles = async (id: string) =>
+        (await notices.getNotices(id, 20, now)).map(({ title }) => title);
+      assert.deepEqual(await titles("bob"), ["New"]);
+      assert.deepEqual(await titles("ann"), ["Old"]);
+    });
+
+    test("never shows the new episodes people used to hear about", async () => {
+      await pool.query(
+        `insert into airing_notification
+           (user_id, media_id, episode, news, title, airs_at)
+         values ('ann', 1, 7, 'episode', 'Anime 1', now())`,
+      );
+      assert.deepEqual(await lines("ann"), []);
+      assert.equal(await notices.countUnread("ann"), 0);
+      assert.equal(await notices.hasUnreadAirings("ann", 1), false);
+    });
   });
 
   describe("announcing episodes", () => {
