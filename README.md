@@ -112,7 +112,7 @@ cover in every window, and themes are the stops of seven lines, all on the map a
 
 AniList counts every list in a request towards its 30 a minute. The rows of
 `/anime` count as 4 and those of `/manga` as 5, at most about once an hour, and
-the characters as 1 a day for both. "Surprise me" chooses from about a hundred
+the characters as 1 a day for both. "Surprise me" chooses from 100 to 200
 well-rated titles, but only 12 of them within an hour, so that clicking on and on
 can't use up the limit.
 
