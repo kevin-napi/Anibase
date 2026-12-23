@@ -38,7 +38,7 @@ export function BlockButton({
     if (!window.confirm(question)) return;
     startTransition(async () => {
       const result = await changeFriend("block", handle).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
     });
@@ -76,7 +76,7 @@ export function FriendButtons({ handle, name, friendship }: Props) {
     }
     startTransition(async () => {
       const result = await changeFriend(action, handle).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
     });

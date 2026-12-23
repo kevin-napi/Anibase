@@ -10,7 +10,7 @@ import { COMMANDS } from "./shasho";
 import type { Airing } from "./types";
 
 const SERVER = process.env.TEST_DATABASE_URL;
-const NAME = `anibase_test_${randomBytes(6).toString("hex")}`;
+const NAME = `anistub_test_${randomBytes(6).toString("hex")}`;
 const DAY = 24 * 60 * 60 * 1000;
 
 describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
@@ -702,7 +702,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         globalThis,
         "fetch",
         async (url: string, init: RequestInit) => {
-          if (url.startsWith("https://anibase.test/")) return new Response();
+          if (url.startsWith("https://anistub.test/")) return new Response();
           if (/\/guilds\/\w+$/.test(url)) {
             return isMember
               ? Response.json({})
@@ -730,7 +730,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
 
     const announce = (airings: Airing[], fresh = airings) =>
       timetable.announceEpisodes({
-        site: "https://anibase.test",
+        site: "https://anistub.test",
         botToken: "secret",
         getSchedule: async () => airings,
         getFreshSchedule: async () => fresh,
@@ -935,7 +935,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       const sent = fakeDiscord();
       const airings = [airing(1, 30), airing(2, 13), airing(3, -1)];
       const latest = await timetable.latestEpisode({
-        site: "https://anibase.test",
+        site: "https://anistub.test",
         botToken: "secret",
         getSchedule: async () => airings,
         now,

@@ -35,7 +35,7 @@ export function ReviewForm({
   function run(action: () => Promise<ReviewResult>, onDone: () => void) {
     startTransition(async () => {
       const { error } = await action().catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       if (error) {
         setMessage(error);

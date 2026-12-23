@@ -11,7 +11,7 @@ import { TICKET, TicketBody, TicketStub } from "./ticket";
 
 type Props = { kind: MediaKind; media: MediaDetail };
 
-/** The Anibase score, plus the signed-in user's own list entry. */
+/** The Anistub score, plus the signed-in user's own list entry. */
 export async function ListPanel({ kind, media }: Props) {
   const user = await getCurrentUser();
   if (!getDb()) return null;

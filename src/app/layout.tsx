@@ -17,7 +17,7 @@ const heading = Bricolage_Grotesque({
 const body = Figtree({ variable: "--font-body", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Anibase", template: "%s | Anibase" },
+  title: { default: "Anistub", template: "%s | Anistub" },
   description: "See what's airing, what's trending and what's coming next.",
 };
 
@@ -48,7 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             >
               <Logo className="h-7 shrink-0 sm:h-9" />
               {/* There is no room for the name next to it on small phones. */}
-              <span className="max-[390px]:sr-only">Anibase</span>
+              <span className="max-[390px]:sr-only">Anistub</span>
             </Link>
             <HeaderSearch />
             <nav className="order-last flex w-full flex-wrap justify-between gap-x-1.5 text-sm font-semibold sm:justify-start sm:gap-x-6 lg:order-none lg:ml-auto lg:w-auto lg:gap-x-4 xl:gap-x-6">

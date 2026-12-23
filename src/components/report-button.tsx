@@ -24,7 +24,7 @@ export function ReportButton({ what, send, signInHref }: Props) {
     const reason = new FormData(event.currentTarget).get("reason");
     startTransition(async () => {
       const result = await send(reason as ReportReason).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
       if (!result.error) setStep("sent");

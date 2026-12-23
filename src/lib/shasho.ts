@@ -121,7 +121,7 @@ export const welcome = (site: string, roles: RoleIds): Message =>
       button("Passenger rules", pressIds.rules(roles.passenger), "blue"),
       button("How it works", pressIds.about),
       button("Pick your roles", pressIds.roles(roles.pings)),
-      link("Open Anibase", site),
+      link("Open Anistub", site),
     ),
   ]);
 
@@ -148,7 +148,7 @@ export const about = (site: string): Message =>
   message(SKY, [
     text(
       [
-        "## How Anibase works",
+        "## How Anistub works",
         "**Keep a list.** Track the anime and manga you're on, and rate them. You can bring your list from MyAnimeList or AniList.",
         "**Rate every episode.** New episodes get a topic in the forum.",
         "**Open your daily box.** Collect characters, one box a day.",
@@ -156,7 +156,7 @@ export const about = (site: string): Message =>
         "\nSigning in works with your Discord account.",
       ].join("\n"),
     ),
-    row(link("Open Anibase", site)),
+    row(link("Open Anistub", site)),
   ]);
 
 export const roles = (pings: string[]): Message =>

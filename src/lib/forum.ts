@@ -59,7 +59,7 @@ export const BOARD_GROUPS: { name: string; boards: Board[] }[] = [
     ],
   },
   {
-    name: "Anibase",
+    name: "Anistub",
     boards: [
       {
         id: "announcements",

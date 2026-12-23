@@ -43,7 +43,7 @@ export function UndoTear({ children }: { children: ReactNode }) {
   function undo({ mediaId, progress }: Tear) {
     startTransition(async () => {
       const result = await undoFinish(mediaId, progress).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
       if (!result.error) setTears((current) => current.slice(0, -1));

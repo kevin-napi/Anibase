@@ -14,7 +14,7 @@ export function PlanButton({ mediaId, title, isPlanned }: Props) {
   function run() {
     startTransition(async () => {
       const result = await planToWatch(mediaId, !isPlanned).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError("error" in result ? result.error : "");
     });

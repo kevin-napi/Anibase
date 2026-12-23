@@ -25,7 +25,7 @@ const EPISODE = {
     isFinale: false,
   },
   topicId: 3,
-  picture: "https://anibase.test/ticket.png",
+  picture: "https://anistub.test/ticket.png",
 };
 const channels = {
   save: mock.fn<EpisodeChannels["save"]>(async () => {}),
@@ -33,7 +33,7 @@ const channels = {
   latest: mock.fn<EpisodeChannels["latest"]>(async () => EPISODE),
 };
 const options = {
-  site: "https://anibase.test",
+  site: "https://anistub.test",
   botToken: "secret",
   channels,
 };
@@ -184,7 +184,7 @@ test("posting makes the missing roles and keeps the others", async () => {
     "Passenger rules": "rules:11",
     "How it works": "about:",
     "Pick your roles": "roles:100,101,102,103",
-    "Open Anibase": options.site,
+    "Open Anistub": options.site,
   });
   const last = calls.at(-1)!;
   assert.equal(last.path, "/webhooks/1/reply-token/messages/@original");
@@ -305,7 +305,7 @@ test("button ids fit what Discord allows, and odd ones do nothing", () => {
 test("the address turns away anything Discord didn't sign", async () => {
   const { POST } = await import("../app/api/discord/route");
   const request = () =>
-    new Request("https://anibase.test/api/discord", {
+    new Request("https://anistub.test/api/discord", {
       method: "POST",
       body: '{"type":1}',
       headers: {
@@ -418,7 +418,7 @@ test("an announcement fits what Discord allows, and only notifies its role", () 
       isFinale: true,
     },
     topicId: 3,
-    picture: "https://anibase.test/ticket.png",
+    picture: "https://anistub.test/ticket.png",
   };
   const full = newEpisodes(
     options.site,

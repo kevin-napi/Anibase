@@ -14,7 +14,7 @@ export function AddFriendForm() {
     const username = String(new FormData(form).get("username"));
     startTransition(async () => {
       const { error } = await changeFriend("request", username).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setMessage(error ?? "Done. They're in your lists below.");
       if (!error) form.reset();

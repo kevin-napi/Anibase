@@ -73,7 +73,7 @@ export function PostFields({
       const form = new FormData();
       form.set("file", blob);
       const result = await uploadImage(form).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       if ("error" in result) {
         setError(result.error);

@@ -160,7 +160,7 @@ async function Account({
           Delete account
         </summary>
         <p className="mt-3">
-          This permanently deletes your Anibase account and everything saved to
+          This permanently deletes your Anistub account and everything saved to
           it, including your forum posts. Topics you started stay up for the
           replies, without your name. It can&apos;t be undone.
           {ban &&

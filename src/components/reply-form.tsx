@@ -7,7 +7,7 @@ import { quotePost } from "@/lib/post-text";
 import { PostFields, type DraftImage } from "./post-fields";
 import { useForumAction } from "./use-forum-action";
 
-const QUOTE = "anibase:quote";
+const QUOTE = "anistub:quote";
 
 type Quote = { postId: number; text: string };
 

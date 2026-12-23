@@ -33,7 +33,7 @@ type Database = NonNullable<ReturnType<typeof getDb>>;
 
 function createAuth(db: Database, secret: string, baseURL: string) {
   return betterAuth({
-    appName: "Anibase",
+    appName: "Anistub",
     secret,
     baseURL,
     database: drizzleAdapter(db, {

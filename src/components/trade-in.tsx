@@ -19,7 +19,7 @@ const SECONDARY =
   "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink";
 
 const OFFLINE = {
-  error: "We couldn't reach Anibase. Check your connection.",
+  error: "We couldn't reach Anistub. Check your connection.",
 };
 
 type Props = {

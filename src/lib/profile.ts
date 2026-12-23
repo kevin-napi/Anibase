@@ -27,7 +27,8 @@ const HANDLE = /^[a-z0-9_]{3,20}$/;
 const RESERVED = new Set([
   "admin",
   "administrator",
-  "anibase",
+  "anibase", // The site's first name.
+  "anistub",
   "anilist",
   "mod",
   "moderator",

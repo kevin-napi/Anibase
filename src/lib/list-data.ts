@@ -281,7 +281,7 @@ export async function getListPage(
     .offset((page - 1) * pageSize);
 }
 
-/** The average rating from Anibase users, or null when nobody has rated it. */
+/** The average rating from Anistub users, or null when nobody has rated it. */
 export async function getCommunityScore(
   mediaId: number,
 ): Promise<{ average: number; ratings: number } | null> {

@@ -133,7 +133,7 @@ export async function GET(request: Request, { params }: Props) {
             {title}
           </div>
           <div style={{ color: MUTED }}>
-            Talk about it and rate it on Anibase
+            Talk about it and rate it on Anistub
           </div>
         </div>
       </div>

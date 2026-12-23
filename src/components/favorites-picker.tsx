@@ -20,7 +20,7 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
   function search() {
     startTransition(async () => {
       const result = await findAnime(query).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       const found = "options" in result ? result.options : [];
       setOptions(found);

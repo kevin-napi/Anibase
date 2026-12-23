@@ -12,7 +12,7 @@ export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   return (
     <div className="mx-auto max-w-sm px-4 pt-20">
       <h1 className="font-display text-4xl font-extrabold">
-        Sign in to Anibase
+        Sign in to Anistub
       </h1>
       <p className="mt-3 text-muted">
         New here? Signing in creates your account.

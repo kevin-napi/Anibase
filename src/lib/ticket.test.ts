@@ -79,7 +79,7 @@ test("an anime page's stub fits where the show is in its run", () => {
 
 test("rating stubs", () => {
   assert.deepEqual(Object.values(communityStub({ average: 7.5, ratings: 2 })), [
-    "Anibase score",
+    "Anistub score",
     "7.5",
     "2 ratings",
   ]);

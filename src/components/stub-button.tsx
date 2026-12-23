@@ -36,7 +36,7 @@ export function StubButton({
   function run() {
     startTransition(async () => {
       const result = await ACTIONS[action](kind, mediaId).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       if ("error" in result) {
         setError(result.error);

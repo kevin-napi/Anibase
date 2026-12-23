@@ -18,7 +18,7 @@ export function DecisionButtons<D extends string>({
   function run(decision: D) {
     startTransition(async () => {
       const result = await decide(decision).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
     });

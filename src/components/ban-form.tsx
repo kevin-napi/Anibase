@@ -17,7 +17,7 @@ export function BanForm({ userId, isBanned }: Props) {
     const reason = String(form.get("reason"));
     startTransition(async () => {
       const result = await banPerson(userId, length, reason).catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
     });

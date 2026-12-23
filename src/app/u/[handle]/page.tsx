@@ -215,7 +215,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
             stub={
               stats
                 ? progressStub(stats)
-                : { top: "Anibase", main: "Fan", bottom: "" }
+                : { top: "Anistub", main: "Fan", bottom: "" }
             }
             className="lg:w-44"
           />

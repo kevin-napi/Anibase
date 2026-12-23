@@ -25,7 +25,7 @@ export function DailyBox({ opened, nextBoxIn, isDouble }: Props) {
   function open() {
     startTransition(async () => {
       const result = await openDailyBox().catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       if ("error" in result) {
         setMessage(result.error);

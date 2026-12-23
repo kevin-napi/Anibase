@@ -47,7 +47,7 @@ export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
   function run(action: () => Promise<ListResult>, success: string) {
     startTransition(async () => {
       const result = await action().catch(() => ({
-        error: "We couldn't reach Anibase. Check your connection.",
+        error: "We couldn't reach Anistub. Check your connection.",
       }));
       if ("error" in result) {
         setMessage(result.error);

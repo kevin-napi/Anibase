@@ -1,4 +1,4 @@
-# Anibase
+# Anistub
 
 An anime database, built with Next.js. Anime data comes from the
 [AniList API](https://docs.anilist.co).

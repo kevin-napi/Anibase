@@ -63,7 +63,7 @@ async function Search({ searchParams }: Pick<Props, "searchParams">) {
 async function Results({ q, page }: { q: string; page: number }) {
   if (!q) {
     return (
-      <p>Type a name to find people on Anibase who have a public profile.</p>
+      <p>Type a name to find people on Anistub who have a public profile.</p>
     );
   }
   if (!isSearchable(q)) return <p>Type at least two letters.</p>;

@@ -21,9 +21,9 @@ export function authErrorMessage(code: string): string {
       return "Your email address there isn't verified yet. Verify it, then try again.";
     case "account_not_linked":
     case "unable_to_link_account":
-      return "We couldn't connect that login. Check that its email address is verified, then try again. If you already have an Anibase account, sign in the way you did before.";
+      return "We couldn't connect that login. Check that its email address is verified, then try again. If you already have an Anistub account, sign in the way you did before.";
     case "account_already_linked_to_different_user":
-      return "That login already belongs to another Anibase account.";
+      return "That login already belongs to another Anistub account.";
     case "session_not_fresh":
       return "For your security, sign out and back in, then try that again.";
     default:

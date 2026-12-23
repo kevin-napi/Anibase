@@ -39,7 +39,7 @@ export function TestBoxes({ pulls }: { pulls: Counts }) {
   function open() {
     startTransition(async () => {
       const result = await openFreeTestBox().catch(() => ({
-        error: "We couldn't reach Anibase. Is npm run dev still running?",
+        error: "We couldn't reach Anistub. Is npm run dev still running?",
       }));
       setMessage("error" in result ? result.error : "");
       if ("error" in result) return;

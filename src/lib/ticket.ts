@@ -96,15 +96,15 @@ export function favouritesStub(favourites: number): Stub {
   };
 }
 
-/** The average rating from Anibase users. */
+/** The average rating from Anistub users. */
 export function communityStub(
   score: { average: number; ratings: number } | null,
 ): Stub {
   if (!score) {
-    return { top: "Anibase score", main: "?", bottom: "No ratings yet" };
+    return { top: "Anistub score", main: "?", bottom: "No ratings yet" };
   }
   return {
-    top: "Anibase score",
+    top: "Anistub score",
     main: score.average.toFixed(1),
     bottom: `${score.ratings} ${score.ratings === 1 ? "rating" : "ratings"}`,
   };

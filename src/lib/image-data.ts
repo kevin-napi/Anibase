@@ -46,7 +46,7 @@ export async function saveImage(
       .where(eq(image.userId, userId));
     if ((total.size ?? 0) + data.length > MAX_TOTAL_BYTES) {
       console.error("Pictures have used up their space");
-      return { error: "Anibase has no room for more images right now." };
+      return { error: "Anistub has no room for more images right now." };
     }
     if ((own.size ?? 0) + data.length > MAX_BYTES_EACH) {
       return {

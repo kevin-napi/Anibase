@@ -14,7 +14,7 @@ export function useForumAction() {
     startTransition(async () => {
       const result = await action().catch(
         (): ForumResult => ({
-          error: "We couldn't reach Anibase. Check your connection.",
+          error: "We couldn't reach Anistub. Check your connection.",
         }),
       );
       setError(result.error ?? "");

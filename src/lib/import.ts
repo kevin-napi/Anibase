@@ -24,7 +24,7 @@ export type ImportResult = {
   updated: number;
   /** Already on the list, so left alone. */
   kept: number;
-  /** Titles Anibase doesn't have. */
+  /** Titles Anistub doesn't have. */
   missing: string[];
 };
 

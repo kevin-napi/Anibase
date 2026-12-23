@@ -34,7 +34,7 @@ const SECONDARY =
 const PANEL =
   "rounded-lg bg-panel p-6 shadow-[0_3px_0_var(--color-line)] flex flex-col";
 
-const OFFLINE = { error: "We couldn't reach Anibase. Check your connection." };
+const OFFLINE = { error: "We couldn't reach Anistub. Check your connection." };
 /**
  * Between batches. The whole site shares AniList's 30 requests a minute, so an
  * import leaves half of them for everyone else.
@@ -222,7 +222,7 @@ export function ImportList({
             {hasList[ready.kind] && (
               <fieldset className="mt-6 grid gap-2">
                 <legend className="mb-2 font-semibold">
-                  If something is already on your Anibase list
+                  If something is already on your Anistub list
                 </legend>
                 <Choice checked={!replace} onPick={() => setReplace(false)}>
                   Leave it as it is
@@ -405,7 +405,7 @@ function Finished({
             {missing.length} couldn&apos;t be imported
           </summary>
           <p className="mt-2 text-muted">
-            Anibase doesn&apos;t have these. Most often that&apos;s because
+            Anistub doesn&apos;t have these. Most often that&apos;s because
             they&apos;re adult titles.
           </p>
           <ul className="mt-3 list-disc space-y-1 pl-5">
