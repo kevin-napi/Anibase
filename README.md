@@ -60,6 +60,8 @@ Ideas for later, in no order:
 
 - More for Shasho: upcoming anime and events, looking up anime and
   characters, profiles, similarity, and the daily box
+- A private contact address on the privacy page (`src/app/privacy/page.tsx`),
+  which only points to the public feedback board for now
 - Posts from X shown on the site
 - A better profile page, maybe with badges
 - Favorite characters and voice actors
