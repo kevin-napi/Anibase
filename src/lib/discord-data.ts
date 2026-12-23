@@ -25,11 +25,19 @@ export async function saveEpisodeChannel(
     .onConflictDoUpdate({ target: episodeChannel.guildId, set: place });
 }
 
-/** Returns false if there was none. */
-export async function deleteEpisodeChannel(guildId: string): Promise<boolean> {
+/** Returns false if there was none, or if it's not this channel (anymore). */
+export async function deleteEpisodeChannel(
+  guildId: string,
+  channelId?: string,
+): Promise<boolean> {
   const rows = await requireDb()
     .delete(episodeChannel)
-    .where(eq(episodeChannel.guildId, guildId))
+    .where(
+      and(
+        eq(episodeChannel.guildId, guildId),
+        channelId ? eq(episodeChannel.channelId, channelId) : undefined,
+      ),
+    )
     .returning({ guildId: episodeChannel.guildId });
   return rows.length > 0;
 }

@@ -76,11 +76,14 @@ export function isFromDiscord(
 }
 
 export class DiscordError extends Error {
-  readonly status: number;
+  status: number;
+  /** Says what's wrong, if Discord itself answered. */
+  code: number | null;
 
-  constructor(status: number, reason: string) {
-    super(`Discord responded with ${status}: ${reason}`);
+  constructor(status: number, answer: string) {
+    super(`Discord responded with ${status}: ${answer.slice(0, 300)}`);
     this.status = status;
+    this.code = Number(/"code": ?(\d+)/.exec(answer)?.[1]) || null;
   }
 }
 
@@ -105,8 +108,7 @@ export const createApi =
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
-      const reason = (await response.text()).slice(0, 300);
-      throw new DiscordError(response.status, reason);
+      throw new DiscordError(response.status, await response.text());
     }
     return response.status === 204 ? undefined : await response.json();
   };

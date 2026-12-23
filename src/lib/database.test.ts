@@ -652,12 +652,15 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
           if (/\/guilds\/\w+$/.test(url)) {
             return isMember
               ? Response.json({})
-              : new Response("no", { status: 403 });
+              : Response.json({ code: 50001 }, { status: 403 });
           }
           const channel = url.split("/").at(-2)!;
           const status = refuse(channel, ++nth);
           if (status === 0) throw new Error("No answer");
-          if (status) return new Response("no", { status });
+          const codes: Record<number, number> = { 403: 50001, 404: 10003 };
+          if (status) {
+            return Response.json({ code: codes[status] ?? 0 }, { status });
+          }
           const body = JSON.parse(String(init.body));
           sent.push({
             channel,
@@ -848,6 +851,31 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         await timetable.addMissingCommands("secret");
         assert.equal(methods.filter((it) => it === "PUT").length, puts);
       }
+    });
+
+    test("keeps servers when something else than Discord answers", async () => {
+      await start("a");
+      mock.restoreAll();
+      mock.method(console, "error", () => {});
+      for (const status of [401, 403, 404]) {
+        mock.method(
+          globalThis,
+          "fetch",
+          async () => new Response("<h1>Blocked</h1>", { status }),
+        );
+        assert.equal(await announce([airing(1, 1)]), 0);
+      }
+      assert.equal((await discord.getEpisodeChannels()).length, 1);
+      const sent = fakeDiscord();
+      assert.equal(await announce([airing(1, 1)]), 1);
+      // The pictures couldn't be drawn before, but now they can.
+      assert.match(sent[0].text, /"media"/);
+    });
+
+    test("a channel that was just chosen stays", async () => {
+      await start("a");
+      assert.equal(await discord.deleteEpisodeChannel("a", "old"), false);
+      assert.equal(await discord.deleteEpisodeChannel("a", "a-news"), true);
     });
 
     test("forgets servers that Shasho was removed from", async () => {

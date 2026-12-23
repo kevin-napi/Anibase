@@ -23,6 +23,8 @@ import type { Airing } from "./types";
 
 /** Later than this, it's no longer news. In milliseconds. */
 const MAX_AGE = 12 * 3_600_000;
+/** For drawing all tickets together. Later ones go without a picture. */
+const MAX_DRAWING = 60_000;
 
 type LoadSchedule = (from: number, to: number) => Promise<Airing[]>;
 type Options = {
@@ -69,13 +71,15 @@ export async function announceEpisodes({
   );
   const topics = await getEpisodeTopics(airings);
   const episodes: NewEpisode<Airing>[] = [];
+  const deadline = Date.now() + MAX_DRAWING;
   for (const airing of airings) {
     const { id, episode } = airing;
     const picture = site + ticketPath(id, episode, botToken);
     episodes.push({
       airing,
       topicId: topics.get(`${id} ${episode}`),
-      picture: (await isDrawn(picture)) ? picture : undefined,
+      picture:
+        Date.now() < deadline && (await isDrawn(picture)) ? picture : undefined,
     });
   }
   const api = createApi(botToken);
@@ -138,13 +142,11 @@ async function announceIn(
       announced += batch.length;
     } catch (error) {
       console.error(`Could not announce episodes in ${channelId}`, error);
-      const status = error instanceof DiscordError ? error.status : null;
-      if (status === 404 || (status === 403 && !(await isIn(guildId, api)))) {
-        // The channel was deleted, or Shasho was removed from the server.
-        await deleteEpisodeChannel(guildId);
+      if (await isGone(error, guildId, api)) {
+        await deleteEpisodeChannel(guildId, channelId);
         break;
       }
-      if (status === 403 || status === 429 || (status && status >= 500)) {
+      if (error instanceof DiscordError && error.status !== 400) {
         // Next time may go better.
         await releaseEpisodes(
           guildId,
@@ -160,15 +162,27 @@ async function announceIn(
   return announced;
 }
 
-/** Whether Shasho is still in a server. */
-async function isIn(guildId: string, api: Api): Promise<boolean> {
-  try {
-    await api("GET", `/guilds/${guildId}`);
-    return true;
-  } catch (error) {
-    const status = error instanceof DiscordError ? error.status : null;
-    return status !== 403 && status !== 404;
-  }
+// https://discord.com/developers/docs/topics/opcodes-and-status-codes
+const UNKNOWN_CHANNEL = 10003;
+const UNKNOWN_SERVER = 10004;
+const NO_ACCESS = 50001;
+
+/** Whether the channel was deleted, or Shasho was removed from the server. */
+async function isGone(
+  error: unknown,
+  guildId: string,
+  api: Api,
+): Promise<boolean> {
+  const code = error instanceof DiscordError ? error.code : null;
+  if (code === UNKNOWN_CHANNEL || code === UNKNOWN_SERVER) return true;
+  if (code !== NO_ACCESS) return false;
+  // Or she just can't see the channel.
+  return api("GET", `/guilds/${guildId}`).then(
+    () => false,
+    (error) =>
+      error instanceof DiscordError &&
+      (error.code === UNKNOWN_SERVER || error.code === NO_ACCESS),
+  );
 }
 
 /** Teaches Discord new commands, so nobody has to after an update. */

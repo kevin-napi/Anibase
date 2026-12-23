@@ -269,7 +269,7 @@ test("says so when Discord refuses", async () => {
   ] as const) {
     const calls = fakeDiscord(({ method }) =>
       method === "PUT"
-        ? new Response("no", { status })
+        ? Response.json({ code: 50013 }, { status })
         : [EVERYONE, role("23", "Events")],
     );
     await answer(press("toggle:23"), options).later!();
