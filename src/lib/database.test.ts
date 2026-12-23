@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
-import { after, before, beforeEach, describe, test } from "node:test";
+import { after, before, beforeEach, describe, mock, test } from "node:test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import type { ListEntry } from "./list";
+import type { Airing } from "./types";
 
 const SERVER = process.env.TEST_DATABASE_URL;
 const NAME = `anibase_test_${randomBytes(6).toString("hex")}`;
@@ -17,6 +18,8 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let bans: typeof import("./ban-data");
   let friends: typeof import("./friend-data");
   let forum: typeof import("./forum-data");
+  let discord: typeof import("./discord-data");
+  let timetable: typeof import("./timetable");
   let lists: typeof import("./list-data");
   let reviews: typeof import("./report-data");
 
@@ -36,6 +39,8 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     bans = await import("./ban-data");
     friends = await import("./friend-data");
     forum = await import("./forum-data");
+    discord = await import("./discord-data");
+    timetable = await import("./timetable");
     lists = await import("./list-data");
     reviews = await import("./report-data");
   });
@@ -48,7 +53,9 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await admin.end();
   });
 
-  beforeEach(() => pool.query('truncate "user", ban, topic cascade'));
+  beforeEach(() =>
+    pool.query('truncate "user", ban, topic, episode_channel cascade'),
+  );
 
   /** Adds a login without telling the ban code, as when that fails. */
   async function addLogin(userId: string, login: string) {
@@ -609,5 +616,132 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     for (const id of [1, 2, 3, 4]) await lists.deletePlanned("ann", id);
     assert.deepEqual(await entries("ann"), new Map(kept));
     assert.deepEqual(await entries("bob"), new Map([[4, planned]]));
+  });
+
+  describe("announcing episodes", () => {
+    const now = new Date();
+    const airing = (id: number, hoursAgo: number): Airing => ({
+      id,
+      title: { romaji: `Anime ${id}`, english: null },
+      coverImage: { extraLarge: null, color: null },
+      episode: 2,
+      isFinale: false,
+      airingAt: Math.floor(now.getTime() / 1000 - hoursAgo * 3600),
+      popularity: 9000,
+    });
+    type Sent = { channel: string; text: string; roles?: string[] };
+
+    /** Stands in for Discord. Returns the messages that arrived. */
+    function fakeDiscord(status = 200) {
+      const sent: Sent[] = [];
+      mock.restoreAll();
+      mock.method(console, "error", () => {});
+      mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, init: RequestInit) => {
+          if (status === 0) throw new Error("No answer");
+          if (status !== 200) return new Response("no", { status });
+          const body = JSON.parse(String(init.body));
+          sent.push({
+            channel: url.split("/").at(-2)!,
+            text: JSON.stringify(body.components),
+            roles: body.allowed_mentions.roles,
+          });
+          return Response.json({});
+        },
+      );
+      return sent;
+    }
+    after(() => mock.restoreAll());
+
+    const announce = (airings: Airing[]) =>
+      timetable.announceEpisodes(
+        "https://anibase.test",
+        "secret",
+        async () => airings,
+        now,
+      );
+    async function start(guild: string, hoursAgo = 24) {
+      await discord.saveEpisodeChannel(guild, `${guild}-news`, `${guild}-role`);
+      await pool.query(
+        "update episode_channel set since = $2 where guild_id = $1",
+        [guild, new Date(now.getTime() - hoursAgo * 3_600_000)],
+      );
+    }
+
+    test("tells each server once, even when asked twice at the same time", async () => {
+      await start("a");
+      await start("b");
+      const sent = fakeDiscord();
+      const airings = [airing(1, 1), airing(2, 2), airing(1, 1)];
+      const counts = await Promise.all([announce(airings), announce(airings)]);
+      assert.equal(counts[0] + counts[1], 4);
+      const all = sent.map(({ text }) => text).join();
+      assert.equal(all.match(/Now arriving: Anime 1,/g)?.length, 2);
+      assert.equal(all.match(/Now arriving: Anime 2,/g)?.length, 2);
+      assert.deepEqual(
+        [...new Set(sent.map(({ channel }) => channel))].sort(),
+        ["a-news", "b-news"],
+      );
+      assert.equal(await announce(airings), 0);
+    });
+
+    test("links to the topic, which it opens", async () => {
+      await start("a");
+      const sent = fakeDiscord();
+      await announce([airing(1, 1)]);
+      const { rows } = await pool.query("select topic_id from episode_topic");
+      assert.ok(sent[0].text.includes(`/forum/topic/${rows[0].topic_id}"`));
+    });
+
+    test("leaves out what's old, to come, or from before it was turned on", async () => {
+      await start("a", 3);
+      const sent = fakeDiscord();
+      await announce([
+        airing(1, 13),
+        airing(2, 4),
+        airing(3, 2),
+        airing(4, -1),
+      ]);
+      assert.equal(sent.length, 1);
+      assert.match(sent[0].text, /Anime 3/);
+      assert.doesNotMatch(sent[0].text, /Anime [124]/);
+      await start("a", 24);
+      await announce([airing(1, 13)]);
+      assert.equal(sent.length, 1);
+    });
+
+    test("many at once notify people once", async () => {
+      await start("a");
+      const sent = fakeDiscord();
+      const airings = Array.from({ length: 8 }, (_, i) => airing(i + 1, 1));
+      assert.equal(await announce(airings), 8);
+      assert.deepEqual(
+        sent.map(({ roles }) => roles),
+        [["a-role"], undefined],
+      );
+    });
+
+    test("tries again when Discord refuses, but not when it may have arrived", async () => {
+      await start("a");
+      fakeDiscord(403);
+      assert.equal(await announce([airing(1, 1)]), 0);
+      fakeDiscord(0);
+      assert.equal(await announce([airing(2, 1)]), 0);
+      const sent = fakeDiscord();
+      assert.equal(await announce([airing(1, 1), airing(2, 1)]), 1);
+      assert.match(sent[0].text, /Anime 1/);
+    });
+
+    test("stops when the channel is gone, or when told to", async () => {
+      await start("a");
+      fakeDiscord(404);
+      await announce([airing(1, 1)]);
+      assert.deepEqual(await discord.getEpisodeChannels(), []);
+      await start("a");
+      assert.equal(await discord.deleteEpisodeChannel("a"), true);
+      assert.equal(await discord.deleteEpisodeChannel("a"), false);
+    });
   });
 });

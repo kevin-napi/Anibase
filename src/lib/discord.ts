@@ -22,6 +22,8 @@ export type Interaction = {
   /** 1 is a ping, 2 a command and 3 a pressed button. */
   type: number;
   application_id: string;
+  /** What Shasho may do in this channel. */
+  app_permissions?: string;
   token: string;
   guild_id?: string;
   channel?: { id: string };
@@ -29,7 +31,7 @@ export type Interaction = {
   data?: {
     name?: string;
     custom_id?: string;
-    options?: { name: string; value: unknown }[];
+    options?: { name: string; value?: unknown }[];
   };
 };
 
@@ -72,7 +74,7 @@ export function isFromDiscord(
   );
 }
 
-class DiscordError extends Error {
+export class DiscordError extends Error {
   readonly status: number;
 
   constructor(status: number, reason: string) {
@@ -81,9 +83,13 @@ class DiscordError extends Error {
   }
 }
 
-type Api = <T>(method: string, path: string, body?: object) => Promise<T>;
+export type Api = <T>(
+  method: string,
+  path: string,
+  body?: object,
+) => Promise<T>;
 
-const createApi =
+export const createApi =
   (token: string): Api =>
   async (method, path, body) => {
     const response = await fetch(API + path, {
@@ -192,11 +198,56 @@ function replyLater(
   };
 }
 
+/** Shasho needs these in a channel to announce something there. */
+const NEEDED = [
+  [10, "View Channel"],
+  [11, "Send Messages"],
+] as const;
+const ADMINISTRATOR = 3;
+const MENTION_ROLES = 17;
+
+/** Remembers where new episodes go. The rest of the code is in timetable.ts. */
+export type EpisodeChannels = {
+  save: (guild: string, channel: string, role: string) => Promise<void>;
+  /** False if there was none. */
+  remove: (guild: string) => Promise<boolean>;
+};
+
+async function startEpisodes(
+  { app_permissions = "0" }: Interaction,
+  api: Api,
+  channels: EpisodeChannels,
+  guild: string,
+  channel: string,
+): Promise<string> {
+  const has = (bit: number) =>
+    [bit, ADMINISTRATOR].some(
+      (bit) =>
+        (BigInt(app_permissions) >> BigInt(bit)) % BigInt(2) !== BigInt(0),
+    );
+  const missing = NEEDED.filter(([bit]) => !has(bit));
+  if (missing.length > 0) {
+    throw new Problem(
+      `I can't post in this channel yet. In its settings, under Permissions, turn on ${missing.map(([, name]) => `**${name}**`).join(" and ")} for me, then try again.`,
+    );
+  }
+  const { pings } = await ensureRoles(api, guild);
+  await channels.save(guild, channel, pings[0]);
+  const done = `All set! From now on I'll announce new episodes here, for <@&${pings[0]}>.`;
+  return has(MENTION_ROLES)
+    ? done
+    : `${done}\n\nOne thing left: I'm not allowed to notify that role yet. In this channel's settings, under Permissions, turn on **Mention @\u200beveryone, @\u200bhere, and All Roles** for me. Nobody else needs it.`;
+}
+
 const NOT_FOUND = note("I don't know that one. Try a newer message of mine.");
 
 export function answer(
   interaction: Interaction,
-  { site, botToken }: { site: string; botToken: string },
+  {
+    site,
+    botToken,
+    channels,
+  }: { site: string; botToken: string; channels: EpisodeChannels },
 ): Answer {
   const api = createApi(botToken);
   const { type, guild_id: guild, member, channel, data } = interaction;
@@ -216,10 +267,25 @@ export function answer(
   }
   if (!guild || !member) return reply(note("I only work in servers."));
 
-  if (type === 2 && data?.name === "post" && channel) {
-    if (!canPost(member.permissions)) {
-      return reply(note("Only people who can manage the server can do that."));
+  if (type === 2 && !canPost(member.permissions)) {
+    return reply(note("Only people who can manage the server can do that."));
+  }
+  if (type === 2 && data?.name === "episodes" && channel) {
+    const wanted = data.options?.[0]?.name;
+    if (wanted === "start") {
+      return replyLater(interaction, api, () =>
+        startEpisodes(interaction, api, channels, guild, channel.id),
+      );
     }
+    if (wanted === "stop") {
+      return replyLater(interaction, api, async () =>
+        (await channels.remove(guild))
+          ? "Okay, no more new episodes. Use `/episodes start` to bring them back."
+          : "I wasn't announcing new episodes.",
+      );
+    }
+  }
+  if (type === 2 && data?.name === "post" && channel) {
     const wanted = data.options?.find(({ name }) => name === "message")?.value;
     const post = POSTS.find((post) => post === wanted);
     if (!post) return reply(NOT_FOUND);

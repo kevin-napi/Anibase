@@ -3,12 +3,16 @@
  * https://discord.com/developers/docs/components/reference
  */
 
+import { displayTitle } from "./format.ts";
+import type { Airing } from "./types";
+
 /** Something Discord shows. Its types are numbers, named by the helpers. */
 type Component = { type: number; [field: string]: unknown };
 export type Message = {
   flags: number;
   components: Component[];
-  allowed_mentions: { parse: [] };
+  /** Nobody gets notified unless their role is listed here. */
+  allowed_mentions: { parse: []; roles?: string[] };
 };
 
 const COMPONENTS_V2 = 1 << 15;
@@ -167,6 +171,67 @@ export const roles = (pings: string[]): Message =>
     ),
   ]);
 
+/** An episode that just aired, and the forum topic about it. */
+export type NewEpisode<
+  T = Pick<Airing, "id" | "title" | "episode" | "isFinale">,
+> = {
+  airing: T;
+  topicId: number | undefined;
+};
+
+/** Discord takes 40 components in a message, and an episode uses 6. */
+export const EPISODES_PER_MESSAGE = 6;
+
+/** Announces up to EPISODES_PER_MESSAGE episodes, to a role if there is one. */
+export function newEpisodes(
+  site: string,
+  episodes: NewEpisode[],
+  role?: string,
+): Message {
+  const announce = ({ airing, topicId }: NewEpisode): Component => {
+    const { id, episode, isFinale } = airing;
+    const title = escapeMarkdown(displayTitle(airing.title));
+    const what = `${isFinale ? "the finale, " : ""}episode ${episode}`;
+    return {
+      type: 17,
+      accent_color: SUN,
+      components: [
+        text(`### Now arriving: ${title}, ${what}`),
+        {
+          type: 12,
+          items: [
+            {
+              media: { url: `${site}/discord/ticket/${id}/${episode}` },
+              description: `${displayTitle(airing.title)}, ${what}`.slice(
+                0,
+                1024,
+              ),
+            },
+          ],
+        },
+        row(
+          ...(topicId
+            ? [link("Discuss and rate", `${site}/forum/topic/${topicId}`)]
+            : []),
+          link("Add to my list", `${site}/anime/${id}`),
+        ),
+      ],
+    };
+  };
+  return {
+    flags: COMPONENTS_V2,
+    components: [
+      ...(role ? [text(`<@&${role}>`)] : []),
+      ...episodes.map(announce),
+    ],
+    allowed_mentions: { parse: [], ...(role && { roles: [role] }) },
+  };
+}
+
+/** Titles such as "Oshi no Ko" come with characters that Discord styles. */
+const escapeMarkdown = (value: string) =>
+  value.replace(/[\\*_~`|<>[\]()#]/g, "\\$&");
+
 /** What moderators can make Shasho post, as choices of the /post command. */
 export const POSTS = ["welcome", "rules", "roles"] as const;
 export type Post = (typeof POSTS)[number];
@@ -195,6 +260,21 @@ export const COMMANDS = [
           value: post,
         })),
       },
+    ],
+  },
+  {
+    name: "episodes",
+    description: "Announce new episodes in this channel",
+    default_member_permissions: String(MANAGE_SERVER),
+    contexts: [0],
+    integration_types: [0],
+    options: [
+      {
+        type: 1,
+        name: "start",
+        description: "Announce new episodes in this channel from now on",
+      },
+      { type: 1, name: "stop", description: "Stop announcing new episodes" },
     ],
   },
 ];

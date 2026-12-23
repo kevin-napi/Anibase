@@ -1,0 +1,18 @@
+# Lets Shasho, the Discord bot, announce new episodes. See README.md.
+name: Timetable
+on:
+  schedule:
+    - cron: "4/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  announce:
+    # Not in copies of this repository.
+    if: github.repository_owner == 'kevin-napi'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: >
+          curl --silent --show-error --fail-with-body --max-time 120
+          --retry 2 --retry-delay 65 --retry-all-errors
+          -X POST https://anibase-brown.vercel.app/api/discord/timetable

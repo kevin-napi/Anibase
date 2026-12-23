@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { deleteEpisodeChannel, saveEpisodeChannel } from "@/lib/discord-data";
 import { answer, isFromDiscord, type Interaction } from "@/lib/discord";
 
 /** Where Discord tells us what people press and type: see lib/shasho.ts. */
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
   const { body: reply, later } = answer(interaction, {
     site: new URL(request.url).origin,
     botToken: DISCORD_BOT_TOKEN,
+    channels: { save: saveEpisodeChannel, remove: deleteEpisodeChannel },
   });
   if (later) {
     after(() =>

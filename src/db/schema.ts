@@ -506,3 +506,30 @@ export const image = pgTable(
     index("image_user_idx").on(table.userId, table.createdAt),
   ],
 );
+
+/** Where Shasho announces new episodes: one channel in each Discord server. */
+export const episodeChannel = pgTable("episode_channel", {
+  guildId: text("guild_id").primaryKey(),
+  channelId: text("channel_id").notNull(),
+  /** Who gets notified. */
+  roleId: text("role_id").notNull(),
+  /** Episodes from before this aren't announced. */
+  since: timestamptz("since").notNull().defaultNow(),
+});
+
+/** What was announced already. Rows only stay for a while. */
+export const announcedEpisode = pgTable(
+  "announced_episode",
+  {
+    guildId: text("guild_id")
+      .notNull()
+      .references(() => episodeChannel.guildId, { onDelete: "cascade" }),
+    /** The anime's id on AniList. */
+    mediaId: integer("media_id").notNull(),
+    episode: integer("episode").notNull(),
+    announcedAt: timestamptz("announced_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.mediaId, table.episode] }),
+  ],
+);

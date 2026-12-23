@@ -57,7 +57,7 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 
 Ideas for later, in no order:
 
-- More for Shasho: new episodes, upcoming anime and events, looking up anime and
+- More for Shasho: upcoming anime and events, looking up anime and
   characters, profiles, similarity, and the daily box
 - Posts from X shown on the site
 - A real footer
@@ -71,12 +71,18 @@ she says is in `src/lib/shasho.ts`.
 1. Create an app at https://discord.com/developers/applications, and set
    `DISCORD_BOT_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` where the site is hosted.
 2. Once that's deployed, save `https://<the site>/api/discord` as the app's
-   Interactions Endpoint URL. That also adds her commands, so save it again (clear
-   it first) after changing them.
+   Interactions Endpoint URL. That also adds her commands. Later ones add
+   themselves within minutes; after changing one, clear the URL and save it again.
 3. Invite her with the permissions View Channels, Send Messages, Embed Links and
    Manage Roles, and the scopes `bot` and `applications.commands`.
 4. In each channel, type `/post` and choose the message. Only people who can
    manage the server see that command.
+
+`/episodes start` makes her announce new episodes in that channel, for the same
+anime that get episode topics, and `/episodes stop` ends it. For that,
+`.github/workflows/timetable.yml` calls `/api/discord/timetable` every 10 minutes;
+GitHub turns it off after 60 days without a commit. To notify the "New episodes"
+role, she needs "Mention @everyone, @here, and All Roles" in that channel.
 
 The first `/post` makes the roles she hands out (`ROLE_NAMES`). She uses roles
 that already have those names, and anyone can take them, so check first that they

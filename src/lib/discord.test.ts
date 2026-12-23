@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { afterEach, mock, test } from "node:test";
-import { answer, isFromDiscord, type Interaction } from "./discord.ts";
-import { readPress, ROLE_NAMES, roles, welcome } from "./shasho.ts";
+import {
+  answer,
+  isFromDiscord,
+  type EpisodeChannels,
+  type Interaction,
+} from "./discord.ts";
+import {
+  EPISODES_PER_MESSAGE,
+  newEpisodes,
+  readPress,
+  ROLE_NAMES,
+  roles,
+  welcome,
+} from "./shasho.ts";
 
-const options = { site: "https://anibase.test", botToken: "secret" };
+const channels = {
+  save: mock.fn<EpisodeChannels["save"]>(async () => {}),
+  remove: mock.fn<EpisodeChannels["remove"]>(async () => true),
+};
+const options = {
+  site: "https://anibase.test",
+  botToken: "secret",
+  channels,
+};
 const GUILD = "900";
 const press = (custom_id: string, mine: string[] = []): Interaction => ({
   type: 3,
@@ -289,4 +309,79 @@ test("the address turns away anything Discord didn't sign", async () => {
   ).toString("hex");
   process.env.DISCORD_BOT_TOKEN = "secret";
   assert.equal((await POST(request())).status, 401);
+});
+
+const episodes = (what: "start" | "stop", mine: number, theirs = "32") => ({
+  ...command("", theirs),
+  app_permissions: String(mine),
+  data: { name: "episodes", options: [{ name: what }] },
+});
+const [VIEW, SEND, MENTION, ADMIN] = [1 << 10, 1 << 11, 1 << 17, 1 << 3];
+
+test("/episodes start remembers the channel, if Shasho can post there", async () => {
+  const all = [EVERYONE, ...ROLE_NAMES.map((name, i) => role(`${i}`, name))];
+  for (const [mine, isSaved, says, saysNot] of [
+    [VIEW | SEND | MENTION, true, /All set/, /One thing left/],
+    [ADMIN, true, /All set/, /One thing left/],
+    [VIEW | SEND, true, /One thing left/, /can't post/],
+    [VIEW, false, /turn on \*\*Send Messages\*\*/, /All set/],
+  ] as const) {
+    channels.save.mock.resetCalls();
+    const calls = fakeDiscord(({ method }) => (method === "GET" ? all : {}));
+    await answer(episodes("start", mine), options).later!();
+    assert.deepEqual(
+      channels.save.mock.calls.map((call) => call.arguments),
+      isSaved ? [[GUILD, "5", "1"]] : [],
+    );
+    const told = JSON.stringify(calls.at(-1)!.body);
+    assert.match(told, says);
+    assert.doesNotMatch(told, saysNot);
+    mock.restoreAll();
+  }
+});
+
+test("/episodes stop forgets the channel, and members can't use either", async () => {
+  fakeDiscord();
+  await answer(episodes("stop", VIEW), options).later!();
+  assert.deepEqual(channels.remove.mock.calls[0].arguments, [GUILD]);
+  for (const what of ["start", "stop"] as const) {
+    const { body, later } = answer(episodes(what, ADMIN, "2048"), options);
+    assert.equal(later, undefined);
+    assert.match(JSON.stringify(body), /manage the server/);
+  }
+});
+
+test("an announcement fits what Discord allows, and only notifies its role", () => {
+  const episode = {
+    airing: {
+      id: 1,
+      title: { english: "*Oshi_no_Ko* [2] @everyone", romaji: null },
+      episode: 12,
+      isFinale: true,
+    },
+    topicId: 3,
+  };
+  const full = newEpisodes(
+    options.site,
+    Array.from({ length: EPISODES_PER_MESSAGE }, () => episode),
+    "21",
+  );
+  let count = 0;
+  JSON.stringify(full.components, (_, part) => {
+    if (typeof part?.type === "number") count++;
+    return part;
+  });
+  assert.ok(count <= 40, `${count}`);
+  assert.deepEqual(full.allowed_mentions, { parse: [], roles: ["21"] });
+  const told = JSON.stringify(full);
+  assert.ok(told.includes("\\\\*Oshi\\\\_no\\\\_Ko\\\\*"));
+  assert.match(told, /the finale, episode 12/);
+  assert.deepEqual(buttons(full), {
+    "Discuss and rate": `${options.site}/forum/topic/3`,
+    "Add to my list": `${options.site}/anime/1`,
+  });
+
+  const quiet = newEpisodes(options.site, [{ ...episode, topicId: undefined }]);
+  assert.deepEqual(quiet.allowed_mentions, { parse: [] });
+  assert.deepEqual(Object.keys(buttons(quiet)), ["Add to my list"]);
 });
