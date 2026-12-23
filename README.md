@@ -66,16 +66,6 @@ Ideas for later, in no order:
 - A better profile page, maybe with badges
 - Favorite characters and voice actors
 - Shasho on the site too, as a bot that sends new users a welcome message
-- Anime and manga pages that help people browse instead of listing everything
-  (design agreed, not built):
-  - A ticket for each genre, with its own color and a character who fits, and
-    one for today's full list and filters
-  - Rows to slide through: trending, airing this season, best of all time, and
-    a genre that changes daily
-  - 20 to 30 themes picked by hand from AniList's tags, with friendlier names
-    where it helps ("Cooking" for Food), and a page of all themes by type.
-    Leave out adult and spoiler tags, and anime that a tag barely fits
-  - "Surprise me", which opens a random, well-rated anime
 
 ### Shasho, the Discord bot
 
@@ -103,6 +93,28 @@ role, she needs "Mention @everyone, @here, and All Roles" in that channel.
 The first `/post` makes the roles she hands out (`ROLE_NAMES`). She uses roles
 that already have those names, and anyone can take them, so check first that they
 don't open private channels.
+
+### Browse pages
+
+`/anime` and `/manga` are for people who don't know what they want yet, as a
+trip by train: each genre is a ticket to a place, the rows are trains with a
+cover in every window, and themes are the stops of seven lines, all on the map at
+`/anime/themes`. The full lists with filters are at `/search` and
+`/manga/search`; old `/manga?genre=...` addresses lead there.
+
+- **A genre's character:** change the AniList id in `GENRE_TICKETS` in
+  `src/lib/browse.ts`. Its color is in `src/app/globals.css` and its scenery in
+  `src/components/genre-scene.tsx`.
+- **A theme:** edit `THEME_LINES` in `src/lib/themes.ts`. `tag` is AniList's exact
+  name for it. A line has room for four or five.
+- **The rows:** `browseRows` in `src/lib/browse.ts`. Each is a search, which its
+  "See all" opens.
+
+AniList counts every list in a request towards its 30 a minute. The rows of
+`/anime` count as 4 and those of `/manga` as 5, at most about once an hour, and
+the characters as 1 a day for both. "Surprise me" chooses from about a hundred
+well-rated titles, but only 12 of them within an hour, so that clicking on and on
+can't use up the limit.
 
 ### Testing boxes
 

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { OLD_SEARCHES } from "./src/lib/search";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -7,6 +8,7 @@ const nextConfig: NextConfig = {
     // Room for one uploaded picture: see MAX_IMAGE_BYTES in lib/image-file.ts.
     serverActions: { bodySizeLimit: "3mb" },
   },
+  redirects: async () => OLD_SEARCHES,
   headers: async () => [
     {
       // The images route sets its own.

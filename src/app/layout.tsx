@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 
 /** Characters and voice actors are in the search box, to keep this short. */
 const NAV = [
-  { href: "/search", label: "Anime" },
+  { href: "/anime", label: "Anime" },
   { href: "/manga", label: "Manga" },
   { href: "/calendar", label: "Calendar" },
   { href: "/forum", label: "Forum" },

@@ -11,6 +11,7 @@ import { UndoTear } from "@/components/undo-tear";
 import { accentStyle } from "@/lib/accent";
 import { findAmong, getMediaByIds, MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
+import { browseHref } from "@/lib/browse";
 import { displayTitle, humanize } from "@/lib/format";
 import {
   LIST_STATUSES,
@@ -291,9 +292,7 @@ function Empty({ view }: { view: ListView }) {
         href={
           view.q
             ? listHref({ ...view, status: "all", q: "" })
-            : view.kind === "anime"
-              ? "/search"
-              : "/manga"
+            : browseHref(view.kind)
         }
         className="underline hover:text-accent-ink"
       >

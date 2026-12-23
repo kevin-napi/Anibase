@@ -120,6 +120,127 @@ body {
   --scene-fog: light-dark(#eef4f8, #34506a);
 }
 
+/*
+ * A color for each genre ticket, train and line of themes. Dark text sits on
+ * them by day and by night, so they stay light: a test checks that.
+ */
+[data-tint="action"] {
+  --tint: #f58a6b;
+}
+[data-tint="adventure"] {
+  --tint: #5cc6c0;
+}
+[data-tint="comedy"] {
+  --tint: #ffc95c;
+}
+[data-tint="drama"] {
+  --tint: #9db7f0;
+}
+[data-tint="fantasy"] {
+  --tint: #a6d98a;
+}
+[data-tint="horror"] {
+  --tint: #b7a3c9;
+}
+[data-tint="mahou-shoujo"] {
+  --tint: #ff9fd0;
+}
+[data-tint="mecha"] {
+  --tint: #a9bccb;
+}
+[data-tint="music"] {
+  --tint: #ffa8a0;
+}
+[data-tint="mystery"] {
+  --tint: #8fb0d8;
+}
+[data-tint="psychological"] {
+  --tint: #c9a6f2;
+}
+[data-tint="romance"] {
+  --tint: #f7a1b5;
+}
+[data-tint="sci-fi"] {
+  --tint: #7cc7ff;
+}
+[data-tint="slice-of-life"] {
+  --tint: #ffd08a;
+}
+[data-tint="sports"] {
+  --tint: #ffad5c;
+}
+[data-tint="supernatural"] {
+  --tint: #8fd0c0;
+}
+[data-tint="thriller"] {
+  --tint: #e08a8a;
+}
+
+/* The scenery on genre tickets: its sky, what's far, what's near, and lights. */
+[data-tint] {
+  --view-sky: light-dark(
+    color-mix(in oklab, var(--tint) 34%, #fff),
+    color-mix(in oklab, var(--tint) 34%, #0c1c2e)
+  );
+  --view-far: light-dark(
+    color-mix(in oklab, var(--tint) 74%, #fff),
+    color-mix(in oklab, var(--tint) 54%, #0c1c2e)
+  );
+  --view-near: light-dark(
+    color-mix(in oklab, var(--tint) 66%, #0f2f47),
+    color-mix(in oklab, var(--tint) 14%, #0c1c2e)
+  );
+  --view-light: light-dark(#ffffff, #ffe9a3);
+}
+
+/*
+ * A train of covers: runs from one edge of the screen to the other, but starts
+ * where the rest of the page does.
+ */
+.train {
+  --edge: 1rem;
+  --window: 7.5rem;
+  padding-inline: var(--edge);
+  scroll-padding-inline: var(--edge);
+}
+@media (width >= 40rem) {
+  .train {
+    --edge: max(1.5rem, calc(50% - 38.5rem));
+    --window: 9rem;
+  }
+}
+/* Four windows to a carriage. */
+.train-window {
+  width: calc(var(--window) + 0.75rem);
+  padding: 0.875rem 0.375rem 0;
+}
+.train-window:nth-child(4n + 1) {
+  width: calc(var(--window) + 1.25rem);
+  margin-left: 0.375rem;
+  padding-left: 0.875rem;
+  border-radius: 0.375rem 0 0 0.375rem;
+}
+.train-window:nth-child(4n),
+.train-window:last-child {
+  width: calc(var(--window) + 1.25rem);
+  padding-right: 0.875rem;
+  border-radius: 0 0.375rem 0.375rem 0;
+}
+/* The stripe along the train, right below the windows. */
+.train-stripe::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--window) * 1.5 + 1.5rem);
+  height: 0.5rem;
+  background: var(--tint);
+}
+
+/* A genre ticket has one notch, where its name tears off. */
+.genre-ticket {
+  mask: radial-gradient(circle 8px at 0 70%, #0000 95%, #000);
+}
+
 /* A flat shadow, like one sheet of paper lying on another. */
 @utility paper-shadow {
   filter: drop-shadow(0 3px 0 var(--color-line));

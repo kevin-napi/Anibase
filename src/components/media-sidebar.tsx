@@ -11,6 +11,7 @@ import {
   storyTags,
   usefulLinks,
 } from "@/lib/media-extras";
+import { themeHref, themeOfTag } from "@/lib/themes";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 import { EpisodeCountdown } from "./episode-countdown";
 
@@ -61,14 +62,25 @@ export function MediaExtras({ kind, media }: Props) {
         <section className={PANEL}>
           <h2 className={HEADING}>In this story</h2>
           <ul className="flex flex-wrap gap-1.5">
-            {tags.map((tag) => (
-              <li
-                key={tag}
-                className="rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold"
-              >
-                {tag}
-              </li>
-            ))}
+            {tags.map((tag) => {
+              const theme = themeOfTag(tag);
+              return (
+                <li key={tag} className="text-xs font-semibold">
+                  {theme ? (
+                    <Link
+                      href={themeHref(kind, theme.slug)}
+                      className="block rounded-full border border-line px-2.5 py-0.5 underline decoration-line underline-offset-2 hover:border-accent hover:bg-accent hover:text-ink"
+                    >
+                      {theme.name}
+                    </Link>
+                  ) : (
+                    <span className="block rounded-full border border-line px-2.5 py-0.5">
+                      {tag}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

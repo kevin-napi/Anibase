@@ -26,9 +26,13 @@ export default function robots(): MetadataRoute.Robots {
         "/forum/search",
         "/users",
         "/search?",
+        "/anime?",
         "/manga?",
         "/anime/*?",
         "/manga/*?",
+        // A different anime or manga every time.
+        "/anime/surprise",
+        "/manga/surprise",
         // Tens of thousands of these, that all link to each other.
         "/character/",
         "/characters",

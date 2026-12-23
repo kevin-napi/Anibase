@@ -6,7 +6,7 @@ const GROUPS = [
   {
     name: "Browse",
     links: [
-      { href: "/search", label: "Anime" },
+      { href: "/anime", label: "Anime" },
       { href: "/manga", label: "Manga" },
       { href: "/characters", label: "Characters" },
       { href: "/voice-actors", label: "Voice actors" },

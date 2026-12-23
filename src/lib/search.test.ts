@@ -5,6 +5,7 @@ import {
   isSearchable,
   MAX_PAGE,
   MAX_QUERY,
+  OLD_SEARCHES,
   parseFilters,
   parseQuery,
   placeHref,
@@ -70,13 +71,28 @@ test("manga search has its own path and formats, and no seasons", () => {
     "manga",
   );
   assert.equal(filters.season, undefined);
-  assert.equal(searchHref(filters, "manga"), "/manga?genre=Drama&format=NOVEL");
+  assert.equal(
+    searchHref(filters, "manga"),
+    "/manga/search?genre=Drama&format=NOVEL",
+  );
   assert.equal(parseFilters({ format: "TV" }, "manga").format, undefined);
+});
+
+test("every filter in an old manga address leads to the new one", () => {
+  const all = Object.keys(parseFilters({}));
+  assert.deepEqual(
+    OLD_SEARCHES.map(({ has }) => has[0].key),
+    all,
+  );
+  for (const { source, destination } of OLD_SEARCHES) {
+    assert.equal(source, "/manga");
+    assert.equal(destination, searchHref({}, "manga"));
+  }
 });
 
 test("searching everything has its own address, and takes any query", () => {
   assert.equal(findHref(" re:zero & co "), "/find?q=re%3Azero+%26+co");
-  assert.equal(findHref("a", "/manga"), "/manga?q=a");
+  assert.equal(findHref("a", "/manga/search"), "/manga/search?q=a");
   assert.equal(parseQuery("  one \n piece "), "one piece");
   assert.equal(parseQuery(["naruto", "bleach"]), "naruto");
   assert.equal(parseQuery("\0one\0piece"), "one piece");
@@ -128,7 +144,7 @@ test("every place to search has a page", () => {
     PLACES.map(({ id, path }) => [id, path]),
     [
       ["anime", "/search"],
-      ["manga", "/manga"],
+      ["manga", "/manga/search"],
       ["characters", "/characters"],
       ["voices", "/voice-actors"],
       ["companies", "/companies"],
@@ -139,11 +155,16 @@ test("every place to search has a page", () => {
 });
 
 test("without a search, places lead to a look around", () => {
-  const [forum, users] = ["forum", "users"].map(
-    (id) => PLACES.find((place) => place.id === id)!,
+  const [forum, users] = ["forum", "users"].map((id) =>
+    PLACES.find((place) => place.id === id)!,
   );
   assert.equal(placeHref(forum, " "), "/forum");
   assert.equal(placeHref(forum, "op"), "/forum/search?q=op");
+  const [anime, manga] = PLACES;
+  assert.equal(placeHref(anime, ""), "/anime");
+  assert.equal(placeHref(anime, "op"), "/search?q=op");
+  assert.equal(placeHref(manga, ""), "/manga");
+  assert.equal(placeHref(manga, "op"), "/manga/search?q=op");
   assert.equal(placeHref(users, ""), "/users");
   assert.equal(placeHref(users, "@ann"), "/users?q=%40ann");
 });

@@ -99,8 +99,28 @@ export function parseFilters(
 
 const SEARCH_PATHS: Record<MediaKind, string> = {
   anime: "/search",
-  manga: "/manga",
+  manga: "/manga/search",
 };
+
+/** What can be in the address of a search, in the order of SearchFilters. */
+const FILTER_NAMES = [
+  "q",
+  "genre",
+  "season",
+  "year",
+  "format",
+  "status",
+  "sort",
+  "page",
+] as const satisfies (keyof SearchFilters)[];
+
+/** Manga searches used to be at /manga. For next.config.ts. */
+export const OLD_SEARCHES = FILTER_NAMES.map((key) => ({
+  source: "/manga",
+  has: [{ type: "query" as const, key }],
+  destination: SEARCH_PATHS.manga,
+  permanent: false,
+}));
 
 export function searchHref(
   filters: Partial<SearchFilters>,
@@ -137,7 +157,7 @@ export const findHref = (q: string, path = "/find") =>
 /** Where a place to search leads: to results, or to a look around it. */
 export function placeHref({ id, path }: (typeof PLACES)[number], q: string) {
   if (q.trim()) return findHref(q, path);
-  return id === "forum" ? "/forum" : path;
+  return id === "anime" || id === "manga" || id === "forum" ? `/${id}` : path;
 }
 
 /** A search from the address, which may be anything. */

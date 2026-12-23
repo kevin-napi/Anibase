@@ -1,5 +1,11 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import {
+  startingPoints,
+  type BrowseRow,
+  type MediaCard,
+  type WellRated,
+} from "./browse";
 import { companyAnime, toCompanies, type StudioNode } from "./companies";
 import {
   currentSeason,
@@ -10,6 +16,7 @@ import {
 import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
+import { MIN_FIT, withoutSpoilers } from "./themes";
 import type {
   Airing,
   AnimePreview,
@@ -459,6 +466,12 @@ export async function searchMedia(
   return cachedSearch(kind, { ...filters, q: filters.q?.toLowerCase() });
 }
 
+/** Only anime have a season year. */
+const yearFilter = (kind: MediaKind, year: number | undefined) =>
+  kind === "anime"
+    ? { year }
+    : { started: year === undefined ? undefined : `${year}%` };
+
 async function cachedSearch(
   kind: MediaKind,
   filters: SearchFilters,
@@ -468,7 +481,7 @@ async function cachedSearch(
 
   const { q, genre, season, year, format, status, sort, page } = filters;
   // Undefined variables are left out of the JSON, which AniList reads as
-  // "don't filter on this". Only anime have a season year.
+  // "don't filter on this".
   const data = await query<{
     Page: { pageInfo: { hasNextPage: boolean }; media: AnimeSummary[] };
   }>(
@@ -485,8 +498,7 @@ async function cachedSearch(
       search: q,
       genre,
       season,
-      year: kind === "anime" ? year : undefined,
-      started: kind === "manga" && year ? `${year}%` : undefined,
+      ...yearFilter(kind, year),
       format,
       status,
       sort: SORT_ORDERS[sort],
@@ -497,6 +509,161 @@ async function cachedSearch(
     results: data.Page.media,
     hasNextPage: page < MAX_PAGE && data.Page.pageInfo.hasNextPage,
   };
+}
+
+const CARD_FIELDS = `
+  id
+  title { romaji english }
+  coverImage { extraLarge color }
+  format
+  averageScore
+  seasonYear
+  genres
+`;
+
+const ROW_LENGTH = 12;
+
+/**
+ * The rows of a browse page, in the same order. It's a single request, but
+ * AniList counts every row in it towards the limit.
+ */
+export async function getBrowseRows(
+  kind: MediaKind,
+  rows: BrowseRow["filters"][],
+): Promise<MediaCard[][]> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  // Each row is a search of its own, with its number after its variables.
+  const names = {
+    genre: ["genre", "String"],
+    season: ["season", "MediaSeason"],
+    year: ["seasonYear", "Int"],
+    started: ["startDate_like", "String"],
+    status: ["status", "MediaStatus"],
+    sort: ["sort", "[MediaSort]"],
+  } as const;
+  const each = Object.entries(names);
+  const declared = rows.flatMap((_, i) =>
+    each.map(([name, [, type]]) => `$${name}${i}: ${type}`),
+  );
+  const data = await query<Record<`row${number}`, { media: MediaCard[] }>>(
+    `query ($type: MediaType, ${declared.join(", ")}) {
+      ${rows
+        .map(
+          (_, i) => `row${i}: Page(perPage: ${ROW_LENGTH}) {
+            media(type: $type, isAdult: false, ${each.map(([name, [filter]]) => `${filter}: $${name}${i}`).join(", ")}) { ${CARD_FIELDS} }
+          }`,
+        )
+        .join("\n")}
+    }`,
+    {
+      type: kind.toUpperCase(),
+      ...Object.fromEntries(
+        rows.flatMap(({ genre, season, year, status, sort = "popular" }, i) =>
+          Object.entries({
+            genre,
+            season,
+            status,
+            ...yearFilter(kind, year),
+            sort: SORT_ORDERS[sort],
+          }).map(([name, value]) => [name + i, value]),
+        ),
+      ),
+    },
+  );
+  if (!data) throw new Error("AniList returned no rows");
+  return rows.map((_, i) => data[`row${i}`].media);
+}
+
+/** Pictures of everyone on the genre tickets, for both browse pages, by id. */
+export async function getPortraits(
+  ids: number[],
+): Promise<Record<number, string>> {
+  "use cache: remote";
+  cacheLife("days");
+
+  const data = await query<{
+    Page: { characters: Pick<CharacterNode, "id" | "image">[] };
+  }>(
+    `query ($ids: [Int]) {
+      Page(perPage: ${MAX_IDS}) { characters(id_in: $ids) { id image { large } } }
+    }`,
+    { ids },
+  );
+  if (!data) throw new Error("AniList returned no characters");
+  return Object.fromEntries(
+    data.Page.characters.flatMap(({ id, image }) => {
+      const portrait = realPicture(image.large);
+      return portrait ? [[id, portrait]] : [];
+    }),
+  );
+}
+
+const THEME_PAGE = 36;
+export const MAX_THEME_PAGE = Math.floor(5000 / THEME_PAGE);
+
+/**
+ * What fits one of AniList's tags well, most popular first. Pages can hold
+ * fewer than 36, as those where the tag is a spoiler are left out.
+ */
+export async function getTheme(
+  kind: MediaKind,
+  tag: string,
+  page: number,
+): Promise<{ results: MediaCard[]; hasNextPage: boolean }> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  type Media = MediaCard & Pick<MediaDetail, "tags">;
+  const data = await query<{ Page: PageInfo & { media: Media[] } }>(
+    `query ($type: MediaType, $tag: [String], $fit: Int, $page: Int) {
+      Page(page: $page, perPage: ${THEME_PAGE}) {
+        pageInfo { hasNextPage }
+        media(type: $type, isAdult: false, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
+          ${CARD_FIELDS}
+          tags { name isMediaSpoiler }
+        }
+      }
+    }`,
+    { type: kind.toUpperCase(), tag: [tag], fit: MIN_FIT, page },
+  );
+  if (!data) throw new Error("AniList returned no results");
+  const results: (MediaCard & { tags?: unknown })[] = withoutSpoilers(
+    data.Page.media,
+    tag,
+  );
+  // They're most of the answer, and of no more use.
+  for (const media of results) delete media.tags;
+  return {
+    results,
+    hasNextPage: page < MAX_THEME_PAGE && data.Page.pageInfo.hasNextPage,
+  };
+}
+
+/** Well-rated and well-known titles for "Surprise me". Counts as 4 requests. */
+export async function getWellRated(kind: MediaKind): Promise<number[]> {
+  "use cache: remote";
+  cacheLife("days");
+
+  const pages = [1, 2, 3, 4];
+  const data = await query<Record<string, { media: WellRated[] }>>(
+    `query ($type: MediaType) {
+      ${pages
+        .map(
+          (page) => `page${page}: Page(page: ${page}, perPage: ${MAX_IDS}) {
+            media(type: $type, isAdult: false, averageScore_greater: 77, status_not: NOT_YET_RELEASED, sort: [POPULARITY_DESC, ID]) {
+              id
+              relations { edges { relationType } }
+            }
+          }`,
+        )
+        .join("\n")}
+    }`,
+    { type: kind.toUpperCase() },
+  );
+  if (!data) throw new Error("AniList returned nothing well-rated");
+  return startingPoints(pages.flatMap((page) => data[`page${page}`].media));
 }
 
 type CharacterNode = {

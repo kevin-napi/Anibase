@@ -1,0 +1,288 @@
+import type { Tint } from "./browse";
+import type { MediaDetail, MediaKind } from "./types";
+
+export type Theme = {
+  /** In its address: /anime/themes/cooking. */
+  slug: string;
+  name: string;
+  /** Exactly what AniList calls it. */
+  tag: string;
+  about: string;
+};
+
+export type ThemeLine = { name: string; tint: Tint; themes: Theme[] };
+
+/**
+ * The themes, picked by hand from AniList's tags and grouped by type like stops
+ * on train lines. The first two of each line are on the browse pages. AniList
+ * lists its tags at https://anilist.co/search/anime under "Advanced Genres &
+ * Tag Filters". Leave out the adult ones and those it marks as spoilers.
+ */
+export const THEME_LINES: ThemeLine[] = [
+  {
+    name: "Everyday life",
+    tint: "slice-of-life",
+    themes: [
+      {
+        slug: "cooking",
+        name: "Cooking",
+        tag: "Food",
+        about: "Don't watch or read these hungry",
+      },
+      {
+        slug: "cozy",
+        name: "Cozy and calm",
+        tag: "Iyashikei",
+        about: "Gentle stories to unwind with",
+      },
+      {
+        slug: "countryside",
+        name: "Country life",
+        tag: "Rural",
+        about: "Far away from the big city",
+      },
+      {
+        slug: "work",
+        name: "On the job",
+        tag: "Work",
+        about: "Offices, shops and stranger workplaces",
+      },
+    ],
+  },
+  {
+    name: "Matters of the heart",
+    tint: "romance",
+    themes: [
+      {
+        slug: "found-family",
+        name: "Found family",
+        tag: "Found Family",
+        about: "Strangers who become a home",
+      },
+      {
+        slug: "love-triangles",
+        name: "Love triangles",
+        tag: "Love Triangle",
+        about: "Three hearts, two happy endings at most",
+      },
+      {
+        slug: "fake-couples",
+        name: "Fake couples",
+        tag: "Fake Relationship",
+        about: "It's only pretend, they say",
+      },
+      {
+        slug: "girls-love",
+        name: "Girls' love",
+        tag: "Yuri",
+        about: "Romance between women",
+      },
+      {
+        slug: "boys-love",
+        name: "Boys' love",
+        tag: "Boys' Love",
+        about: "Romance between men",
+      },
+    ],
+  },
+  {
+    name: "School and stage",
+    tint: "music",
+    themes: [
+      {
+        slug: "bands",
+        name: "Bands",
+        tag: "Band",
+        about: "Loud guitars and louder feelings",
+      },
+      {
+        slug: "school-clubs",
+        name: "School clubs",
+        tag: "School Club",
+        about: "What happens after the last bell",
+      },
+      {
+        slug: "delinquents",
+        name: "Delinquents",
+        tag: "Delinquents",
+        about: "Tough kids, often with soft hearts",
+      },
+      {
+        slug: "idols",
+        name: "Idols",
+        tag: "Idol",
+        about: "Life under the stage lights",
+      },
+      {
+        slug: "artists",
+        name: "Artists",
+        tag: "Drawing",
+        about: "People who draw, paint and never sleep",
+      },
+    ],
+  },
+  {
+    name: "Other worlds",
+    tint: "fantasy",
+    themes: [
+      {
+        slug: "isekai",
+        name: "Isekai",
+        tag: "Isekai",
+        about: "Waking up in another world",
+      },
+      {
+        slug: "time-loops",
+        name: "Time loops",
+        tag: "Time Loop",
+        about: "The same day, again and again",
+      },
+      {
+        slug: "dungeons",
+        name: "Dungeons",
+        tag: "Dungeon",
+        about: "One more floor down",
+      },
+      {
+        slug: "virtual-worlds",
+        name: "Virtual worlds",
+        tag: "Virtual World",
+        about: "Living inside the game",
+      },
+    ],
+  },
+  {
+    name: "The future",
+    tint: "sci-fi",
+    themes: [
+      { slug: "space", name: "Space", tag: "Space", about: "Among the stars" },
+      {
+        slug: "cyberpunk",
+        name: "Cyberpunk",
+        tag: "Cyberpunk",
+        about: "Neon, chrome and big companies",
+      },
+      {
+        slug: "after-the-end",
+        name: "After the end",
+        tag: "Post-Apocalyptic",
+        about: "The world is over, life goes on",
+      },
+      {
+        slug: "robots",
+        name: "Robots",
+        tag: "Robots",
+        about: "Machines with a mind, or a pilot",
+      },
+    ],
+  },
+  {
+    name: "Strange creatures",
+    tint: "psychological",
+    themes: [
+      {
+        slug: "vampires",
+        name: "Vampires",
+        tag: "Vampire",
+        about: "Up all night",
+      },
+      {
+        slug: "spirits",
+        name: "Yokai and spirits",
+        tag: "Youkai",
+        about: "Creatures from Japanese folklore",
+      },
+      {
+        slug: "dragons",
+        name: "Dragons",
+        tag: "Dragons",
+        about: "To fight, ride or live with",
+      },
+      {
+        slug: "witches",
+        name: "Witches",
+        tag: "Witch",
+        about: "Brooms, spells and pointy hats",
+      },
+    ],
+  },
+  {
+    name: "Danger ahead",
+    tint: "thriller",
+    themes: [
+      {
+        slug: "detectives",
+        name: "Detectives",
+        tag: "Detective",
+        about: "Somebody has to solve it",
+      },
+      {
+        slug: "samurai",
+        name: "Samurai",
+        tag: "Samurai",
+        about: "Swords, honor and trouble with both",
+      },
+      {
+        slug: "spies",
+        name: "Spies",
+        tag: "Espionage",
+        about: "Nobody is who they say",
+      },
+      {
+        slug: "assassins",
+        name: "Assassins",
+        tag: "Assassins",
+        about: "Killers, retired or not",
+      },
+    ],
+  },
+];
+
+export const THEMES: Theme[] = THEME_LINES.flatMap(({ themes }) => themes);
+
+/** How well a tag has to fit, in percent. K-ON! is 65% about food. */
+export const MIN_FIT = 75;
+
+export const themesHref = (kind: MediaKind) => `/${kind}/themes`;
+export const themeHref = (kind: MediaKind, slug: string, page = 1) =>
+  `/${kind}/themes/${slug}${page > 1 ? `?page=${page}` : ""}`;
+
+export type ThemeStop = {
+  theme: Theme;
+  line: ThemeLine;
+  previous?: Theme;
+  next?: Theme;
+};
+
+/** A theme from an address, with its neighbors on the same line. */
+export function findStop(slug: string): ThemeStop | null {
+  for (const line of THEME_LINES) {
+    const index = line.themes.findIndex((theme) => theme.slug === slug);
+    if (index >= 0) {
+      return {
+        theme: line.themes[index],
+        line,
+        previous: line.themes[index - 1],
+        next: line.themes[index + 1],
+      };
+    }
+  }
+  return null;
+}
+
+/** The theme for one of AniList's tags, if we have it. */
+export const themeOfTag = (tag: string): Theme | undefined =>
+  THEMES.find((theme) => theme.tag === tag);
+
+type Tagged = {
+  tags: Pick<MediaDetail["tags"][number], "name" | "isMediaSpoiler">[];
+};
+
+/**
+ * AniList also finds what only turns out to have a tag later on. Listing that
+ * would give the story away.
+ */
+export const withoutSpoilers = <T extends Tagged>(media: T[], tag: string) =>
+  media.filter(
+    ({ tags }) => !tags.some((it) => it.name === tag && it.isMediaSpoiler),
+  );
