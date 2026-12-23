@@ -26,7 +26,8 @@ export type Interaction = {
   app_permissions?: string;
   token: string;
   guild_id?: string;
-  channel?: { id: string };
+  /** Types 10 to 12 are threads. */
+  channel?: { id: string; type?: number };
   member?: { user: { id: string }; roles: string[]; permissions: string };
   data?: {
     name?: string;
@@ -272,6 +273,9 @@ export function answer(
   }
   if (type === 2 && data?.name === "episodes" && channel) {
     const wanted = data.options?.[0]?.name;
+    if (wanted === "start" && [10, 11, 12].includes(channel.type ?? 0)) {
+      return reply(note("Use that in a normal channel, not in a thread."));
+    }
     if (wanted === "start") {
       return replyLater(interaction, api, () =>
         startEpisodes(interaction, api, channels, guild, channel.id),

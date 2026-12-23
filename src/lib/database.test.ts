@@ -631,20 +631,36 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     });
     type Sent = { channel: string; text: string; roles?: string[] };
 
-    /** Stands in for Discord. Returns the messages that arrived. */
-    function fakeDiscord(status = 200) {
+    /**
+     * Stands in for Discord, which refuses messages with the status that
+     * "refuse" returns for a channel. Returns the messages that arrived.
+     */
+    function fakeDiscord(
+      refuse: (channel: string, nth: number) => number | undefined = () =>
+        undefined,
+      isMember = true,
+    ) {
       const sent: Sent[] = [];
+      let nth = 0;
       mock.restoreAll();
       mock.method(console, "error", () => {});
       mock.method(
         globalThis,
         "fetch",
         async (url: string, init: RequestInit) => {
+          if (url.startsWith("https://anibase.test/")) return new Response();
+          if (/\/guilds\/\w+$/.test(url)) {
+            return isMember
+              ? Response.json({})
+              : new Response("no", { status: 403 });
+          }
+          const channel = url.split("/").at(-2)!;
+          const status = refuse(channel, ++nth);
           if (status === 0) throw new Error("No answer");
-          if (status !== 200) return new Response("no", { status });
+          if (status) return new Response("no", { status });
           const body = JSON.parse(String(init.body));
           sent.push({
-            channel: url.split("/").at(-2)!,
+            channel,
             text: JSON.stringify(body.components),
             roles: body.allowed_mentions.roles,
           });
@@ -655,13 +671,18 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     }
     after(() => mock.restoreAll());
 
-    const announce = (airings: Airing[]) =>
-      timetable.announceEpisodes(
-        "https://anibase.test",
-        "secret",
-        async () => airings,
+    const announce = (airings: Airing[], fresh = airings) =>
+      timetable.announceEpisodes({
+        site: "https://anibase.test",
+        botToken: "secret",
+        getSchedule: async () => airings,
+        getFreshSchedule: async () => fresh,
         now,
-      );
+      });
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) => airing(i + 1, 1));
+    const names = (sent: Sent[]) =>
+      sent.flatMap(({ text }) => text.match(/arriving: Anime \d+/g) ?? []);
     async function start(guild: string, hoursAgo = 24) {
       await discord.saveEpisodeChannel(guild, `${guild}-news`, `${guild}-role`);
       await pool.query(
@@ -715,8 +736,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     test("many at once notify people once", async () => {
       await start("a");
       const sent = fakeDiscord();
-      const airings = Array.from({ length: 8 }, (_, i) => airing(i + 1, 1));
-      assert.equal(await announce(airings), 8);
+      assert.equal(await announce(many(8)), 8);
       assert.deepEqual(
         sent.map(({ roles }) => roles),
         [["a-role"], undefined],
@@ -725,18 +745,121 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
 
     test("tries again when Discord refuses, but not when it may have arrived", async () => {
       await start("a");
-      fakeDiscord(403);
+      fakeDiscord(() => 403);
       assert.equal(await announce([airing(1, 1)]), 0);
-      fakeDiscord(0);
-      assert.equal(await announce([airing(2, 1)]), 0);
+      fakeDiscord(() => 0);
+      assert.equal(await announce([airing(1, 13), airing(2, 1)]), 0);
       const sent = fakeDiscord();
       assert.equal(await announce([airing(1, 1), airing(2, 1)]), 1);
       assert.match(sent[0].text, /Anime 1/);
     });
 
+    test("carries on where Discord stopped taking messages", async () => {
+      await start("a");
+      const first = fakeDiscord((_, nth) => (nth === 2 ? 429 : undefined));
+      assert.equal(await announce(many(14)), 6);
+      const second = fakeDiscord();
+      assert.equal(await announce(many(14)), 8);
+      const all = names([...first, ...second]);
+      assert.equal(all.length, 14);
+      assert.equal(new Set(all).size, 14);
+    });
+
+    test("a message that Discord won't take doesn't hold up the rest", async () => {
+      await start("a");
+      const sent = fakeDiscord((_, nth) => (nth === 1 ? 400 : undefined));
+      assert.equal(await announce(many(8)), 2);
+      assert.deepEqual(sent[0].roles, ["a-role"]);
+      assert.equal(await announce(many(8)), 0);
+    });
+
+    test("trouble in one server doesn't touch the others", async () => {
+      await start("a");
+      await start("b");
+      const first = fakeDiscord((channel) =>
+        channel === "a-news" ? 500 : undefined,
+      );
+      assert.equal(await announce(many(1)), 1);
+      const second = fakeDiscord();
+      assert.equal(await announce(many(1)), 1);
+      assert.deepEqual(
+        [first, second].map((sent) => sent.map(({ channel }) => channel)),
+        [["b-news"], ["a-news"]],
+      );
+    });
+
+    test("waits for an episode that was just postponed", async () => {
+      await start("a");
+      const sent = fakeDiscord();
+      assert.equal(await announce([airing(1, 0.5)], [airing(1, -24)]), 0);
+      assert.equal(await announce([airing(1, 0.5)]), 1);
+      assert.equal(sent.length, 1);
+    });
+
+    test("moving to another channel starts over from there", async () => {
+      await start("a");
+      await discord.saveEpisodeChannel("a", "other", "a-role");
+      const sent = fakeDiscord();
+      assert.equal(await announce([airing(1, 1)]), 0);
+      await pool.query(
+        "update episode_channel set since = now() - interval '1 day'",
+      );
+      await announce([airing(1, 1)]);
+      assert.deepEqual(
+        sent.map(({ channel }) => channel),
+        ["other"],
+      );
+    });
+
+    test("forgets what it announced after a week", async () => {
+      await start("a");
+      fakeDiscord();
+      await announce(many(2));
+      await pool.query(
+        `update announced_episode set announced_at = now() -
+         case media_id when 1 then interval '8 days' else interval '13 hours' end`,
+      );
+      await announce([airing(3, 1)]);
+      const { rows } = await pool.query(
+        "select media_id from announced_episode order by 1",
+      );
+      assert.deepEqual(rows, [{ media_id: 2 }, { media_id: 3 }]);
+    });
+
+    test("teaches Discord only the commands it doesn't know", async () => {
+      for (const [known, puts] of [
+        [["post"], 1],
+        [["post", "episodes"], 0],
+      ] as const) {
+        const methods: string[] = [];
+        mock.restoreAll();
+        mock.method(
+          globalThis,
+          "fetch",
+          async (url: string, init: RequestInit) => {
+            methods.push(init.method!);
+            return Response.json(
+              url.endsWith("/@me")
+                ? { id: "1" }
+                : known.map((name) => ({ name })),
+            );
+          },
+        );
+        await timetable.addMissingCommands("secret");
+        assert.equal(methods.filter((it) => it === "PUT").length, puts);
+      }
+    });
+
+    test("forgets servers that Shasho was removed from", async () => {
+      await start("a");
+      fakeDiscord(() => 403, false);
+      await announce([airing(1, 1)]);
+      assert.deepEqual(await discord.getEpisodeChannels(), []);
+    });
+
     test("stops when the channel is gone, or when told to", async () => {
       await start("a");
-      fakeDiscord(404);
+      fakeDiscord(() => 404);
       await announce([airing(1, 1)]);
       assert.deepEqual(await discord.getEpisodeChannels(), []);
       await start("a");

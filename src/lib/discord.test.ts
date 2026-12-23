@@ -15,6 +15,7 @@ import {
   roles,
   welcome,
 } from "./shasho.ts";
+import { isSigned, ticketPath } from "./ticket-picture.ts";
 
 const channels = {
   save: mock.fn<EpisodeChannels["save"]>(async () => {}),
@@ -324,6 +325,7 @@ test("/episodes start remembers the channel, if Shasho can post there", async ()
     [VIEW | SEND | MENTION, true, /All set/, /One thing left/],
     [ADMIN, true, /All set/, /One thing left/],
     [VIEW | SEND, true, /One thing left/, /can't post/],
+    [SEND, false, /turn on \*\*View Channel\*\*/, /All set/],
     [VIEW, false, /turn on \*\*Send Messages\*\*/, /All set/],
   ] as const) {
     channels.save.mock.resetCalls();
@@ -338,6 +340,23 @@ test("/episodes start remembers the channel, if Shasho can post there", async ()
     assert.doesNotMatch(told, saysNot);
     mock.restoreAll();
   }
+});
+
+test("/episodes start wants a normal channel", () => {
+  const { body, later } = answer(
+    { ...episodes("start", ADMIN), channel: { id: "5", type: 11 } },
+    options,
+  );
+  assert.equal(later, undefined);
+  assert.match(JSON.stringify(body), /not in a thread/);
+});
+
+test("ticket pictures only come with our signature", () => {
+  const signature = ticketPath(1, 2, "secret").split("/").at(-1)!;
+  assert.equal(isSigned(1, 2, signature, "secret"), true);
+  assert.equal(isSigned(1, 3, signature, "secret"), false);
+  assert.equal(isSigned(1, 2, signature, "other"), false);
+  assert.equal(isSigned(1, 2, "", "secret"), false);
 });
 
 test("/episodes stop forgets the channel, and members can't use either", async () => {
@@ -355,11 +374,12 @@ test("an announcement fits what Discord allows, and only notifies its role", () 
   const episode = {
     airing: {
       id: 1,
-      title: { english: "*Oshi_no_Ko* [2] @everyone", romaji: null },
+      title: { english: "*Oshi_no_Ko* <@&1>", romaji: null },
       episode: 12,
       isFinale: true,
     },
     topicId: 3,
+    picture: "https://anibase.test/ticket.png",
   };
   const full = newEpisodes(
     options.site,
@@ -375,13 +395,19 @@ test("an announcement fits what Discord allows, and only notifies its role", () 
   assert.deepEqual(full.allowed_mentions, { parse: [], roles: ["21"] });
   const told = JSON.stringify(full);
   assert.ok(told.includes("\\\\*Oshi\\\\_no\\\\_Ko\\\\*"));
+  assert.ok(told.includes("\\\\<@&1\\\\>, the finale"));
   assert.match(told, /the finale, episode 12/);
   assert.deepEqual(buttons(full), {
     "Discuss and rate": `${options.site}/forum/topic/3`,
     "Add to my list": `${options.site}/anime/1`,
   });
 
-  const quiet = newEpisodes(options.site, [{ ...episode, topicId: undefined }]);
+  assert.equal(told.match(/ticket\.png/g)?.length, EPISODES_PER_MESSAGE);
+
+  const quiet = newEpisodes(options.site, [
+    { ...episode, topicId: undefined, picture: undefined },
+  ]);
+  assert.doesNotMatch(JSON.stringify(quiet), /"media"/);
   assert.deepEqual(quiet.allowed_mentions, { parse: [] });
   assert.deepEqual(Object.keys(buttons(quiet)), ["Add to my list"]);
 });

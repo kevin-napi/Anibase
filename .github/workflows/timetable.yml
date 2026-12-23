@@ -10,7 +10,7 @@ jobs:
     # Not in copies of this repository.
     if: github.repository_owner == 'kevin-napi'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - run: >
           curl --silent --show-error --fail-with-body --max-time 120

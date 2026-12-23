@@ -1,5 +1,5 @@
 import { getDb } from "@/db";
-import { getSchedule } from "@/lib/anilist";
+import { getFreshSchedule, getSchedule } from "@/lib/anilist";
 import { addMissingCommands, announceEpisodes } from "@/lib/timetable";
 
 const MIN_WAIT = 60_000;
@@ -28,7 +28,12 @@ export async function POST() {
       );
     }
     return Response.json({
-      announced: await announceEpisodes(site, token, getSchedule),
+      announced: await announceEpisodes({
+        site,
+        botToken: token,
+        getSchedule,
+        getFreshSchedule,
+      }),
     });
   } catch (error) {
     console.error("Shasho could not announce what's new", error);

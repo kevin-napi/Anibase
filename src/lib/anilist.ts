@@ -910,6 +910,14 @@ export async function getSchedule(from: number, to: number): Promise<Airing[]> {
   "use cache: remote";
   cacheLife("hours");
 
+  return getFreshSchedule(from, to);
+}
+
+/** The same without a cache, for when a change of plans matters. */
+export async function getFreshSchedule(
+  from: number,
+  to: number,
+): Promise<Airing[]> {
   type Schedule = {
     episode: number;
     airingAt: number;

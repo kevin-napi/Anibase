@@ -37,6 +37,14 @@ export async function deleteEpisodeChannel(guildId: string): Promise<boolean> {
 export const getEpisodeChannels = (): Promise<EpisodeChannel[]> =>
   requireDb().select().from(episodeChannel);
 
+/** What was announced lately, each as "server anime episode". */
+export async function getAnnounced(): Promise<Set<string>> {
+  const rows = await requireDb().select().from(announcedEpisode);
+  return new Set(
+    rows.map((row) => `${row.guildId} ${row.mediaId} ${row.episode}`),
+  );
+}
+
 /**
  * Notes that these are being announced, and returns the ones that weren't yet.
  * Of several servers of ours doing this at once, only one gets each episode.

@@ -4,6 +4,7 @@ import { ImageResponse } from "next/og";
 import { readableAccent } from "@/lib/accent";
 import { getAnime } from "@/lib/anilist";
 import { displayTitle, parseId } from "@/lib/format";
+import { isSigned } from "@/lib/ticket-picture";
 
 // Discord shows it at about half this size.
 const SIZE = { width: 1206, height: 344 };
@@ -17,14 +18,23 @@ const NOTCH = 32;
 const font = (file: string) =>
   readFile(join(process.cwd(), "src/assets", file));
 
-type Props = { params: Promise<{ id: string; episode: string }> };
+type Props = {
+  params: Promise<{ id: string; episode: string; signature: string }>;
+};
 
 /** The ticket on Shasho's announcement of a new episode. */
-export async function GET(_: Request, { params }: Props) {
-  const { id: idText, episode: episodeText } = await params;
+export async function GET(request: Request, { params }: Props) {
+  const { id: idText, episode: episodeText, signature } = await params;
   const id = parseId(idText);
   const episode = parseId(episodeText);
-  if (!id || !episode || episode > 9999) {
+  const secret = process.env.DISCORD_BOT_TOKEN;
+  if (
+    !id ||
+    !episode ||
+    !secret ||
+    !isSigned(id, episode, signature, secret) ||
+    new URL(request.url).search // Would get around the cache.
+  ) {
     return new Response("Not found", { status: 404 });
   }
   let anime;

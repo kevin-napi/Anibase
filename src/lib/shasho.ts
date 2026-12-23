@@ -177,6 +177,8 @@ export type NewEpisode<
 > = {
   airing: T;
   topicId: number | undefined;
+  /** The address of its ticket, unless that couldn't be drawn. */
+  picture: string | undefined;
 };
 
 /** Discord takes 40 components in a message, and an episode uses 6. */
@@ -188,7 +190,7 @@ export function newEpisodes(
   episodes: NewEpisode[],
   role?: string,
 ): Message {
-  const announce = ({ airing, topicId }: NewEpisode): Component => {
+  const announce = ({ airing, topicId, picture }: NewEpisode): Component => {
     const { id, episode, isFinale } = airing;
     const title = escapeMarkdown(displayTitle(airing.title));
     const what = `${isFinale ? "the finale, " : ""}episode ${episode}`;
@@ -197,18 +199,22 @@ export function newEpisodes(
       accent_color: SUN,
       components: [
         text(`### Now arriving: ${title}, ${what}`),
-        {
-          type: 12,
-          items: [
-            {
-              media: { url: `${site}/discord/ticket/${id}/${episode}` },
-              description: `${displayTitle(airing.title)}, ${what}`.slice(
-                0,
-                1024,
-              ),
-            },
-          ],
-        },
+        ...(picture
+          ? [
+              {
+                type: 12,
+                items: [
+                  {
+                    media: { url: picture },
+                    description: `${displayTitle(airing.title)}, ${what}`.slice(
+                      0,
+                      1024,
+                    ),
+                  },
+                ],
+              },
+            ]
+          : []),
         row(
           ...(topicId
             ? [link("Discuss and rate", `${site}/forum/topic/${topicId}`)]
