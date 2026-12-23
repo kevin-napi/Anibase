@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Notice } from "@/lib/notifications";
 import { HeaderMenu } from "./header-menu";
 import { NoticeList } from "./notice-list";
@@ -20,6 +20,13 @@ export function Bell({ news }: { news: News }) {
   const router = useRouter();
   // What came in since then. Newer news from the page replaces it.
   const [update, setUpdate] = useState({ since: news, news });
+  const pageNews = useRef(news);
+  // Goes up with everything newer, so that a late answer can't undo it.
+  const turn = useRef(0);
+  useEffect(() => {
+    pageNews.current = news;
+    turn.current++;
+  }, [news]);
   const [openedAt, setOpenedAt] = useState(() => new Date());
   const { unread, notices } = update.since === news ? update.news : news;
 
@@ -27,17 +34,19 @@ export function Bell({ news }: { news: News }) {
   // loads the news: refreshing the page could lose what someone is writing.
   async function load() {
     setOpenedAt(new Date());
+    const mine = ++turn.current;
     try {
       const response = await fetch(URL);
       if (!response.ok) return;
       const latest: { unread: number; notices: Notice[] } =
         await response.json();
+      if (mine !== turn.current) return;
       const dated = latest.notices.map((notice) => ({
         ...notice,
         at: new Date(notice.at),
       }));
       setUpdate({
-        since: news,
+        since: pageNews.current,
         news: { unread: latest.unread, notices: dated },
       });
     } catch {
@@ -46,6 +55,7 @@ export function Bell({ news }: { news: News }) {
   }
 
   async function markAllRead() {
+    turn.current++;
     try {
       const response = await fetch(URL, { method: "POST" });
       if (!response.ok) return;
