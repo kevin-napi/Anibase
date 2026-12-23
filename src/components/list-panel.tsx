@@ -30,9 +30,9 @@ export async function ListPanel({ kind, media }: Props) {
   const [community, entry] = data;
 
   return (
-    <section aria-label="Your list" className={`${TICKET} mb-8`}>
+    <section aria-label="Your list" className={TICKET}>
       <TicketBody>
-        <div className="min-w-0 flex-1 p-5">
+        <div className="min-w-0 flex-1 self-center p-4">
           {user ? (
             <ListEntryForm
               kind={kind}
@@ -41,8 +41,8 @@ export async function ListPanel({ kind, media }: Props) {
               saved={entry}
             />
           ) : (
-            <>
-              <p className="mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p>
                 Keep track of your {UNITS[kind].unit}s and give this a rating.
               </p>
               <Link
@@ -51,7 +51,7 @@ export async function ListPanel({ kind, media }: Props) {
               >
                 Sign in to rate and track this
               </Link>
-            </>
+            </div>
           )}
         </div>
       </TicketBody>

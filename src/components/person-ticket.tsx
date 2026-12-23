@@ -7,7 +7,6 @@ type Props = {
   person: Person & {
     nativeName: string | null;
     favourites: number;
-    siteUrl: string;
   };
   /** Short details like gender or language. */
   facts: (string | null | false)[];
@@ -35,14 +34,6 @@ export function PersonTicket({ person, facts, children }: Props) {
           )}
           <p className="mt-4">{facts.filter(Boolean).join(", ")}</p>
           {children}
-          <p className="mt-auto pt-6">
-            <a
-              className="underline hover:text-accent-ink"
-              href={person.siteUrl}
-            >
-              View on AniList
-            </a>
-          </p>
         </div>
       </TicketBody>
       <TicketStub

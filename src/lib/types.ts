@@ -84,7 +84,6 @@ export type CharacterDetail = Person & {
   gender: string | null;
   age: string | null;
   favourites: number;
-  siteUrl: string;
   appearances: Appearance[];
   voiceActors: Person[];
 };
@@ -94,7 +93,6 @@ export type VoiceActorDetail = Person & {
   description: string | null;
   language: string | null;
   favourites: number;
-  siteUrl: string;
   /** The characters they voice, most popular first. */
   roles: (Person & { series: Title })[];
 };

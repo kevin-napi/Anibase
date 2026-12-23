@@ -800,7 +800,6 @@ export async function getCharacter(
       gender: string | null;
       age: string | null;
       favourites: number;
-      siteUrl: string;
       media: { edges: Edge[] };
     } | null;
   }>(
@@ -812,7 +811,6 @@ export async function getCharacter(
         gender
         age
         favourites
-        siteUrl
         media(sort: POPULARITY_DESC, perPage: 25) {
           edges {
             characterRole
@@ -872,7 +870,6 @@ export async function getVoiceActor(
       description: string | null;
       languageV2: string | null;
       favourites: number;
-      siteUrl: string;
       characters: { nodes: CharacterNode[] };
     } | null;
   }>(
@@ -883,7 +880,6 @@ export async function getVoiceActor(
         description(asHtml: false)
         languageV2
         favourites
-        siteUrl
         characters(sort: FAVOURITES_DESC, perPage: 25) { nodes { ${CHARACTER_FIELDS} } }
       }
     }`,

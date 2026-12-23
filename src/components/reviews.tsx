@@ -101,13 +101,13 @@ export async function Reviews({ kind, media, searchParams }: Props) {
   }
 
   return (
-    <section id="reviews" className="mt-14 scroll-mt-6">
-      <h2 className="mb-4 font-display text-2xl font-bold">
+    <section id="reviews" className="scroll-mt-6">
+      <h2 className="mb-2 font-display text-xl font-bold">
         Reviews{total > 0 && ` (${total})`}
       </h2>
       {prompt ? (
         <>
-          <p className="mb-6">{prompt}</p>
+          <p className="mb-3">{prompt}</p>
           {ban && own && !own.isRemoved && (
             <ReviewForm
               kind={kind}

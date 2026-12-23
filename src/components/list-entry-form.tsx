@@ -26,7 +26,7 @@ type Props = {
 
 const NEW_ENTRY: ListEntry = { status: "planning", score: null, progress: 0 };
 const FIELD =
-  "mt-1 block w-full rounded-md border border-line bg-page px-3 py-2 text-base text-fg";
+  "mt-1 block h-11 w-full rounded-md border border-line bg-page px-3 text-base text-fg";
 
 export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
   const { unit, done } = UNITS[kind];
@@ -65,7 +65,7 @@ export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
 
   return (
     <form onSubmit={submit}>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[1fr_1fr_1fr_auto]">
         <label className="text-sm text-muted">
           Status
           <select
@@ -108,14 +108,14 @@ export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
             className={FIELD}
           />
         </label>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           disabled={isPending}
-          className="rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60"
+          className="rounded-md bg-accent h-11 px-4 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60"
         >
           {saved ? "Save changes" : "Add to my list"}
         </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4">
         {saved && (
           <button
             type="button"
@@ -123,12 +123,12 @@ export function ListEntryForm({ kind, mediaId, length, saved }: Props) {
             onClick={() =>
               run(() => removeFromList(mediaId), "Removed from your list.")
             }
-            className="py-2 text-sm underline hover:text-accent-ink disabled:opacity-60"
+            className="pt-3 text-sm underline hover:text-accent-ink disabled:opacity-60"
           >
             Remove from list
           </button>
         )}
-        <p role="status" className="text-sm">
+        <p role="status" className="text-sm not-empty:pt-3">
           {message}
         </p>
       </div>
