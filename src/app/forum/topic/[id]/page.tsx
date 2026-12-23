@@ -8,6 +8,7 @@ import { BanNotice } from "@/components/ban-notice";
 import { Blocked } from "@/components/blocked";
 import { ModeratorBadge } from "@/components/moderator-badge";
 import { DecisionButtons } from "@/components/decision-buttons";
+import { EpisodeCover, loadCovers } from "@/components/episode-cover";
 import { EpisodeRating } from "@/components/episode-rating";
 import { MarkSeen } from "@/components/mark-seen";
 import { OwnPost } from "@/components/own-post";
@@ -18,7 +19,6 @@ import { PostText } from "@/components/post-text";
 import { QuoteButton, ReplyForm } from "@/components/reply-form";
 import { ReportButton } from "@/components/report-button";
 import { ScrollToPost } from "@/components/scroll-to-post";
-import { CutImage } from "@/components/ticket";
 import { TopicTitle } from "@/components/topic-title";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -167,9 +167,9 @@ async function TopicDetails({ params, searchParams }: Props) {
 
       {topic.episode && (
         <div className="mt-6 flex max-w-2xl overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]">
-          <CutImage
-            src={topic.episode.cover}
-            color={topic.episode.color}
+          <EpisodeCover
+            mediaId={topic.episode.mediaId}
+            covers={loadCovers([topic.episode.mediaId])}
             sizes="96px"
             className="min-h-32 w-24"
           />

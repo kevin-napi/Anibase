@@ -395,8 +395,12 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
 
     const client = await pool.connect();
     await client.query("begin");
-    await client.query("lock table post in access exclusive mode");
-    const running = assert.rejects(count());
+    await client.query("lock table post, topic in access exclusive mode");
+    // One plain query and one inside a transaction.
+    const running = Promise.all([
+      assert.rejects(count()),
+      assert.rejects(forum.saveRating("ann", 1, 5)),
+    ]);
     await setTimeout(200);
     await client.query(
       "select pg_terminate_backend(pid) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database() and application_name <> 'test'",
@@ -422,7 +426,8 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await Promise.all(
       Array.from({ length: 6 }, () => forum.insertEpisodeTopics(week)),
     );
-    await forum.insertEpisodeTopics([...week, airing(2, 6, 3000)]);
+    const next = airing(2, 6, 3000);
+    await forum.insertEpisodeTopics([...week, next, next]);
     const topics = await forum.getTopics("episodes", 1);
     assert.deepEqual(
       topics.map(({ title, replies }) => [title, replies]),
@@ -453,6 +458,9 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     // Back to when it aired.
     const [{ lastPostAt: after }] = await forum.getTopics("episodes", 1);
     assert.deepEqual(after, lastPostAt);
+    await forum.insertReply("ann", id, post("Bad"), []);
+    await pool.query("update post set removed_at = now()");
+    assert.deepEqual(await forum.getLatestTopics(9), []);
     await assert.rejects(forum.renameTopic("ann", id, "Mine now", false));
     await forum.setTopicRemoved(id, true);
     await forum.insertEpisodeTopics([airing(1, 5)]);
@@ -481,6 +489,26 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await assert.rejects(forum.saveRating("bob", id, 6));
     await forum.setTopicFlags(id, { isLocked: true });
     await assert.rejects(forum.saveRating("bob", id, 1));
+    await forum.setTopicFlags(id, { isLocked: false });
+    await forum.setTopicRemoved(id, true);
+    await assert.rejects(forum.saveRating("bob", id, 1));
     assert.equal((await forum.getRatings(id, "bob")).own, 4);
+    assert.equal((await forum.getEpisodeTopics(1, 9)).length, 1);
+  });
+
+  test("a postponed episode's topic moves to when it really aired", async () => {
+    await signUp("ann", "discord-1");
+    await forum.insertEpisodeTopics([airing(1, 5), airing(2, 5)]);
+    const [{ id: replied }] = await forum.getTopics("episodes", 1);
+    await forum.insertReply("ann", replied, post("Hm"), []);
+    await forum.insertEpisodeTopics([airing(1, 5, 9000), airing(2, 5, 9000)]);
+    const topics = await forum.getTopics("episodes", 1);
+    assert.deepEqual(
+      topics.map((topic) => [+topic.createdAt, +topic.lastPostAt > 9_000_000]),
+      [
+        [9_000_000, true],
+        [9_000_000, false],
+      ],
+    );
   });
 });

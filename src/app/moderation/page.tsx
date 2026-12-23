@@ -161,7 +161,8 @@ async function Moderation() {
         <section className="mt-14">
           <h2 className="font-display text-2xl font-bold">Removed topics</h2>
           <p className="mt-2 text-muted">
-            Whoever started these has deleted their account.
+            These are about episodes, or whoever started them has deleted their
+            account.
           </p>
           <ul className="mt-5 space-y-5">
             {removedTopics.map(({ id, title }) => (

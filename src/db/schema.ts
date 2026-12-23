@@ -333,11 +333,9 @@ export const episodeTopic = pgTable(
     topicId: integer("topic_id")
       .primaryKey()
       .references(() => topic.id, { onDelete: "cascade" }),
-    /** The anime's id on AniList. */
+    /** The anime's id on AniList. Covers are fetched when shown, see listEntry. */
     mediaId: integer("media_id").notNull(),
     episode: integer("episode").notNull(),
-    cover: text("cover"),
-    color: text("color"),
   },
   (table) => [
     uniqueIndex("episode_topic_episode_idx").on(table.mediaId, table.episode),

@@ -110,14 +110,10 @@ const isVisible = and(
 /** What a topic about an episode shows instead of an opening post. */
 export type TopicEpisode = {
   mediaId: number;
-  cover: string | null;
-  color: string | null;
 };
 
 const EPISODE_FIELDS = {
   mediaId: episodeTopic.mediaId,
-  cover: episodeTopic.cover,
-  color: episodeTopic.color,
 };
 
 export type TopicSummary = {
@@ -192,7 +188,17 @@ export async function getTopics(
 /** The latest discussions on every board. Episodes need a reply first. */
 export async function getLatestTopics(limit: number): Promise<TopicSummary[]> {
   const rows = await selectTopics()
-    .where(and(isVisible, hasPosts))
+    .where(
+      and(
+        isVisible,
+        or(
+          isNull(episodeTopic.topicId),
+          exists(
+            sql`(select 1 from ${post} where ${post.topicId} = ${topic.id} and ${post.removedAt} is null)`,
+          ),
+        ),
+      ),
+    )
     .orderBy(desc(topic.lastPostAt), desc(topic.id))
     .limit(limit);
   return rows.map(toSummary);
@@ -305,27 +311,54 @@ export async function searchTopics(
   };
 }
 
-/** Opens topics for the episodes that don't have one yet. */
-export async function insertEpisodeTopics(airings: Airing[]) {
-  const findMissing = async (db: Db | Tx) => {
+/** Opens topics for episodes without one, and corrects when the others aired. */
+export async function insertEpisodeTopics(schedule: Airing[]) {
+  // AniList can list an episode twice, such as when pages shift in between.
+  const airings = [
+    ...new Map(schedule.map((it) => [`${it.id} ${it.episode}`, it])).values(),
+  ];
+  const findChanges = async (db: Db | Tx) => {
     const ids = [...new Set(airings.map(({ id }) => id))];
     const rows = await db
-      .select({ id: episodeTopic.mediaId, episode: episodeTopic.episode })
+      .select({
+        id: episodeTopic.mediaId,
+        episode: episodeTopic.episode,
+        topicId: topic.id,
+        createdAt: topic.createdAt,
+      })
       .from(episodeTopic)
+      .innerJoin(topic, eq(topic.id, episodeTopic.topicId))
       .where(inArray(episodeTopic.mediaId, ids));
-    const known = new Set(rows.map(({ id, episode }) => `${id} ${episode}`));
-    return airings.filter(({ id, episode }) => !known.has(`${id} ${episode}`));
+    const known = new Map(
+      rows.map((row) => [`${row.id} ${row.episode}`, row] as const),
+    );
+    return airings.flatMap((airing) => {
+      const old = known.get(`${airing.id} ${airing.episode}`);
+      const airedAt = new Date(airing.airingAt * 1000);
+      return old?.createdAt.getTime() === airedAt.getTime()
+        ? []
+        : [{ airing, airedAt, topicId: old?.topicId }];
+    });
   };
-  if (airings.length === 0 || (await findMissing(requireDb())).length === 0) {
+  if (airings.length === 0 || (await findChanges(requireDb())).length === 0) {
     return;
   }
   await requireDb().transaction(async (tx) => {
-    // One at a time; visitors come at the same moment.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended('episode topics', 0))`,
+    // One at a time; visitors come at the same moment. The others can go.
+    const { rows } = await tx.execute<{ is_mine: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended('episode topics', 0)) as is_mine`,
     );
-    for (const airing of await findMissing(tx)) {
-      const airedAt = new Date(airing.airingAt * 1000);
+    if (!rows[0].is_mine) return;
+    for (const { airing, airedAt, topicId: known } of await findChanges(tx)) {
+      if (known !== undefined) {
+        // It was postponed after the topic opened.
+        await tx
+          .update(topic)
+          .set({ createdAt: airedAt })
+          .where(eq(topic.id, known));
+        await refreshLastPost(tx, known);
+        continue;
+      }
       const [{ topicId }] = await tx
         .insert(topic)
         .values({
@@ -339,8 +372,6 @@ export async function insertEpisodeTopics(airings: Airing[]) {
         topicId,
         mediaId: airing.id,
         episode: airing.episode,
-        cover: airing.coverImage.extraLarge,
-        color: airing.coverImage.color,
       });
     }
   });
@@ -600,6 +631,12 @@ async function checkPace(tx: Tx, userId: string, isTopic: boolean) {
 
 /** Moves a topic back to where its newest visible post puts it. */
 async function refreshLastPost(tx: Tx, topicId: number) {
+  // Waits for replies that are being saved, so they count.
+  await tx
+    .select({ id: topic.id })
+    .from(topic)
+    .where(eq(topic.id, topicId))
+    .for("update");
   const [newest] = await tx
     .select({ at: max(post.createdAt) })
     .from(post)

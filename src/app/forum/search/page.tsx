@@ -137,7 +137,10 @@ async function Results({ searchParams }: Pick<Props, "searchParams">) {
                   `, by ${author?.name ?? "someone without a profile"}`}
                 . {topic.replies} {topic.replies === 1 ? "reply" : "replies"},{" "}
                 {topic.episode && topic.replies === 0 ? "aired" : "latest"}{" "}
-                {timeAgo(topic.lastPostAt, now)}
+                {timeAgo(
+                  topic.replies === 0 ? topic.createdAt : topic.lastPostAt,
+                  now,
+                )}
               </p>
             </li>
           ))}

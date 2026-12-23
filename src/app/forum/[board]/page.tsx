@@ -1,7 +1,8 @@
+import { setTimeout } from "node:timers/promises";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { ForumSearch } from "@/components/forum-search";
 import { PageLinks } from "@/components/page-links";
@@ -12,6 +13,9 @@ import { findBoard, lastPageOf, pageFrom, TOPICS_PER_PAGE } from "@/lib/forum";
 import { openEpisodeTopics } from "@/lib/episode-topics";
 import { countTopics, getTopics } from "@/lib/forum-data";
 import { isModerator } from "@/lib/report-data";
+
+/** How long new episodes may keep the board waiting. */
+const MAX_WAIT = 2000;
 
 type Props = PageProps<"/forum/[board]">;
 
@@ -34,7 +38,11 @@ async function Board({ params, searchParams }: Props) {
   if (!board) notFound();
   await connection();
   if (!getDb()) notFound();
-  if (board.isAutomatic) await openEpisodeTopics();
+  if (board.isAutomatic) {
+    // A slow AniList can go on after the page, which has older topics to show.
+    after(openEpisodeTopics);
+    await Promise.race([openEpisodeTopics(), setTimeout(MAX_WAIT)]);
+  }
 
   const [counts, user] = await Promise.all([countTopics(), getCurrentUser()]);
   const lastPage = lastPageOf(counts.get(board.id) ?? 0, TOPICS_PER_PAGE);

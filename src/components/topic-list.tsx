@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CutImage } from "@/components/ticket";
+import { EpisodeCover, loadCovers } from "@/components/episode-cover";
 import { findBoard, timeAgo } from "@/lib/forum";
 import type { TopicSummary } from "@/lib/forum-data";
 
@@ -7,10 +7,13 @@ type Props = { topics: TopicSummary[]; now: Date; showBoard?: boolean };
 
 /** Topics as rows, with how many replies each has. */
 export function TopicList({ topics, now, showBoard }: Props) {
+  const covers = loadCovers(
+    topics.flatMap(({ episode }) => episode?.mediaId ?? []),
+  );
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]">
       {topics.map((topic) => {
-        const { id, title, author, replies, lastPostAt } = topic;
+        const { id, title, author, replies } = topic;
         const marks = [
           topic.isPinned && !showBoard && "Pinned",
           topic.isLocked && "Closed",
@@ -21,9 +24,9 @@ export function TopicList({ topics, now, showBoard }: Props) {
             className="relative flex items-center gap-4 px-4 py-3.5 hover:bg-page/60 sm:px-5"
           >
             {topic.episode && (
-              <CutImage
-                src={topic.episode.cover}
-                color={topic.episode.color}
+              <EpisodeCover
+                mediaId={topic.episode.mediaId}
+                covers={covers}
                 sizes="48px"
                 className="h-16 w-12"
               />
@@ -60,7 +63,10 @@ export function TopicList({ topics, now, showBoard }: Props) {
                     {replies === 0 ? "Posted" : "Last reply"}{" "}
                   </>
                 )}
-                {timeAgo(lastPostAt, now)}
+                {timeAgo(
+                  replies === 0 ? topic.createdAt : topic.lastPostAt,
+                  now,
+                )}
               </p>
             </div>
             <p className="shrink-0 text-center text-sm text-muted">
