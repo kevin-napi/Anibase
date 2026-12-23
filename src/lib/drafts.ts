@@ -25,9 +25,13 @@ export function saveDraft(key: string, text: string) {
   }
 }
 
+/** While someone signs out, or not anymore if that failed. */
+export function setLeaving(value: boolean) {
+  isLeaving = value;
+}
+
 /** For when someone signs out: the next person may use the same tab. */
 export function forgetDrafts() {
-  isLeaving = true;
   try {
     for (const key of Object.keys(sessionStorage)) {
       if (key.startsWith(PREFIX)) sessionStorage.removeItem(key);

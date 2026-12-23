@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { forgetDrafts } from "@/lib/drafts";
+import { forgetDrafts, setLeaving } from "@/lib/drafts";
 
 type Props = {
   /** Signs out or deletes the account. */
@@ -16,8 +16,14 @@ type Props = {
  */
 export function LeaveForm({ action, className, children }: Props) {
   async function leave() {
+    setLeaving(true);
+    try {
+      await action();
+    } catch (error) {
+      setLeaving(false);
+      throw error; // Next.js goes to another page with errors too.
+    }
     forgetDrafts();
-    await action();
     window.location.replace("/");
   }
 
