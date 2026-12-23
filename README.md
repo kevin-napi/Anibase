@@ -72,7 +72,12 @@ Ideas for later, in no order:
 - A better profile page, maybe with badges
 - Favorite characters and voice actors
 - Notifications in a small window that opens from the bell, instead of a page
+- Notifications for new episodes of anime people follow, and for upcoming anime
+  that are about to start
 - A small menu that opens from the profile picture: My profile, Friends, etc.
+- Messages between users. How it should work is still open, as this isn't a chat
+  site
+- Shasho on the site too, as a bot that sends new users a welcome message
 - Anime and manga pages that help people browse instead of listing everything
   (design agreed, not built):
   - A ticket for each genre, with its own color and a character who fits, and
