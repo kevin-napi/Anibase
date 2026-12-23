@@ -10,7 +10,15 @@ import {
   normalizeEntry,
   type ListEntry,
 } from "./list";
-import { addProgress, deleteEntry, saveEntry, undoProgress } from "./list-data";
+import {
+  addPlanned,
+  addProgress,
+  deleteEntry,
+  deletePlanned,
+  getEntry,
+  saveEntry,
+  undoProgress,
+} from "./list-data";
 import type { MediaKind } from "./types";
 
 export type ListResult = { entry: ListEntry | null } | { error: string };
@@ -35,6 +43,33 @@ export async function saveToList(
     return { entry };
   } catch (error) {
     console.error("Could not save a list entry", error);
+    return FAILED;
+  }
+}
+
+/**
+ * Puts an anime on the list as "Plan to watch", or takes it off again. Never
+ * touches an entry that has more in it: the page may be older than the list.
+ */
+export async function planToWatch(
+  mediaId: number,
+  isPlanned: boolean,
+): Promise<ListResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  if (!isMediaId(mediaId)) return FAILED;
+  try {
+    if (isPlanned) {
+      if (!(await getMedia("anime", mediaId))) return FAILED;
+      await addPlanned(user.id, "anime", mediaId);
+    } else {
+      await deletePlanned(user.id, mediaId);
+    }
+    const entry = await getEntry(user.id, mediaId);
+    refresh();
+    return { entry };
+  } catch (error) {
+    console.error("Could not plan to watch an anime", error);
     return FAILED;
   }
 }

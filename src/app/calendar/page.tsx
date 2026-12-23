@@ -6,9 +6,9 @@ import { LoadError } from "@/components/load-error";
 import { WeekCalendar } from "@/components/week-calendar";
 import { getSchedule } from "@/lib/anilist";
 import { scheduleRange } from "@/lib/calendar";
-import { currentSeason, humanize, nextSeason } from "@/lib/format";
-import { searchHref } from "@/lib/search";
+import { currentSeason } from "@/lib/format";
 import type { Airing } from "@/lib/types";
+import { comingSeasons, upcomingTitle } from "@/lib/upcoming";
 
 export const metadata: Metadata = {
   title: "Calendar",
@@ -47,20 +47,24 @@ async function Week() {
     return <LoadError />;
   }
 
-  const current = currentSeason(now);
   return (
     <>
-      <p className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
-        {[current, nextSeason(current)].map(({ season, year }) => (
-          <Link
-            key={season}
-            href={searchHref({ season, year })}
-            className="underline hover:text-accent-ink"
-          >
-            All {humanize(season).toLowerCase()} {year} anime
-          </Link>
-        ))}
-      </p>
+      <Link
+        href="/upcoming"
+        className="ticket-wide paper-shadow group mt-6 flex max-w-xl"
+      >
+        <span className="ticket-body flex-1 rounded-l-lg bg-panel px-5 py-3">
+          <span className="block font-display text-lg font-bold group-hover:text-accent-ink">
+            {upcomingTitle(comingSeasons(currentSeason(now)))}
+          </span>
+          <span className="block text-sm text-muted">
+            The next four seasons, and what has no date yet
+          </span>
+        </span>
+        <span className="ticket-stub flex w-20 shrink-0 origin-bottom-left items-center justify-center rounded-r-lg border-l-2 border-dashed border-ink/35 bg-accent font-semibold text-ink transition-transform duration-300 group-hover:rotate-3">
+          Look
+        </span>
+      </Link>
       <WeekCalendar airings={airings} now={now.getTime()} />
     </>
   );

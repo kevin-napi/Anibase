@@ -85,6 +85,41 @@ body {
   }
 }
 
+/* The scenes on the upcoming page: the sky, far houses, trees and what falls. */
+[data-scene="WINTER"] {
+  --scene-sky: light-dark(#a9cfe8, #17365a);
+  --scene-far: light-dark(#b9dcf0, #234b74);
+}
+[data-scene="SPRING"] {
+  --scene-sky: light-dark(#fbdbe7, #3a3560);
+  --scene-far: light-dark(#f3bfd3, #5b4a78);
+  --scene-tree: #f7a8c4;
+  --scene-tree-light: #fcd3e1;
+  --scene-fall-1: #f58fb3;
+  --scene-fall-2: #fbc4d6;
+  --scene-fall-3: #ffffff;
+}
+[data-scene="SUMMER"] {
+  --scene-sky: light-dark(#7fd0f8, #164a78);
+  --scene-far: light-dark(#6fcbf6, #1f5a86);
+  --scene-tree: #4fae6d;
+  --scene-tree-light: #82cf86;
+}
+[data-scene="FALL"] {
+  --scene-sky: light-dark(#fbdcb0, #3f2f4c);
+  --scene-far: light-dark(#f0b983, #6b4257);
+  --scene-tree: #e8743b;
+  --scene-tree-light: #f7b23f;
+  --scene-fall-1: #e8743b;
+  --scene-fall-2: #f2a03d;
+  --scene-fall-3: #c94f3a;
+}
+[data-scene="TBA"] {
+  --scene-sky: light-dark(#d5e1ea, #1d3247);
+  --scene-far: light-dark(#c3d3de, #2b4259);
+  --scene-fog: light-dark(#eef4f8, #34506a);
+}
+
 /* A flat shadow, like one sheet of paper lying on another. */
 @utility paper-shadow {
   filter: drop-shadow(0 3px 0 var(--color-line));

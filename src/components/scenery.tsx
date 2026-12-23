@@ -69,7 +69,34 @@ export function Clouds() {
   );
 }
 
+// Drawn on a canvas of 1440 by 210.
+export const FAR_HOUSES =
+  "M0 210v-62h40l46-30 46 30h38v-34h74v34h56l52-34 52 34h42v-52h58v52h60l44-28 44 28h70v-24h92v24h38l50-34 50 34h44v-46h66v46h52l48-30 48 30h64v-30h80v30h46v-16h60v78z";
+export const NEAR_HOUSES =
+  "M0 210v-34l58-34 58 34h50v-22h20v22h30l62-38 62 38h26v-46h70v46h74l54-32 54 32h16v-26h16v26h44l66-40 66 40h40v-34h84v34h40l56-34 56 34h24v-22h18v22h36l60-36 60 36h30v-44h62v44h48l0 34z";
 const POLES = [130, 520, 905, 1290];
+
+export function PowerLines() {
+  return (
+    <>
+      <g className="stroke-town" fill="none" strokeWidth="2">
+        {[34, 46].map((y) =>
+          [-255, ...POLES].map((x) => (
+            <path key={`${x} ${y}`} d={`M${x} ${y}q192 34 388 0`} />
+          )),
+        )}
+      </g>
+      <g className="fill-town">
+        {POLES.map((x) => (
+          <path
+            key={x}
+            d={`M${x - 3} 210V22h6v188zM${x - 24} 32h48v4h-48zM${x - 18} 44h36v4h-36zM${x + 5} 56h10v18h-10z`}
+          />
+        ))}
+      </g>
+    </>
+  );
+}
 
 /** Rooftops and power lines along the top of the footer. */
 export function Town() {
@@ -80,25 +107,10 @@ export function Town() {
         className="-mb-px w-full min-w-[900px] shrink-0"
       >
         {/* Houses further away. */}
-        <path
-          className="fill-sky"
-          d="M0 210v-62h40l46-30 46 30h38v-34h74v34h56l52-34 52 34h42v-52h58v52h60l44-28 44 28h70v-24h92v24h38l50-34 50 34h44v-46h66v46h52l48-30 48 30h64v-30h80v30h46v-16h60v78z"
-        />
-        <g className="stroke-town" fill="none" strokeWidth="2">
-          {[34, 46].map((y) =>
-            [-255, ...POLES].map((x) => (
-              <path key={`${x} ${y}`} d={`M${x} ${y}q192 34 388 0`} />
-            )),
-          )}
-        </g>
+        <path className="fill-sky" d={FAR_HOUSES} />
+        <PowerLines />
         <g className="fill-town">
-          {POLES.map((x) => (
-            <path
-              key={x}
-              d={`M${x - 3} 210V22h6v188zM${x - 24} 32h48v4h-48zM${x - 18} 44h36v4h-36zM${x + 5} 56h10v18h-10z`}
-            />
-          ))}
-          <path d="M0 210v-34l58-34 58 34h50v-22h20v22h30l62-38 62 38h26v-46h70v46h74l54-32 54 32h16v-26h16v26h44l66-40 66 40h40v-34h84v34h40l56-34 56 34h24v-22h18v22h36l60-36 60 36h30v-44h62v44h48l0 34z" />
+          <path d={NEAR_HOUSES} />
         </g>
         {/* Someone's still up. */}
         <g className="fill-sun">

@@ -39,7 +39,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
    box. The lineup lists the popular characters, hidden until you find them
    (done)
 5. **More to browse:** manga, characters and voice actors (done)
-6. **Seasonal calendar:** what airs on which day (done)
+6. **Seasonal calendar:** what airs on which day, and what's coming in the next
+   four seasons (done)
 7. **Public profiles:** change your picture and description, pick your top 5
    favorite anime, and show off your list and character collection (done)
 8. **Reviews:** one per person for each anime or manga, signed with their
@@ -59,9 +60,6 @@ Ideas for later, in no order:
 - More for Shasho: new episodes, upcoming anime and events, looking up anime and
   characters, profiles, similarity, and the daily box
 - Posts from X shown on the site
-- A page of upcoming anime by season (winter, spring, summer, fall 2027), with
-  the ones that have no date yet under "TBA". It replaces the two plain links at
-  the top of the calendar.
 - A real footer
 
 ### Shasho, the Discord bot

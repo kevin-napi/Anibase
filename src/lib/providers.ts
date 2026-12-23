@@ -34,7 +34,7 @@ export function authErrorMessage(code: string): string {
 /** Where to go after signing in. Only our own pages, never another site. */
 export function safeReturnPath(value: unknown): string {
   return typeof value === "string" &&
-    /^\/((anime|manga)\/\d+|list|list\/import|box|friends|notifications|forum(\/[a-z-]{1,30}(\/new)?|\/topic\/\d{1,10})?|u\/[a-z0-9_]{3,20})$/.test(
+    /^\/((anime|manga)\/\d+|list|list\/import|box|upcoming|friends|notifications|forum(\/[a-z-]{1,30}(\/new)?|\/topic\/\d{1,10})?|u\/[a-z0-9_]{3,20})$/.test(
       value,
     )
     ? value

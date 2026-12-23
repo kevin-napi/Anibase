@@ -1,5 +1,5 @@
 import "server-only";
-import { and, avg, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, avg, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry } from "@/db/schema";
 import type { ListEntry, ListStatus } from "./list";
@@ -32,6 +32,46 @@ export async function getEntry(
     .from(listEntry)
     .where(isEntry(userId, mediaId));
   return rows[0] ?? null;
+}
+
+/** Someone's entries for the given media, keyed by id. */
+export async function getEntries(
+  userId: string,
+  mediaIds: number[],
+): Promise<Map<number, ListEntry>> {
+  const rows = await requireDb()
+    .select({ mediaId: listEntry.mediaId, ...ENTRY_FIELDS })
+    .from(listEntry)
+    .where(
+      and(eq(listEntry.userId, userId), inArray(listEntry.mediaId, mediaIds)),
+    );
+  return new Map(rows.map(({ mediaId, ...entry }) => [mediaId, entry]));
+}
+
+/** Plans to watch or read something, unless it's on the list already. */
+export async function addPlanned(
+  userId: string,
+  kind: MediaKind,
+  mediaId: number,
+) {
+  await requireDb()
+    .insert(listEntry)
+    .values({ userId, kind, mediaId, status: "planning" })
+    .onConflictDoNothing();
+}
+
+/** Reverses addPlanned. Entries with anything more in them stay. */
+export async function deletePlanned(userId: string, mediaId: number) {
+  await requireDb()
+    .delete(listEntry)
+    .where(
+      and(
+        isEntry(userId, mediaId),
+        eq(listEntry.status, "planning"),
+        isNull(listEntry.score),
+        eq(listEntry.progress, 0),
+      ),
+    );
 }
 
 export async function saveEntry(

@@ -1,6 +1,11 @@
 import "server-only";
 import { cacheLife } from "next/cache";
-import { currentSeason, displayTitle, nextSeason } from "./format";
+import {
+  currentSeason,
+  displayTitle,
+  nextSeason,
+  type SeasonOfYear,
+} from "./format";
 import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
@@ -13,9 +18,11 @@ import type {
   MediaDetail,
   MediaKind,
   Person,
+  Season,
   Title,
   VoiceActorDetail,
 } from "./types";
+import type { UpcomingAnime, UpcomingGroup } from "./upcoming";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
 // source can be swapped here. AniList's terms forbid mass collection: fetch on
@@ -141,6 +148,92 @@ export async function getHomeData(): Promise<HomeData> {
     airing: data.airing.media,
     upcoming: data.upcoming.media,
     spotlight: pickSpotlight(data.spotlight.media, now),
+  };
+}
+
+/**
+ * The most popular anime that haven't started, for each season and for the ones
+ * without a season, in a single API request.
+ */
+export async function getUpcoming(
+  seasons: SeasonOfYear[],
+): Promise<{ seasons: UpcomingGroup[]; undated: UpcomingGroup }> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  type Media = Omit<UpcomingAnime, "studio" | "prequels"> & {
+    season: Season | null;
+    popularity: number | null;
+    studios: { nodes: { name: string }[] };
+    relations: { edges: { relationType: string; node: { id: number } }[] };
+  };
+  type Page = { pageInfo: { hasNextPage: boolean }; media: Media[] };
+  const page = (name: string, filters: string) =>
+    `${name}: Page(perPage: ${MAX_IDS}) {
+      pageInfo { hasNextPage }
+      media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, sort: POPULARITY_DESC${filters}) { ...upcoming }
+    }`;
+
+  const data = await query<Record<string, Page>>(
+    `query (${seasons.map((_, i) => `$season${i}: MediaSeason, $year${i}: Int`).join(", ")}) {
+      ${seasons.map((_, i) => page(`season${i}`, `, season: $season${i}, seasonYear: $year${i}`)).join("\n")}
+      ${page("popular", "")}
+      ${page("undated", ", startDate_lesser: 10000000")}
+    }
+    fragment upcoming on Media {
+      id
+      title { romaji english }
+      coverImage { extraLarge color }
+      format
+      season
+      popularity
+      startDate { year month day }
+      studios(isMain: true) { nodes { id name } }
+      relations { edges { relationType node { id } } }
+    }`,
+    Object.fromEntries(
+      seasons.flatMap(({ season, year }, i) => [
+        [`season${i}`, season],
+        [`year${i}`, year],
+      ]),
+    ),
+  );
+  if (!data) throw new Error("AniList returned no upcoming anime");
+
+  const group = (media: Media[], hasMore: boolean): UpcomingGroup => ({
+    hasMore,
+    anime: media.map((item) => ({
+      id: item.id,
+      title: item.title,
+      coverImage: item.coverImage,
+      format: item.format,
+      startDate: item.startDate,
+      studio: item.studios.nodes[0]?.name ?? null,
+      prequels: item.relations.edges
+        .filter(({ relationType }) => relationType === "PREQUEL")
+        .map(({ node }) => node.id),
+    })),
+  });
+  // AniList can't search for "no season". Asking for dates before the year 1000
+  // finds the ones without any date, and the popular ones add those that only
+  // have a year.
+  const { popular, undated } = data;
+  const seasonless = new Map(
+    [...undated.media, ...popular.media]
+      .filter(({ season }) => !season)
+      .map((item) => [item.id, item]),
+  );
+  return {
+    seasons: seasons.map((_, i) => {
+      const { media, pageInfo } = data[`season${i}`];
+      return group(media, pageInfo.hasNextPage);
+    }),
+    undated: group(
+      [...seasonless.values()].sort(
+        (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0),
+      ),
+      undated.pageInfo.hasNextPage,
+    ),
   };
 }
 

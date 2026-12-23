@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { safeReturnPath } from "./providers.ts";
+
+test("signing in returns to pages of ours, and nowhere else", () => {
+  for (const path of ["/upcoming", "/list", "/anime/1", "/forum/topic/2"]) {
+    assert.equal(safeReturnPath(path), path);
+  }
+  for (const path of ["//evil.test", "https://evil.test", "/upcoming/x", ""]) {
+    assert.equal(safeReturnPath(path), "/");
+  }
+});
