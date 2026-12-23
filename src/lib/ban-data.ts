@@ -183,9 +183,28 @@ export async function saveBan(userId: string, { reason, until }: Ban) {
   });
 }
 
+/** The ban on whoever used these logins, unless it's over. */
+export async function getLoginsBan(logins: string[]): Promise<Ban | null> {
+  if (logins.length === 0) return null;
+  const bans = await selectBans(requireDb(), arrayOverlaps(ban.logins, logins));
+  const current = bans.find((row) => !isOver(row));
+  return current ? { reason: current.reason, until: current.until } : null;
+}
+
+/** Whether a moderator signs in with one of these. */
+export async function areModeratorLogins(logins: string[]): Promise<boolean> {
+  const db = requireDb();
+  const moderators = await db.select().from(moderator);
+  const theirs = await Promise.all(
+    moderators.map(({ userId }) => getLogins(db, userId)),
+  );
+  return theirs.flat().some((login) => logins.includes(login));
+}
+
 /**
  * Bans whoever used these logins, for people who deleted their account. If
- * they already have a new one, it's banned too.
+ * they already have a new one, it's banned too. Replaces their bans, like
+ * saveBan. Callers check for a moderator first.
  */
 export async function banLogins(logins: string[], { reason, until }: Ban) {
   await changeBans(async (tx) => {

@@ -5,6 +5,7 @@ import { getCurrentUser } from "./auth";
 import { parseBan, type BanLength } from "./ban";
 import { deleteBan, getPerson, saveBan } from "./ban-data";
 import { isRowId } from "./forum";
+import { PostError } from "./forum-data";
 import { banWriter } from "./message-data";
 import { isModerator } from "./report-data";
 
@@ -51,11 +52,11 @@ export async function banMessageWriter(
     if (!isRowId(messageId)) return FAILED;
     const ban = parseBan(length, reason, new Date());
     if ("error" in ban) return ban;
-    if (!(await banWriter(messageId, ban))) {
-      return { error: "Someone already dealt with that message." };
-    }
+    await banWriter(messageId, ban);
+    refresh();
     return {};
   } catch (error) {
+    if (error instanceof PostError) return { error: error.message };
     console.error("Could not save a ban", error);
     return FAILED;
   }

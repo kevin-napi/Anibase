@@ -1149,7 +1149,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       assert.equal(await messages.countReportedMessages(), 1);
 
       // A ban finds them again under a new account, and nobody else.
-      assert.equal(await messages.banWriter(id, forGood), true);
+      await messages.banWriter(id, forGood);
       await signUp("bob2", "discord-bob");
       assert.equal(await reason("bob2"), "For good");
       assert.equal(await reason("ann"), undefined);
@@ -1157,7 +1157,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       await messages.decideMessage(id, "keep");
       assert.deepEqual(await kept(), []);
       assert.equal(await messages.countReportedMessages(), 0);
-      assert.equal(await messages.banWriter(id, forGood), false);
+      await assert.rejects(messages.banWriter(id, forGood), /isn't here/);
     });
 
     test("banning a deleted account reaches one they already made", async () => {
@@ -1194,8 +1194,65 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       assert.deepEqual([await kept(), await reported()], [[], ["Rude"]]);
       assert.equal(await messages.countReportedMessages(), 1);
       // Settled now, so it doesn't come back later.
-      await messages.decideMessage(id, "keep");
+      await messages.decideMessage(id, "remove");
       await leave("bob");
+      assert.deepEqual(await kept(), []);
+    });
+
+    /** Bob writes something that gets reported, then leaves. */
+    const reportAndLeave = async () => {
+      const { id } = await send("bob", "ann", "Rude");
+      await messages.reportMessage("ann", id, "abuse");
+      await leave("bob");
+      return id;
+    };
+
+    test("moderators see a ban that a deleted account had", async () => {
+      await send("bob", "ann", "Hi");
+      const { id } = await send("bob", "ann", "Rude");
+      await messages.reportMessage("ann", id, "abuse");
+      await bans.saveBan("bob", forGood);
+      await leave("bob");
+      assert.deepEqual(await messages.getWriterBan(id), forGood);
+      assert.equal(await messages.getWriterBan(id + 1), null);
+    });
+
+    test("only writers without an account are banned by message", async () => {
+      const { id } = await send("bob", "ann", "Rude");
+      await messages.reportMessage("ann", id, "abuse");
+      await leave("ann");
+      await assert.rejects(messages.banWriter(id, forGood), /isn't here/);
+      assert.equal(await reason("bob"), undefined);
+    });
+
+    test("a moderator can't be banned by an old message", async () => {
+      const id = await reportAndLeave();
+      await signUp("bob2", "discord-bob", "google-bob");
+      await pool.query("insert into moderator values ('bob2')");
+      await assert.rejects(messages.banWriter(id, forGood), /Moderators/);
+      assert.equal(await reason("bob2"), undefined);
+    });
+
+    test("without logins, a writer can't be banned", async () => {
+      const id = await reportAndLeave();
+      await pool.query("update kept_message set logins = '{}'");
+      await assert.rejects(messages.banWriter(id, forGood), /their logins/);
+    });
+
+    test("a new account can't drop the login that is banned", async () => {
+      const id = await reportAndLeave();
+      await signUp("bob2", "discord-bob", "google-bob");
+      await messages.banWriter(id, forGood);
+      await bans.followBan("bob2"); // As lib/auth.ts does before taking it off.
+      await disconnect("bob2", "discord-bob");
+      assert.equal(await reason("bob2"), "For good");
+    });
+
+    test("removing a message whose writer just left keeps the copy", async () => {
+      const id = await reportAndLeave();
+      await messages.decideMessage(id, "remove");
+      assert.equal((await kept()).length, 1);
+      await messages.decideMessage(id, "keep");
       assert.deepEqual(await kept(), []);
     });
 

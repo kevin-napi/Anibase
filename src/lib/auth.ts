@@ -84,6 +84,8 @@ function createAuth(db: Database, secret: string, baseURL: string) {
           after: ({ userId }) => followBan(userId),
         },
         update: { before: withoutTokens },
+        // So that a ban on this login goes on for the rest of the account.
+        delete: { before: ({ userId }) => followBan(userId) },
       },
     },
     plugins: [nextCookies()], // Must stay last.

@@ -38,10 +38,18 @@ export async function signIn(formData: FormData) {
   redirect(url ?? "/sign-in?error=unknown");
 }
 
+// The next two leave it to LeaveForm to load the home page.
+
 export async function signOut() {
   const auth = await requireAuth();
   await auth.api.signOut({ headers: auth.headers });
-  redirect("/");
+}
+
+export async function deleteAccount() {
+  const auth = await requireAuth();
+  await auth.api
+    .deleteUser({ body: {}, headers: auth.headers })
+    .catch((error) => failTo("/account", error));
 }
 
 export async function connectLogin(formData: FormData) {
@@ -69,12 +77,4 @@ export async function disconnectLogin(formData: FormData) {
     .unlinkAccount({ body: { accountId }, headers: auth.headers })
     .catch((error) => failTo("/account", error));
   redirect("/account");
-}
-
-export async function deleteAccount() {
-  const auth = await requireAuth();
-  await auth.api
-    .deleteUser({ body: {}, headers: auth.headers })
-    .catch((error) => failTo("/account", error));
-  redirect("/");
 }

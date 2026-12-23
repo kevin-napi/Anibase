@@ -13,6 +13,7 @@ import {
   lt,
   min,
   ne,
+  not,
   or,
   sql,
 } from "drizzle-orm";
@@ -30,7 +31,13 @@ import {
   user,
 } from "@/db/schema";
 import { banMessage, type Ban } from "./ban";
-import { banLogins, getBan, getLogins, saveBan } from "./ban-data";
+import {
+  areModeratorLogins,
+  banLogins,
+  getBan,
+  getLogins,
+  getLoginsBan,
+} from "./ban-data";
 import { NO_PROFILE } from "./forum";
 import {
   AUTHOR_FIELDS,
@@ -630,19 +637,38 @@ export async function getKeptMessage(id: number): Promise<KeptMessage | null> {
   return row ?? null;
 }
 
-/**
- * Bans whoever wrote a kept message, even though their account is gone. False
- * if the message is gone too. Callers check for a moderator first.
- */
-export async function banWriter(id: number, ban: Ban): Promise<boolean> {
+async function getWriterLogins(id: number): Promise<string[] | null> {
   const [row] = await requireDb()
-    .select({ userId: keptMessage.userId, logins: keptMessage.logins })
+    .select({ logins: keptMessage.logins })
     .from(keptMessage)
-    .where(eq(keptMessage.messageId, id));
-  if (!row) return false;
-  if (row.userId) await saveBan(row.userId, ban);
-  else await banLogins(row.logins, ban);
-  return true;
+    .where(
+      and(eq(keptMessage.messageId, id), isNull(keptMessage.userId), isGone()),
+    );
+  return row?.logins ?? null;
+}
+
+/** The ban on whoever wrote a kept message and deleted their account. */
+export async function getWriterBan(id: number): Promise<Ban | null> {
+  return getLoginsBan((await getWriterLogins(id)) ?? []);
+}
+
+/**
+ * Bans whoever wrote a kept message and deleted their account. People who still
+ * have theirs are banned the usual way. Callers check for a moderator first.
+ */
+export async function banWriter(id: number, ban: Ban) {
+  const logins = await getWriterLogins(id);
+  if (!logins) throw new PostError("That message isn't here anymore.");
+  // Only if the account wasn't deleted by the site.
+  if (logins.length === 0) {
+    throw new PostError("We don't know their logins, so they can't be banned.");
+  }
+  if (await areModeratorLogins(logins)) {
+    throw new PostError(
+      "They have a new account that is a moderator's. Moderators can't be banned.",
+    );
+  }
+  await banLogins(logins, ban);
 }
 
 /**
@@ -655,7 +681,14 @@ export async function decideMessage(
   decision: "keep" | "remove" | "restore",
 ) {
   await requireDb().transaction(async (tx) => {
-    await tx.delete(keptMessage).where(eq(keptMessage.messageId, messageId));
+    await tx.delete(keptMessage).where(
+      and(
+        eq(keptMessage.messageId, messageId),
+        // Someone may press "Remove it" on a page from before the account was
+        // deleted. The copy is there so that they can still ban the writer.
+        decision === "keep" ? undefined : not(isGone()),
+      ),
+    );
     if (decision !== "keep") {
       await tx
         .update(message)

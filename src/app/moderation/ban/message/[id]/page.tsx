@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BanForm } from "@/components/ban-form";
 import { getCurrentUser } from "@/lib/auth";
+import { banLength } from "@/lib/ban";
 import { banMessageWriter } from "@/lib/ban-actions";
 import { isRowId } from "@/lib/forum";
-import { getKeptMessage } from "@/lib/message-data";
+import { getKeptMessage, getWriterBan } from "@/lib/message-data";
 import { isModerator } from "@/lib/report-data";
 
 type Props = PageProps<"/moderation/ban/message/[id]">;
@@ -33,6 +34,7 @@ async function BanWriter({ params }: Pick<Props, "params">) {
   if (!user || !(await isModerator(user.id))) notFound();
   const message = isRowId(Number(id)) ? await getKeptMessage(Number(id)) : null;
   if (!message || message.userId) notFound();
+  const ban = await getWriterBan(message.id);
 
   return (
     <>
@@ -48,10 +50,16 @@ async function BanWriter({ params }: Pick<Props, "params">) {
         They deleted their account. If they sign up again with the same login,
         the ban applies to the new account too.
       </p>
+      {ban && (
+        <p className="mb-8 wrap-anywhere">
+          <span className="font-semibold">Banned {banLength(ban)}.</span>{" "}
+          {ban.reason}
+        </p>
+      )}
       <BanForm
+        key={String(ban?.until)}
         ban={banMessageWriter.bind(null, message.id)}
-        isBanned={false}
-        done="They're banned."
+        isBanned={!!ban}
       />
     </>
   );

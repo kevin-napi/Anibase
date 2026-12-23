@@ -6,13 +6,10 @@ import { BAN_LENGTHS, MAX_BAN_REASON, type BanLength } from "@/lib/ban";
 type Props = {
   ban: (length: BanLength, reason: string) => Promise<{ error?: string }>;
   isBanned: boolean;
-  /** Shown once it's saved, on pages that don't show the ban themselves. */
-  done?: string;
 };
 
-export function BanForm({ ban, isBanned, done }: Props) {
+export function BanForm({ ban, isBanned }: Props) {
   const [error, setError] = useState("");
-  const [isDone, setIsDone] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -25,7 +22,6 @@ export function BanForm({ ban, isBanned, done }: Props) {
         error: "We couldn't reach Anistub. Check your connection.",
       }));
       setError(result.error ?? "");
-      setIsDone(!result.error);
     });
   }
 
@@ -69,9 +65,6 @@ export function BanForm({ ban, isBanned, done }: Props) {
       </button>
       <p role="alert" className="mt-3 empty:sr-only">
         {error}
-      </p>
-      <p role="status" className="empty:sr-only">
-        {isDone && done}
       </p>
     </form>
   );
