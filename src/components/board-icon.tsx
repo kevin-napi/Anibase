@@ -177,6 +177,29 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M13 14h14v4q0 7-7 7t-7-7z" className="fill-sun" />
     </>
   ),
+  // An office building.
+  companies: (
+    <>
+      <path d="M22 15h13v21H22z" className="fill-white" />
+      <path d="M5 4h19v32H5z" className="fill-ink" />
+      <path
+        d="M9 9h4v4H9zM16 9h4v4h-4zM9 16h4v4H9zM16 16h4v4h-4zM9 23h4v4H9zM16 23h4v4h-4z"
+        className="fill-sun"
+      />
+      <path d="M12 30h5v6h-5z" className="fill-white" />
+      <path d="M28 20h3v3h-3zM28 27h3v3h-3z" className="fill-ink" />
+    </>
+  ),
+  // Two people.
+  users: (
+    <>
+      <circle cx="27" cy="12" r="7" className="fill-white" />
+      <path d="M15 36q0-14 12-14t12 14z" className="fill-white" />
+      <circle cx="14" cy="14" r="8" className="fill-ink" />
+      <path d="M1 37q0-13 13-13t13 13z" className="fill-ink" />
+      <path d="m9 25 5 6 5-6z" className="fill-sun" />
+    </>
+  ),
   // Two speech bubbles.
   forum: (
     <>

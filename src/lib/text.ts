@@ -13,3 +13,7 @@ export function cleanText(value: unknown): string {
     .trim();
   return /[^\p{C}\p{M}\s]/u.test(text) ? text : "";
 }
+
+/** Text for SQL's LIKE that finds exactly what was typed, anywhere. */
+export const containing = (words: string) =>
+  `%${words.replace(/[\\%_]/g, "\\$&")}%`;

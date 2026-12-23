@@ -5,9 +5,11 @@ import {
   desc,
   eq,
   gt,
+  ilike,
   inArray,
   isNull,
   ne,
+  notExists,
   or,
   sql,
 } from "drizzle-orm";
@@ -16,6 +18,7 @@ import { getDb } from "@/db";
 import { block, friendship, listEntry, profile, user } from "@/db/schema";
 import type { Friendship, Overlap } from "./friends";
 import { parsePicture, type Picture } from "./profile";
+import { containing } from "./text";
 
 // Callers must pass the id of the signed-in user, never one from the browser.
 
@@ -122,6 +125,79 @@ export async function getBlocked(userId: string): Promise<BlockedPerson[]> {
     .leftJoin(profile, eq(profile.userId, block.blockedId))
     .where(eq(block.userId, userId))
     .orderBy(desc(block.createdAt));
+}
+
+export type FoundProfile = {
+  handle: string;
+  name: string;
+  picture: Picture;
+  /** Only used when they chose to show it. */
+  loginImage: string | null;
+};
+
+export const USERS_PER_PAGE = 24;
+/** Nobody looks further, and it keeps made-up page numbers cheap. */
+export const MAX_USER_PAGE = 10;
+
+/** Public profiles by name or username, with the closest matches first. */
+export async function searchProfiles(
+  q: string,
+  page: number,
+  /** Whose blocked people to leave out. */
+  viewerId: string | null,
+  limit = USERS_PER_PAGE,
+): Promise<{ people: FoundProfile[]; total: number }> {
+  const db = requireDb();
+  const handle = q.replace(/^@/, "").toLowerCase();
+  const text = containing(q);
+  const rows = await db
+    .select({
+      handle: profile.handle,
+      name: profile.name,
+      picture: profile.picture,
+      loginImage: user.image,
+      total: sql`count(*) over ()`.mapWith(Number),
+    })
+    .from(profile)
+    .innerJoin(user, eq(user.id, profile.userId))
+    .where(
+      and(
+        or(
+          ilike(profile.name, text),
+          handle ? ilike(profile.handle, containing(handle)) : undefined,
+        ),
+        viewerId
+          ? notExists(
+              db
+                .select({ one: sql`1` })
+                .from(block)
+                .where(
+                  and(
+                    eq(block.userId, viewerId),
+                    eq(block.blockedId, profile.userId),
+                  ),
+                ),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(
+      desc(eq(profile.handle, handle)),
+      desc(sql`lower(${profile.name}) = lower(${q})`),
+      profile.handle,
+    )
+    .limit(limit)
+    .offset((page - 1) * limit);
+  return {
+    total: rows[0]?.total ?? 0,
+    people: rows.map(({ handle, name, loginImage, ...row }) => {
+      const picture = parsePicture(row.picture);
+      return {
+        ...{ handle, name, picture },
+        loginImage: picture.from === "login" ? loginImage : null,
+      };
+    }),
+  };
 }
 
 const isRequest = (fromId: string, toId: string) =>

@@ -241,6 +241,50 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     assert.equal(await friends.requestFriend("bob", "ann"), true);
   });
 
+  test("people are found by name or username, closest first", async () => {
+    const people = [
+      ["ann", "ann", "Anna"],
+      ["bob", "b_b", "Ann"],
+      ["cat", "xannx", "100% Cat"],
+      ["dan", "bxb", "Dan"],
+    ];
+    for (const [id, handle, name] of people) {
+      await signUp(id, `discord-${id}`);
+      await pool.query(
+        "insert into profile (user_id, handle, name) values ($1, $2, $3)",
+        [id, handle, name],
+      );
+    }
+    await signUp("eve", "discord-eve"); // Has no public profile.
+    await pool.query(`update "user" set image = 'secret'`);
+    await pool.query(
+      "update profile set picture = 'login' where handle = 'ann'",
+    );
+    const find = async (q: string, viewer: string | null = null) =>
+      (await friends.searchProfiles(q, 1, viewer)).people.map(
+        (it) => it.handle,
+      );
+    assert.deepEqual(await find("ANN"), ["ann", "b_b", "xannx"]);
+    assert.deepEqual(await find("@ann"), ["ann", "xannx"]);
+    assert.deepEqual(await find("eve"), []);
+    // Not as wildcards.
+    assert.deepEqual(await find("b_b"), ["b_b"]);
+    assert.deepEqual(await find("0%"), ["xannx"]);
+    assert.deepEqual(await find("0%t"), []);
+
+    await friends.blockPerson("dan", "ann");
+    assert.deepEqual(await find("ann", "dan"), ["b_b", "xannx"]);
+    assert.deepEqual(await find("dan", "ann"), ["bxb"]);
+
+    const first = await friends.searchProfiles("ann", 1, null, 2);
+    const second = await friends.searchProfiles("ann", 2, null, 2);
+    assert.equal(first.total, 3);
+    assert.deepEqual(
+      [...first.people, ...second.people].map((it) => it.loginImage),
+      ["secret", null, null], // Only for those who show it.
+    );
+  });
+
   const post = (body: string) => ({ body, images: [] });
 
   test("search finds what was typed, and nothing it shouldn't", async () => {

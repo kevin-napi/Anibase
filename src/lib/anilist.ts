@@ -14,6 +14,7 @@ import type {
   AnimePreview,
   AnimeSummary,
   CharacterDetail,
+  CompanyDetail,
   Cover,
   MediaDetail,
   MediaKind,
@@ -654,6 +655,39 @@ const toVoiceActors = (staff: StaffNode[]): PeopleResults["people"] =>
       note: languageV2 ?? "",
     }));
 
+type StudioNode = {
+  id: number;
+  name: string;
+  media: { nodes: { isAdult: boolean; title: Title; coverImage: Cover }[] };
+};
+
+const STUDIO_FIELDS = `
+  id
+  name
+  media(sort: POPULARITY_DESC, perPage: 3) {
+    nodes { isAdult title { romaji english } coverImage { extraLarge color } }
+  }
+`;
+
+/**
+ * Companies have no pictures, so they show their best-known anime. Leaves out
+ * ones without any, or best known for adult work.
+ */
+const toCompanies = (studios: StudioNode[]): PeopleResults["people"] =>
+  studios.flatMap(({ id, name, media }) => {
+    const [first] = media.nodes;
+    if (!first || first.isAdult) return [];
+    const titles = media.nodes
+      .filter(({ isAdult }) => !isAdult)
+      .map(({ title }) => displayTitle(title));
+    return {
+      id,
+      name,
+      image: first.coverImage.extraLarge,
+      note: [...new Set(titles)].slice(0, 2).join(", "),
+    };
+  });
+
 /** Most favourited first, or the best matches for a name. */
 export async function searchCharacters(
   q: string | undefined,
@@ -704,6 +738,74 @@ export async function searchVoiceActors(
   };
 }
 
+/** Studios, producers and licensors; pages can hold fewer than 50. */
+export async function searchCompanies(
+  q: string | undefined,
+  page: number,
+): Promise<PeopleResults> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  const data = await query<{ Page: PageInfo & { studios: StudioNode[] } }>(
+    `query ($q: String, $page: Int, $sort: [StudioSort]) {
+      Page(page: $page, perPage: ${PEOPLE_PER_PAGE}) {
+        pageInfo { hasNextPage }
+        studios(search: $q, sort: $sort) { ${STUDIO_FIELDS} }
+      }
+    }`,
+    { q, page, sort: q ? "SEARCH_MATCH" : "FAVOURITES_DESC" },
+  );
+  if (!data) throw new Error("AniList returned no companies");
+  return {
+    people: toCompanies(data.Page.studios),
+    hasNextPage: page < MAX_PEOPLE_PAGE && data.Page.pageInfo.hasNextPage,
+  };
+}
+
+/** Null when it doesn't exist or is best known for adult work. */
+export async function getCompany(
+  id: number,
+  page: number,
+): Promise<CompanyDetail | null> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  type Media = AnimeSummary & { isAdult: boolean };
+  const data = await query<{
+    Studio: {
+      name: string;
+      isAnimationStudio: boolean;
+      favourites: number;
+      best: { nodes: { isAdult: boolean }[] };
+      media: PageInfo & { nodes: Media[] };
+    } | null;
+  }>(
+    `query ($id: Int, $page: Int) {
+      Studio(id: $id) {
+        name
+        isAnimationStudio
+        favourites
+        best: media(sort: POPULARITY_DESC, perPage: 1) { nodes { isAdult } }
+        media(sort: POPULARITY_DESC, page: $page, perPage: 24) {
+          pageInfo { hasNextPage }
+          nodes { isAdult ${SUMMARY_FIELDS} }
+        }
+      }
+    }`,
+    { id, page },
+  );
+  const studio = data?.Studio;
+  if (!studio || studio.best.nodes[0]?.isAdult) return null;
+  return {
+    id,
+    name: studio.name,
+    isStudio: studio.isAnimationStudio,
+    favourites: studio.favourites,
+    anime: studio.media.nodes.filter(({ isAdult }) => !isAdult),
+    hasNextPage: page < MAX_PEOPLE_PAGE && studio.media.pageInfo.hasNextPage,
+  };
+}
+
 /** The first few results of one kind, and whether there are more. */
 export type Found<T> = { items: T[]; hasMore: boolean };
 
@@ -712,9 +814,10 @@ export type Everything = {
   manga: Found<AnimeSummary>;
   characters: Found<PeopleResults["people"][number]>;
   voices: Found<PeopleResults["people"][number]>;
+  companies: Found<PeopleResults["people"][number]>;
 };
 
-/** Searches anime, manga, characters and voice actors in a single request. */
+/** Searches everything AniList has in a single request. */
 export async function searchEverything(
   q: string,
   limit: number,
@@ -732,6 +835,7 @@ async function cachedEverything(q: string, limit: number): Promise<Everything> {
     manga: PageInfo & { media: AnimeSummary[] };
     characters: PageInfo & { characters: CharacterNode[] };
     voices: PageInfo & { staff: StaffNode[] };
+    companies: PageInfo & { studios: StudioNode[] };
   }>(
     // More people than are shown, as some get left out.
     `query ($q: String, $limit: Int) {
@@ -751,6 +855,10 @@ async function cachedEverything(q: string, limit: number): Promise<Everything> {
         pageInfo { hasNextPage }
         staff(search: $q, sort: SEARCH_MATCH) { ${STAFF_FIELDS} }
       }
+      companies: Page(perPage: 10) {
+        pageInfo { hasNextPage }
+        studios(search: $q, sort: SEARCH_MATCH) { ${STUDIO_FIELDS} }
+      }
     }`,
     { q, limit },
   );
@@ -767,6 +875,7 @@ async function cachedEverything(q: string, limit: number): Promise<Everything> {
       data.characters,
     ),
     voices: first(toVoiceActors(data.voices.staff), data.voices),
+    companies: first(toCompanies(data.companies.studios), data.companies),
   };
 }
 

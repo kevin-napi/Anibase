@@ -17,7 +17,7 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-/** A name search over characters or voice actors, most popular first. */
+/** A name search over characters, voice actors or companies. */
 export function PeopleSearch(props: Props) {
   return (
     <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
@@ -86,7 +86,7 @@ async function Results({
   return (
     <section aria-label="Results" className="mt-10">
       {people.length === 0 ? (
-        <p>Nobody matches that name. Check the spelling, or try part of it.</p>
+        <p>Nothing matches that name. Check the spelling, or try part of it.</p>
       ) : (
         <ul className={GRID}>
           {people.map(({ note, ...person }) => (

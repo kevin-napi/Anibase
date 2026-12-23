@@ -9,7 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import { findHref, MAX_QUERY, PLACES } from "@/lib/search";
+import { findHref, MAX_QUERY, placeHref, PLACES } from "@/lib/search";
 import { BoardIcon } from "./board-icon";
 
 const ROW =
@@ -17,21 +17,12 @@ const ROW =
 const STUB =
   "grid w-14 shrink-0 place-items-center self-stretch border-l-2 border-dashed border-ink/35 bg-accent text-sm font-semibold text-ink";
 
-/** Pages that are only here, not in the menu. */
-const PAGES = [
-  {
-    icon: "characters",
-    href: "/characters",
-    label: "Popular characters",
-    note: "Who everyone has as a favorite",
-  },
-  {
-    icon: "voices",
-    href: "/voice-actors",
-    label: "Voice actors",
-    note: "And everyone they have played",
-  },
-];
+/** How a sentence says them: "naruto in everything". */
+const IN: Record<string, string> = {
+  everything: "everything",
+  forum: "the Forum",
+};
+const ALL = { id: "everything", label: "All", path: "/find" };
 
 /**
  * The search box in the header. Its panel offers where to search. It doesn't
@@ -104,7 +95,7 @@ export function HeaderSearch() {
           onClick={open}
           maxLength={MAX_QUERY}
           autoComplete="off"
-          aria-label="Search anime, manga, characters, voices and the forum"
+          aria-label="Search anime, manga, characters, voices, companies, the forum and users"
           placeholder="Search anime, characters, voices…"
           className="w-full rounded-md bg-panel px-3 py-2 text-fg text-ellipsis placeholder:text-muted"
         />
@@ -121,17 +112,19 @@ export function HeaderSearch() {
               <p className="px-2 pt-1 pb-2 text-sm text-muted">
                 Or have a look around
               </p>
-              <ul className="space-y-1">
-                {PAGES.map(({ icon, href, label, note }) => (
-                  <li key={href}>
+              <ul className="grid grid-cols-2 gap-1">
+                {[
+                  { ...ALL, href: ALL.path },
+                  ...PLACES.map((place) => ({
+                    ...place,
+                    href: placeHref(place, ""),
+                  })),
+                ].map(({ id, label, href }) => (
+                  <li key={id}>
                     <Link href={href} onClick={leave} className={ROW}>
-                      <BoardIcon board={icon} isSmall />
-                      <span className="min-w-0 flex-1 py-2 leading-tight">
-                        <span className="block font-semibold">{label}</span>
-                        <span className="text-sm text-muted">{note}</span>
-                      </span>
-                      <span aria-hidden className={STUB}>
-                        Go
+                      <BoardIcon board={id} isSmall />
+                      <span className="min-w-0 truncate py-2 font-semibold">
+                        {label}
                       </span>
                     </Link>
                   </li>
@@ -140,30 +133,27 @@ export function HeaderSearch() {
             </>
           ) : (
             <ul className="space-y-1">
-              {[{ id: "everything", label: "", path: "/find" }, ...PLACES].map(
-                ({ id, label, path }) => (
-                  <li key={id}>
-                    <Link
-                      href={findHref(query, path)}
-                      // The address changes with every letter.
-                      prefetch={false}
-                      onClick={leave}
-                      className={`${ROW} ${label ? "" : "bg-page ring-2 ring-accent ring-inset"}`}
-                    >
-                      <BoardIcon board={id} isSmall />
-                      <span className="min-w-0 flex-1 truncate py-2">
-                        <b>{query.trim()}</b> in{" "}
-                        {id === "forum" ? "the Forum" : label || "everything"}
+              {[ALL, ...PLACES].map(({ id, label, path }) => (
+                <li key={id}>
+                  <Link
+                    href={findHref(query, path)}
+                    // The address changes with every letter.
+                    prefetch={false}
+                    onClick={leave}
+                    className={`${ROW} ${id === ALL.id ? "bg-page ring-2 ring-accent ring-inset" : ""}`}
+                  >
+                    <BoardIcon board={id} isSmall />
+                    <span className="min-w-0 flex-1 truncate py-2">
+                      <b>{query.trim()}</b> in {IN[id] ?? label}
+                    </span>
+                    {id === ALL.id && (
+                      <span aria-hidden className={STUB}>
+                        Enter
                       </span>
-                      {!label && (
-                        <span aria-hidden className={STUB}>
-                          Enter
-                        </span>
-                      )}
-                    </Link>
-                  </li>
-                ),
-              )}
+                    )}
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
         </div>

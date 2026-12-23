@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   findHref,
+  isSearchable,
   MAX_PAGE,
   MAX_QUERY,
   parseFilters,
   parseQuery,
+  placeHref,
   PLACES,
   searchHref,
   sectionOrder,
@@ -89,8 +91,9 @@ test("someone's exact name puts them first, unless it's a title too", () => {
     manga: ["Naruto"],
     characters: ["Naruto Uzumaki", "Naruto"],
     voices: ["Junko Takeuchi", "Yuuki Kaji"],
+    companies: ["Studio Pierrot"],
   };
-  const usual = ["anime", "manga", "characters", "voices"];
+  const usual = ["anime", "manga", "characters", "voices", "companies"];
   assert.deepEqual(sectionOrder("naruto", names), usual);
   assert.deepEqual(sectionOrder("nar", names), usual);
   assert.equal(sectionOrder("uzumaki  naruto", names)[0], "characters");
@@ -100,7 +103,9 @@ test("someone's exact name puts them first, unless it's a title too", () => {
     "anime",
     "manga",
     "characters",
+    "companies",
   ]);
+  assert.equal(sectionOrder("studio pierrot", names)[0], "companies");
 });
 
 test("names match exactly, however their long vowels are written", () => {
@@ -109,6 +114,7 @@ test("names match exactly, however their long vowels are written", () => {
     manga: ["Nana"],
     characters: ["Shouyou Hinata", "Nana"],
     voices: ["Oosaka Ryouta", "Yuuki Kaji"],
+    companies: [],
   };
   assert.equal(sectionOrder("hinata shoyo", names)[0], "characters");
   assert.equal(sectionOrder("ryota osaka", names)[0], "voices");
@@ -124,7 +130,24 @@ test("every place to search has a page", () => {
       ["manga", "/manga"],
       ["characters", "/characters"],
       ["voices", "/voice-actors"],
+      ["companies", "/companies"],
       ["forum", "/forum/search"],
+      ["users", "/users"],
     ],
   );
+});
+
+test("without a search, places lead to a look around", () => {
+  const [forum, users] = ["forum", "users"].map(
+    (id) => PLACES.find((place) => place.id === id)!,
+  );
+  assert.equal(placeHref(forum, " "), "/forum");
+  assert.equal(placeHref(forum, "op"), "/forum/search?q=op");
+  assert.equal(placeHref(users, ""), "/users");
+  assert.equal(placeHref(users, "@ann"), "/users?q=%40ann");
+});
+
+test("one letter is too little to find someone, one kanji isn't", () => {
+  assert.deepEqual(["", "a", "@", "@a"].filter(isSearchable), []);
+  assert.deepEqual(["ab", "@ab", "空"].filter(isSearchable).length, 3);
 });

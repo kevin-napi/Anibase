@@ -50,6 +50,7 @@ import { episodeTitle } from "./episodes";
 import { quoteHeading } from "./post-text";
 import { parsePicture, type Picture } from "./profile";
 import { REPORTS_PER_DAY, type ReportReason } from "./review";
+import { containing } from "./text";
 import type { Airing } from "./types";
 
 // Callers must pass the id of the signed-in user when writing, never one from
@@ -215,9 +216,6 @@ const SEARCH_MS = 2000;
 /** How many may run at once, so there are connections left for the rest. */
 const MAX_SEARCHES = 3;
 let searches = 0;
-
-/** Text for LIKE that finds exactly what was typed, anywhere. */
-const containing = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
 
 /**
  * Topics with a post that has every word in it or in the topic's title. Ones

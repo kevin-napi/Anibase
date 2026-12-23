@@ -88,6 +88,17 @@ export type CharacterDetail = Person & {
   voiceActors: Person[];
 };
 
+/** Whoever makes, funds or sells anime. */
+export type CompanyDetail = {
+  id: number;
+  name: string;
+  isStudio: boolean;
+  favourites: number;
+  /** One page of them, most popular first. */
+  anime: AnimeSummary[];
+  hasNextPage: boolean;
+};
+
 export type VoiceActorDetail = Person & {
   nativeName: string | null;
   description: string | null;

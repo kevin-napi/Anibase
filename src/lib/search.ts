@@ -123,7 +123,9 @@ export const PLACES = [
   { id: "manga", label: "Manga", path: SEARCH_PATHS.manga },
   { id: "characters", label: "Characters", path: "/characters" },
   { id: "voices", label: "Voices", path: "/voice-actors" },
+  { id: "companies", label: "Companies", path: "/companies" },
   { id: "forum", label: "Forum", path: "/forum/search" },
+  { id: "users", label: "Users", path: "/users" },
 ] as const;
 
 export const MAX_QUERY = 100;
@@ -131,6 +133,12 @@ export const MAX_QUERY = 100;
 /** Searches everything at `/find`, or one place at its own page. */
 export const findHref = (q: string, path = "/find") =>
   `${path}?${new URLSearchParams({ q: q.trim() })}`;
+
+/** Where a place to search leads: to results, or to a look around it. */
+export function placeHref({ id, path }: (typeof PLACES)[number], q: string) {
+  if (q.trim()) return findHref(q, path);
+  return id === "forum" ? "/forum" : path;
+}
 
 /** A search from the address, which may be anything. */
 export const parseQuery = (value: string | string[] | undefined): string =>
@@ -151,17 +159,29 @@ const nameKey = (name: string) =>
     .sort()
     .join(" ");
 
-type Names = Record<"anime" | "manga" | "characters" | "voices", string[]>;
+/** One letter would find nearly everyone; one Japanese character wouldn't. */
+export const isSearchable = (q: string) => !/^@?[\x00-\x7f]?$/.test(q);
+
+type Names = Record<
+  "anime" | "manga" | "characters" | "voices" | "companies",
+  string[]
+>;
 type Section = keyof Names;
 
 /**
- * Which results to show first. Anime usually, but someone who types a person's
- * exact name is looking for that person.
+ * Which results to show first. Anime usually, but someone who types the exact
+ * name of a person or company is looking for that.
  */
 export function sectionOrder(q: string, names: Names): Section[] {
   const isExact = (section: Section) =>
     names[section].some((name) => nameKey(name) === nameKey(q));
-  const usual: Section[] = ["anime", "manga", "characters", "voices"];
+  const usual: Section[] = [
+    "anime",
+    "manga",
+    "characters",
+    "voices",
+    "companies",
+  ];
   const best = usual.find(isExact) ?? "anime";
   return [best, ...usual.filter((section) => section !== best)];
 }

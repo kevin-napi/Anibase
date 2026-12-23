@@ -1,12 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { CutImage } from "@/components/ticket";
+import { UserTiles } from "@/components/user-tiles";
 import { searchEverything, type Everything } from "@/lib/anilist";
 import { scoreSummary } from "@/lib/format";
-import { findHref, parseQuery, PLACES, sectionOrder } from "@/lib/search";
+import { getDb } from "@/db";
+import { getCurrentUser } from "@/lib/auth";
+import { searchProfiles } from "@/lib/friend-data";
+import {
+  findHref,
+  isSearchable,
+  parseQuery,
+  placeHref,
+  PLACES,
+  sectionOrder,
+} from "@/lib/search";
 import type { AnimeSummary, MediaKind, Person } from "@/lib/types";
 
 export const metadata: Metadata = {
@@ -39,33 +51,46 @@ async function Find({
       <h1 className="font-display text-4xl font-extrabold wrap-anywhere">
         {q ? <>Results for “{q}”</> : "Search"}
       </h1>
-      {q ? (
-        <>
-          <nav aria-label="Where to search" className="mt-5">
-            <ul className="flex flex-wrap gap-2">
-              <li>
-                <Tab href={findHref(q)} isCurrent>
-                  Everything
-                </Tab>
-              </li>
-              {PLACES.map(({ id, label, path }) => (
-                <li key={id}>
-                  <Tab href={findHref(q, path)}>{label}</Tab>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <Suspense key={q} fallback={<Skeleton />}>
-            <Results q={q} />
-          </Suspense>
-        </>
-      ) : (
-        <p className="mt-6">
-          Type a title or a name in the search box at the top of the page.
+      {!q && (
+        <p className="mt-4">
+          Type a title or a name in the search box at the top of the page, or
+          pick where to look around.
         </p>
+      )}
+      <nav aria-label="Where to search" className="mt-5">
+        <ul className="flex flex-wrap gap-2">
+          <li>
+            <Tab href={q ? findHref(q) : "/find"} isCurrent>
+              All
+            </Tab>
+          </li>
+          {PLACES.map((place) => (
+            <li key={place.id}>
+              <Tab href={placeHref(place, q)}>{place.label}</Tab>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {q && (
+        <Suspense key={q} fallback={<Skeleton />}>
+          <Results q={q} />
+        </Suspense>
       )}
     </>
   );
+}
+
+/** Our own users, so they still show when AniList doesn't respond. */
+async function findUsers(q: string) {
+  if (!getDb() || !isSearchable(q)) return { people: [], total: 0 };
+  try {
+    const viewer = await getCurrentUser();
+    return await searchProfiles(q, 1, viewer?.id ?? null, PER_KIND);
+  } catch (error) {
+    unstable_rethrow(error); // Next.js signals prerendering with errors.
+    console.error("Could not search users", error);
+    return { people: [], total: 0 };
+  }
 }
 
 type TabProps = { href: string; isCurrent?: boolean; children: ReactNode };
@@ -84,19 +109,67 @@ function Tab({ href, isCurrent, children }: TabProps) {
 }
 
 async function Results({ q }: { q: string }) {
-  let found: Everything;
-  try {
-    found = await searchEverything(q, PER_KIND);
-  } catch (error) {
-    console.error(error);
-    return (
-      <p className="mt-10">
-        Search isn&apos;t responding right now. Wait a minute, then try again.
-      </p>
-    );
+  const [found, users] = await Promise.all([
+    searchEverything(q, PER_KIND).catch((error) => {
+      console.error(error);
+      return null;
+    }),
+    findUsers(q),
+  ]);
+  const shown = found ? foundSections(q, found) : [];
+  if (users.people.length > 0) {
+    shown.push({
+      id: "users",
+      hasMore: users.total > users.people.length,
+      content: <UserTiles people={users.people} />,
+    });
   }
+  return (
+    <>
+      {!found && (
+        <p className="mt-10">
+          Search isn&apos;t responding right now. Wait a minute, then try again.
+        </p>
+      )}
+      {found && shown.length === 0 && (
+        <p className="mt-10">
+          Nothing matches this search. Check the spelling, or try part of the
+          name.
+        </p>
+      )}
+      {shown.map(({ id, hasMore, content }) => {
+        const { label, path } = PLACES.find((place) => place.id === id)!;
+        return (
+          <section key={id} className="mt-11">
+            <div className="mb-4 flex items-baseline justify-between gap-6">
+              <h2 className="font-display text-2xl font-bold">{label}</h2>
+              {hasMore && (
+                <Link
+                  href={findHref(q, path)}
+                  prefetch={false}
+                  className="shrink-0 underline hover:text-accent-ink"
+                >
+                  See all<span className="sr-only"> {label.toLowerCase()}</span>
+                </Link>
+              )}
+            </div>
+            {content}
+          </section>
+        );
+      })}
+    </>
+  );
+}
 
-  const { anime, manga, characters, voices } = found;
+type FoundSection = {
+  id: (typeof PLACES)[number]["id"];
+  hasMore: boolean;
+  content: ReactNode;
+};
+
+/** What AniList found, in the order to show it. */
+function foundSections(q: string, found: Everything): FoundSection[] {
+  const { anime, manga, characters, voices, companies } = found;
   const titles = ({ title }: AnimeSummary) =>
     [title.english, title.romaji].filter((name) => name !== null);
   const order = sectionOrder(q, {
@@ -104,42 +177,22 @@ async function Results({ q }: { q: string }) {
     manga: manga.items.flatMap(titles),
     characters: characters.items.map(({ name }) => name),
     voices: voices.items.map(({ name }) => name),
+    companies: companies.items.map(({ name }) => name),
   });
-  const sections = {
+  const content = {
     anime: <MediaCards kind="anime" items={anime.items} />,
     manga: <MediaCards kind="manga" items={manga.items} />,
     characters: <People path="/character" people={characters.items} />,
     voices: <People path="/voice-actor" people={voices.items} />,
+    companies: <People path="/company" people={companies.items} />,
   };
-  const shown = order.filter((section) => found[section].items.length > 0);
-  if (shown.length === 0) {
-    return (
-      <p className="mt-10">
-        Nothing matches this search. Check the spelling, or try part of the
-        name.
-      </p>
-    );
-  }
-  return shown.map((section) => {
-    const { label, path } = PLACES.find(({ id }) => id === section)!;
-    return (
-      <section key={section} className="mt-11">
-        <div className="mb-4 flex items-baseline justify-between gap-6">
-          <h2 className="font-display text-2xl font-bold">{label}</h2>
-          {found[section].hasMore && (
-            <Link
-              href={findHref(q, path)}
-              prefetch={false}
-              className="shrink-0 underline hover:text-accent-ink"
-            >
-              See all<span className="sr-only"> {label.toLowerCase()}</span>
-            </Link>
-          )}
-        </div>
-        {sections[section]}
-      </section>
-    );
-  });
+  return order
+    .filter((id) => found[id].items.length > 0)
+    .map((id) => ({
+      id,
+      hasMore: found[id].hasMore,
+      content: content[id],
+    }));
 }
 
 type MediaCardsProps = { kind: MediaKind; items: AnimeSummary[] };
