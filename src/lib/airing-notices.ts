@@ -15,6 +15,8 @@ import type { Airing } from "./types";
 const HOUR = 3600;
 /** Later than this, an episode is no longer news. */
 const MAX_AGE = 12 * HOUR;
+/** Newer notices know more than the timetable, which can be an hour old. */
+const SETTLED = 2 * HOUR;
 /** How long before its first episode an anime is about to start. */
 const HEADS_UP = 24 * HOUR;
 
@@ -22,8 +24,8 @@ type LoadSchedule = (from: number, to: number) => Promise<Airing[]>;
 type Options = {
   /** The timetable that the calendar uses too. */
   getSchedule: LoadSchedule;
-  /** The same, straight from AniList. */
-  getFreshSchedule: LoadSchedule;
+  /** From MAX_AGE ago until a day from now, at most minutes old. */
+  getFreshSchedule: () => Promise<Airing[]>;
   now?: Date;
 };
 
@@ -48,16 +50,11 @@ export async function notifyAirings({
   await forgetOld(now);
   const { from, to } = scheduleRange(now);
   const airings = await getSchedule(from, to);
-  await followPostponed(airings);
+  await followPostponed(airings, from, now);
   if (!(await isNewToSomeone(findNews(airings, now)))) return 0;
 
   // That schedule can be an hour old, and an episode may have been postponed.
-  const seconds = Math.floor(now.getTime() / 1000);
-  const fresh = await getFreshSchedule(
-    seconds - MAX_AGE,
-    seconds + HEADS_UP + 1,
-  );
-  return insertNews(findNews(fresh, now));
+  return insertNews(findNews(await getFreshSchedule(), now));
 }
 
 function findNews(airings: Airing[], now: Date): News[] {
@@ -127,21 +124,36 @@ async function insertNews(news: News[]): Promise<number> {
   return rowCount ?? 0;
 }
 
-/** Corrects when an anime starts for those who were told already. */
-async function followPostponed(airings: Airing[]) {
+/**
+ * Corrects when an anime starts for those who were told already. If it left the
+ * timetable, they're told again once there's a new date.
+ */
+async function followPostponed(airings: Airing[], from: number, now: Date) {
+  if (airings.length === 0) return;
+  const date = (seconds: number) => new Date(seconds * 1000).toISOString();
   const starts = airings
     .filter(({ episode }) => episode === 1)
-    .map(({ id, airingAt }) => ({
-      media_id: id,
-      airs_at: new Date(airingAt * 1000).toISOString(),
-    }));
-  if (starts.length === 0) return;
+    .map(({ id, airingAt }) => ({ media_id: id, airs_at: date(airingAt) }));
+  const fresh = sql`
+    jsonb_to_recordset(${JSON.stringify(starts)}::jsonb) as fresh
+      (media_id int, airs_at timestamptz)`;
+  const isSettled = sql`
+    told.news = 'upcoming'
+    and told.created_at < ${date(now.getTime() / 1000 - SETTLED)}`;
   await requireDb().execute(sql`
     update airing_notification as told set airs_at = fresh.airs_at
-    from jsonb_to_recordset(${JSON.stringify(starts)}::jsonb) as fresh
-      (media_id int, airs_at timestamptz)
-    where told.news = 'upcoming' and told.media_id = fresh.media_id
+    from ${fresh}
+    where ${isSettled} and told.media_id = fresh.media_id
       and told.airs_at <> fresh.airs_at`);
+  // A busy timetable is cut short, so it says nothing about later ones.
+  const last = Math.max(...airings.map(({ airingAt }) => airingAt));
+  await requireDb().execute(sql`
+    delete from airing_notification as told
+    where ${isSettled}
+      and told.airs_at between ${date(from)} and ${date(last)}
+      and not exists (
+        select 1 from ${fresh} where fresh.media_id = told.media_id
+      )`);
 }
 
 async function forgetOld(now: Date) {

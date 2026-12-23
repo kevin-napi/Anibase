@@ -31,8 +31,8 @@ type Options = {
   site: string;
   botToken: string;
   getSchedule: LoadSchedule;
-  /** The same, straight from AniList. */
-  getFreshSchedule: LoadSchedule;
+  /** From MAX_AGE ago until a day from now, at most minutes old. */
+  getFreshSchedule: () => Promise<Airing[]>;
   now?: Date;
 };
 
@@ -58,11 +58,7 @@ export async function announceEpisodes({
   if (!freshEpisodes(await getSchedule(from, to), now).some(isNews)) return 0;
 
   // That schedule can be an hour old, and an episode may have been postponed.
-  const seconds = Math.floor(now.getTime() / 1000);
-  const airings = freshEpisodes(
-    await getFreshSchedule(seconds - MAX_AGE / 1000, seconds + 1),
-    now,
-  ).filter(isNews);
+  const airings = freshEpisodes(await getFreshSchedule(), now).filter(isNews);
   if (airings.length === 0) return 0;
 
   const episodes = await prepare(airings, site, botToken);

@@ -20,8 +20,8 @@ export async function POST() {
     return new Response("Just did that", { status: 429 });
   }
   ranAt = now;
-  // One after the other, so that they share what the first one loads. Trouble
-  // with one doesn't stop the other.
+  // One after the other, so that they share the fresh timetable. Trouble with
+  // one doesn't stop the other.
   const notified = await attempt("Could not notify people", () =>
     notifyAirings({ getSchedule, getFreshSchedule }),
   );

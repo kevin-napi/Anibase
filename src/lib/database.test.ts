@@ -715,6 +715,11 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
         getFreshSchedule: async () => fresh,
         now,
       });
+    const age = (by: string) =>
+      pool.query(
+        "update airing_notification set created_at = now() - $1::interval",
+        [by],
+      );
     const lines = async (id: string) =>
       (await notices.getNotices(id, 20, now)).map((notice) =>
         notice.kind === "reply"
@@ -808,8 +813,26 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       // The timetable from before says it's out, but it was postponed.
       assert.equal(await notify([airing(1, 1, -1)], [airing(1, 1, 50)]), 0);
       await notify([airing(2, 1, 3)]);
+      // The timetable can still be from before that notice.
+      await notify([airing(2, 1, 48)]);
+      assert.deepEqual(await lines("ann"), ["Anime 2 starts in 3h 0m"]);
+      await age("3 hours");
       await notify([airing(2, 1, 48)]);
       assert.deepEqual(await lines("ann"), ["Anime 2 starts in 2d 0h"]);
+    });
+
+    test("tells people again about a start that left the timetable", async () => {
+      await list("ann", 1, "planning");
+      await list("bob", 2, "planning");
+      await notify([airing(1, 1, 5), airing(2, 1, 20)]);
+      await notify([airing(3, 1, 30)]); // Too soon to tell.
+      await age("3 hours");
+      await notify([]); // AniList has trouble.
+      assert.equal((await lines("ann")).length, 1);
+      await notify([airing(3, 1, 10)]); // Cut short before Bob's.
+      assert.deepEqual(await lines("ann"), []);
+      assert.deepEqual(await lines("bob"), ["Anime 2 starts in 20h 0m"]);
+      assert.equal(await notify([airing(1, 1, 23)]), 1);
     });
 
     test("reading an anime's news leaves the rest unread", async () => {
@@ -835,9 +858,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     test("forgets them after a month", async () => {
       await list("ann", 1, "watching");
       await notify([airing(1, 1, -1)]);
-      await pool.query(
-        "update airing_notification set created_at = now() - interval '31 days'",
-      );
+      await age("31 days");
       await notify([]);
       assert.deepEqual(await lines("ann"), []);
     });

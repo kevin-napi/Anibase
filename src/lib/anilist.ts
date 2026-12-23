@@ -999,14 +999,30 @@ export async function getSchedule(from: number, to: number): Promise<Airing[]> {
   "use cache: remote";
   cacheLife("hours");
 
-  return getFreshSchedule(from, to);
+  return loadSchedule(from, to);
 }
 
-/** The same without a cache, for when a change of plans matters. */
-export async function getFreshSchedule(
-  from: number,
-  to: number,
-): Promise<Airing[]> {
+// In seconds.
+const NEWS_AGE = 5 * 60;
+const HALF_DAY = 12 * 3600;
+
+/**
+ * From half a day ago until a day from now, for when a change of plans matters.
+ * Everything that needs it shares what's loaded in the same five minutes.
+ */
+export function getFreshSchedule(): Promise<Airing[]> {
+  const now = Date.now() / 1000;
+  return loadNews(Math.floor(now / NEWS_AGE) * NEWS_AGE);
+}
+
+async function loadNews(slot: number): Promise<Airing[]> {
+  "use cache: remote";
+  cacheLife({ stale: NEWS_AGE, revalidate: NEWS_AGE, expire: 2 * NEWS_AGE });
+
+  return loadSchedule(slot - HALF_DAY - 1, slot + NEWS_AGE + 2 * HALF_DAY + 1);
+}
+
+async function loadSchedule(from: number, to: number): Promise<Airing[]> {
   type Schedule = {
     episode: number;
     airingAt: number;
