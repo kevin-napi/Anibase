@@ -163,12 +163,14 @@ export default function PrivacyPage() {
           .
         </p>
         <p>
-          Some things can&apos;t be deleted one by one: messages, votes, episode
-          ratings, reports, daily boxes, topics with replies, posts in closed
-          topics, and what a moderator removed. Deleting your account removes
-          them.
+          Some things can&apos;t be deleted one by one: messages, votes, polls,
+          episode ratings, reports, daily boxes, topics with replies, posts in
+          closed topics, and what a moderator removed.
         </p>
-        <p>These stay after you delete your account:</p>
+        <p>
+          Deleting your account removes these and everything else saved to it,
+          except for:
+        </p>
         <List>
           <li>
             The titles and polls of topics you started, without your post or
@@ -191,8 +193,8 @@ export default function PrivacyPage() {
           </li>
         </List>
         <p>
-          Deleted data can stay in our database&apos;s backups for a short
-          while.
+          Deleted data can also stay in our database&apos;s backups and in error
+          logs for a while.
         </p>
       </Part>
 
@@ -261,9 +263,9 @@ export default function PrivacyPage() {
         <p>
           Moderators can remove posts, reviews and messages, close topics, and
           ban people for a while or for good. Banned people can still look
-          around and keep their list, but not post, vote, review, report, send
-          messages, add friends or change their profile. We can also change the
-          site, or stop running it.
+          around and keep their list, but not post, vote, rate episodes, review,
+          report, send messages, add friends or change their profile. We can
+          also change the site, or stop running it.
         </p>
       </Part>
 
