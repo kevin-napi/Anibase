@@ -21,6 +21,7 @@ export default function robots(): MetadataRoute.Robots {
         "/sign-in",
         // Every search and filter asks AniList something else.
         "/find",
+        "/lineup",
         "/forum/search",
         "/users",
         "/search?",
