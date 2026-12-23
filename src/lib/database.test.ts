@@ -459,4 +459,28 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     assert.deepEqual(await forum.getTopics("episodes", 1), []);
     assert.equal(await forum.getTopic(id), null);
   });
+
+  test("everyone rates an episode once, while its topic is open", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    await forum.insertEpisodeTopics([airing(1, 5), airing(1, 6, 2000)]);
+    const [, { id }] = await forum.getTopics("episodes", 1);
+    const plain = await forum.insertTopic("ann", "anime", "T", post("a"), null);
+    await assert.rejects(forum.saveRating("ann", plain, 5));
+    await forum.saveRating("ann", id, 1);
+    await forum.saveRating("ann", id, 5);
+    await forum.saveRating("bob", id, 4);
+    assert.deepEqual(await forum.getRatings(id, "bob"), {
+      counts: [0, 0, 0, 1, 1],
+      own: 4,
+    });
+    assert.equal((await forum.getRatings(id, undefined)).own, null);
+    const [newest, rated] = await forum.getEpisodeTopics(1, 9);
+    assert.deepEqual([newest.average, newest.ratings], [null, 0]);
+    assert.deepEqual([rated.average, rated.ratings], [4.5, 2]);
+    await assert.rejects(forum.saveRating("bob", id, 6));
+    await forum.setTopicFlags(id, { isLocked: true });
+    await assert.rejects(forum.saveRating("bob", id, 1));
+    assert.equal((await forum.getRatings(id, "bob")).own, 4);
+  });
 });

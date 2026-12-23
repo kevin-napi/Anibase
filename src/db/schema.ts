@@ -344,6 +344,24 @@ export const episodeTopic = pgTable(
   ],
 );
 
+/** How people liked an episode, from 1 to 5. */
+export const episodeRating = pgTable(
+  "episode_rating",
+  {
+    topicId: integer("topic_id")
+      .notNull()
+      .references(() => episodeTopic.topicId, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    score: smallint("score").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.topicId, table.userId] }),
+    check("episode_rating_score_check", sql`${table.score} between 1 and 5`),
+  ],
+);
+
 export const post = pgTable(
   "post",
   {

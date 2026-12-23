@@ -67,7 +67,8 @@ the odds, once the daily box is open. Production builds leave them out.
 
 The Episodes board fills itself: visits to the forum open topics for episodes
 that aired in the last week, if the anime is popular enough (see
-`src/lib/episodes.ts`).
+`src/lib/episodes.ts`). People rate episodes there from 1 to 5, and anime pages
+show the averages.
 
 ### Images in posts
 

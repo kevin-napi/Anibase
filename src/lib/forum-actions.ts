@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { getCurrentUser, type CurrentUser } from "./auth";
 import { banMessage } from "./ban";
 import { getBan } from "./ban-data";
+import { isScore } from "./episodes";
 import {
   areRowIds,
   findBoard,
@@ -26,6 +27,7 @@ import {
   PostError,
   reportPost,
   renameTopic,
+  saveRating,
   saveVote,
   setPollClosed,
   setTopicFlags,
@@ -196,6 +198,17 @@ export async function vote(
     if (!isRowId(topicId) || !isRowId(position + 1)) return BAD_REQUEST;
     await refuseBanned(user);
     await saveVote(user.id, topicId, position);
+  });
+}
+
+export async function rateEpisode(
+  topicId: number,
+  score: number,
+): Promise<ForumResult> {
+  return run(async (user) => {
+    if (!isRowId(topicId) || !isScore(score)) return BAD_REQUEST;
+    await refuseBanned(user);
+    await saveRating(user.id, topicId, score);
   });
 }
 

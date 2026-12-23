@@ -152,7 +152,7 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
 
         {kind === "anime" && (
           <Suspense>
-            <EpisodeTopics mediaId={anime.id} />
+            <EpisodeTopics mediaId={anime.id} color={anime.coverImage.color} />
           </Suspense>
         )}
 

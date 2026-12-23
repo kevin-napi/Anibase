@@ -1,3 +1,4 @@
+import type { EmoteName } from "./emotes.ts";
 import { displayTitle } from "./format.ts";
 import { MAX_TITLE } from "./forum.ts";
 import type { Airing } from "./types.ts";
@@ -33,3 +34,27 @@ export function episodeTitle({ title, episode, isFinale }: Airing): string {
   const isLong = name.length > room;
   return (isLong ? `${name.slice(0, room - 1).trimEnd()}…` : name) + end;
 }
+
+/** What people can say about an episode, best first. */
+export const SCORES: { score: number; emote: EmoteName; label: string }[] = [
+  { score: 5, emote: "starry", label: "Loved it" },
+  { score: 4, emote: "smile", label: "Good" },
+  { score: 3, emote: "think", label: "Okay" },
+  { score: 2, emote: "sweat", label: "Not great" },
+  { score: 1, emote: "dead", label: "Awful" },
+];
+
+/** Checks what a browser sent, which may be anything. */
+export const isScore = (value: unknown): value is number =>
+  SCORES.some(({ score }) => score === value);
+
+/** The average of the scores 1 to 5, given how many people gave each. */
+export function averageOf(counts: number[]): number | null {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const points = counts.reduce((sum, count, i) => sum + count * (i + 1), 0);
+  return total === 0 ? null : points / total;
+}
+
+/** The face closest to an average. */
+export const faceOf = (average: number): EmoteName =>
+  SCORES.find(({ score }) => score === Math.round(average))!.emote;

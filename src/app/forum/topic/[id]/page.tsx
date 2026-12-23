@@ -8,6 +8,7 @@ import { BanNotice } from "@/components/ban-notice";
 import { Blocked } from "@/components/blocked";
 import { ModeratorBadge } from "@/components/moderator-badge";
 import { DecisionButtons } from "@/components/decision-buttons";
+import { EpisodeRating } from "@/components/episode-rating";
 import { MarkSeen } from "@/components/mark-seen";
 import { OwnPost } from "@/components/own-post";
 import { PageLinks } from "@/components/page-links";
@@ -36,6 +37,7 @@ import { decideOnPost, sendPostReport, switchTopic } from "@/lib/forum-actions";
 import {
   getPoll,
   getPosts,
+  getRatings,
   getTopic,
   type Post,
   type Topic,
@@ -77,14 +79,16 @@ async function TopicDetails({ params, searchParams }: Props) {
   const page = pageFrom((await searchParams).page, lastPage);
 
   const user = await getCurrentUser();
-  const [posts, poll, profile, isStaff, ban, blocked] = await Promise.all([
-    getPosts(id, page),
-    getPoll(id, user?.id),
-    user && getOwnProfile(user.id),
-    user !== null && isModerator(user.id),
-    user && getBan(user.id),
-    user ? getBlocked(user.id) : [],
-  ]);
+  const [posts, poll, profile, isStaff, ban, blocked, ratings] =
+    await Promise.all([
+      getPosts(id, page),
+      getPoll(id, user?.id),
+      user && getOwnProfile(user.id),
+      user !== null && isModerator(user.id),
+      user && getBan(user.id),
+      user ? getBlocked(user.id) : [],
+      topic.episode && getRatings(id, user?.id),
+    ]);
   const blockedIds = new Set(blocked.map(({ userId }) => userId));
   const pictures = await pictureUrls(
     posts.map(
@@ -183,6 +187,15 @@ async function TopicDetails({ params, searchParams }: Props) {
             </Link>
           </div>
         </div>
+      )}
+
+      {ratings && (
+        <EpisodeRating
+          topicId={id}
+          ratings={ratings}
+          isClosed={isLocked}
+          signInHref={signInHref}
+        />
       )}
 
       <div className="mt-8 space-y-6">

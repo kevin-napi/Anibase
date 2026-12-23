@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dueEpisodes, episodeTitle, recentRange } from "./episodes.ts";
+import {
+  averageOf,
+  dueEpisodes,
+  episodeTitle,
+  faceOf,
+  isScore,
+  recentRange,
+} from "./episodes.ts";
 import type { Airing } from "./types.ts";
 
 const airing = (change: Partial<Airing> = {}): Airing => ({
@@ -38,4 +45,24 @@ test("titles name the anime and the episode, and always fit", () => {
   const long = airing({ title: { romaji: "a ".repeat(100), english: null } });
   assert.ok(episodeTitle(long).length <= 120);
   assert.match(episodeTitle(long), /a…, episode 5$/);
+});
+
+test("only whole scores from 1 to 5 count", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].filter(isScore), [1, 2, 3, 4, 5]);
+  for (const bad of [0, 6, 1.5, "5", [5], null, NaN, { score: 5 }]) {
+    assert.equal(isScore(bad), false);
+  }
+});
+
+test("averages weigh every score, and have a face", () => {
+  assert.equal(averageOf([0, 0, 0, 0, 0]), null);
+  assert.equal(averageOf([1, 0, 0, 0, 1]), 3);
+  assert.equal(averageOf([0, 0, 0, 1, 3]), 4.75);
+  assert.deepEqual([1, 2.4, 3.4, 4.4, 4.5].map(faceOf), [
+    "dead",
+    "sweat",
+    "think",
+    "smile",
+    "starry",
+  ]);
 });

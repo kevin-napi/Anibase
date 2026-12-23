@@ -2,6 +2,7 @@ import "server-only";
 import {
   and,
   asc,
+  avg,
   count,
   countDistinct,
   desc,
@@ -22,6 +23,7 @@ import {
 } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
+  episodeRating,
   episodeTopic,
   image,
   notification,
@@ -350,13 +352,73 @@ export async function getEpisodeTopics(mediaId: number, limit: number) {
     .select({
       id: topic.id,
       episode: episodeTopic.episode,
-      posts: TOPIC_FIELDS.posts,
+      ratings: count(episodeRating.score),
+      average: avg(episodeRating.score).mapWith(Number),
     })
     .from(topic)
     .innerJoin(episodeTopic, eq(episodeTopic.topicId, topic.id))
+    .leftJoin(episodeRating, eq(episodeRating.topicId, topic.id))
     .where(and(eq(episodeTopic.mediaId, mediaId), isNull(topic.removedAt)))
+    .groupBy(topic.id, episodeTopic.episode)
     .orderBy(desc(episodeTopic.episode))
     .limit(limit);
+}
+
+export type EpisodeRatings = {
+  /** How many people gave each score, from 1 to 5. */
+  counts: number[];
+  /** What this person gave it. */
+  own: number | null;
+};
+
+export async function getRatings(
+  topicId: number,
+  userId: string | undefined,
+): Promise<EpisodeRatings> {
+  const rows = await requireDb()
+    .select({
+      score: episodeRating.score,
+      count: count(),
+      isOwn: userId
+        ? sql<boolean>`bool_or(${episodeRating.userId} = ${userId})`
+        : sql<boolean>`false`,
+    })
+    .from(episodeRating)
+    .where(eq(episodeRating.topicId, topicId))
+    .groupBy(episodeRating.score);
+  const counts = [0, 0, 0, 0, 0];
+  for (const row of rows) counts[row.score - 1] = row.count;
+  return { counts, own: rows.find((row) => row.isOwn)?.score ?? null };
+}
+
+/** Rates an episode, or changes someone's rating of it. */
+export async function saveRating(
+  userId: string,
+  topicId: number,
+  score: number,
+) {
+  await requireDb().transaction(async (tx) => {
+    const [open] = await tx
+      .select({ id: topic.id })
+      .from(topic)
+      .innerJoin(episodeTopic, eq(episodeTopic.topicId, topic.id))
+      .where(
+        and(
+          eq(topic.id, topicId),
+          eq(topic.isLocked, false),
+          isNull(topic.removedAt),
+        ),
+      )
+      .for("share", { of: topic });
+    if (!open) throw new PostError("This episode can't be rated any more.");
+    await tx
+      .insert(episodeRating)
+      .values({ topicId, userId, score })
+      .onConflictDoUpdate({
+        target: [episodeRating.topicId, episodeRating.userId],
+        set: { score },
+      });
+  });
 }
 
 /** How many topics each board has. Boards without any are left out. */
