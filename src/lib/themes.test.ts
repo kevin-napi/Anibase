@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   findStop,
+  featuredThemes,
   THEME_LINES,
   themeHref,
   themeOfTag,
@@ -29,6 +30,17 @@ test("a theme knows its neighbors on the line", () => {
   assert.equal(findStop("work")?.next, undefined);
   assert.equal(findStop("Food"), null);
   assert.equal(findStop("constructor"), null);
+});
+
+test("the browse pages show full rows of themes, from every line", () => {
+  const themes = featuredThemes();
+  // In rows of 2 on phones, 3 on tablets and 6 on computers.
+  for (const columns of [2, 3, 6]) assert.equal(themes.length % columns, 0);
+  assert.equal(new Set(themes.map(({ slug }) => slug)).size, themes.length);
+  assert.equal(
+    new Set(themes.map(({ tint }) => tint)).size,
+    THEME_LINES.length,
+  );
 });
 
 test("tags lead to their theme, if there is one", () => {

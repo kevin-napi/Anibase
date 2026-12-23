@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { THEME_LINES, themeHref, themesHref } from "@/lib/themes";
+import { featuredThemes, themeHref, themesHref } from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
 
-const PER_LINE = 2;
-
-/** A few themes from every line, as small tags. */
+/** A few themes from every line, as small tags in even rows. */
 export function ThemeTags({ kind }: { kind: MediaKind }) {
   return (
     <section
@@ -25,23 +23,21 @@ export function ThemeTags({ kind }: { kind: MediaKind }) {
           See all themes
         </Link>
       </div>
-      <ul className="flex flex-wrap gap-2.5">
-        {THEME_LINES.flatMap(({ tint, themes }) =>
-          themes.slice(0, PER_LINE).map(({ slug, name }) => (
-            <li key={slug} data-tint={tint}>
-              <Link
-                href={themeHref(kind, slug)}
-                className="flex items-center gap-2 rounded-full bg-panel py-2 pr-4 pl-2.5 font-semibold shadow-[0_3px_0_var(--color-line)] transition-colors hover:bg-(--tint) hover:text-ink"
-              >
-                <span
-                  aria-hidden
-                  className="size-4 rounded-full border-4 border-(--tint) bg-white"
-                />
-                {name}
-              </Link>
-            </li>
-          )),
-        )}
+      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+        {featuredThemes().map(({ slug, name, tint }) => (
+          <li key={slug} data-tint={tint}>
+            <Link
+              href={themeHref(kind, slug)}
+              className="flex h-full items-center gap-2 rounded-full bg-panel py-2 pr-3 pl-2.5 text-sm leading-tight font-semibold shadow-[0_3px_0_var(--color-line)] transition-colors hover:bg-(--tint) hover:text-ink sm:text-base"
+            >
+              <span
+                aria-hidden
+                className="size-4 shrink-0 rounded-full border-4 border-(--tint) bg-white"
+              />
+              {name}
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );

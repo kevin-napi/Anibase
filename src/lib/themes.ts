@@ -14,8 +14,8 @@ export type ThemeLine = { name: string; tint: Tint; themes: Theme[] };
 
 /**
  * The themes, picked by hand from AniList's tags and grouped by type like stops
- * on train lines. The first two of each line are on the browse pages. AniList
- * lists its tags at https://anilist.co/search/anime under "Advanced Genres &
+ * on train lines. The first of each line are on the browse pages. AniList lists
+ * its tags at https://anilist.co/search/anime under "Advanced Genres &
  * Tag Filters". Leave out the adult ones and those it marks as spoilers.
  */
 export const THEME_LINES: ThemeLine[] = [
@@ -239,6 +239,23 @@ export const THEME_LINES: ThemeLine[] = [
 ];
 
 export const THEMES: Theme[] = THEME_LINES.flatMap(({ themes }) => themes);
+
+/** Fills whole rows of 2, 3 and 6. */
+export const FEATURED_COUNT = 18;
+
+/**
+ * The themes on the browse pages: as many from every line as fit, and one more
+ * from the first lines. They stay with their line, so colors are together.
+ */
+export function featuredThemes(): (Theme & { tint: Tint })[] {
+  const each = Math.floor(FEATURED_COUNT / THEME_LINES.length);
+  const extra = FEATURED_COUNT % THEME_LINES.length;
+  return THEME_LINES.flatMap(({ tint, themes }, i) =>
+    themes
+      .slice(0, i < extra ? each + 1 : each)
+      .map((theme) => ({ ...theme, tint })),
+  );
+}
 
 /** How well a tag has to fit, in percent. K-ON! is 65% about food. */
 export const MIN_FIT = 75;
