@@ -63,6 +63,7 @@ Ideas for later, in no order:
 - A real footer
 - A `robots.txt`, so search engines don't use up AniList's request limit
 - A better profile page, maybe with badges
+- Favorite characters and voice actors
 - Notifications in a small window that opens from the bell, instead of a page
 - A small menu that opens from the profile picture: My profile, Friends, etc.
 - Anime and manga pages that help people browse instead of listing everything
