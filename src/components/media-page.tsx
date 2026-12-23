@@ -106,22 +106,17 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
               <div className="mt-4 mb-6">
                 <GenrePills kind={kind} genres={anime.genres} />
               </div>
-              <div className="mt-auto flex flex-wrap gap-x-6 gap-y-2">
-                {anime.trailer?.site === "youtube" && anime.trailer.id && (
-                  <a
-                    className="underline hover:text-accent-ink"
-                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(anime.trailer.id)}`}
-                  >
-                    Watch the trailer
-                  </a>
-                )}
+              {anime.trailer?.site === "youtube" && anime.trailer.id && (
                 <a
-                  className="underline hover:text-accent-ink"
-                  href={anime.siteUrl}
+                  className="mt-auto inline-flex items-center gap-2 self-start rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page"
+                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(anime.trailer.id)}`}
                 >
-                  View on AniList
+                  <svg viewBox="0 0 12 14" className="h-3" aria-hidden>
+                    <path d="M0 0v14l12-7z" fill="currentColor" />
+                  </svg>
+                  Watch the trailer
                 </a>
-              </div>
+              )}
             </div>
           </TicketBody>
           <Suspense

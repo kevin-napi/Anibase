@@ -32,7 +32,6 @@ export type AnimePreview = AnimeSummary &
 export type MediaDetail = AnimeSummary & {
   volumes: number | null;
   staff: { edges: { role: string; node: { name: { full: string } } }[] };
-  siteUrl: string;
   status: string | null;
   duration: number | null;
   popularity: number | null;

@@ -230,7 +230,6 @@ export async function getMedia(
     `query ($id: Int, $type: MediaType) {
       Media(id: $id, type: $type, isAdult: false) {
         ${SUMMARY_FIELDS}
-        siteUrl
         volumes
         staff(sort: RELEVANCE, perPage: 6) { edges { role node { name { full } } } }
         status
