@@ -5,6 +5,7 @@ import {
   countdown,
   linkDetail,
   runDates,
+  runLabel,
   storyTags,
   usefulLinks,
   weekProgress,
@@ -123,7 +124,12 @@ test("a run is as precise as its known dates", () => {
   assert.equal(run(date(2016, 8), date(2016, 8)), "Aug 2016"); // A movie.
   assert.equal(run(date(1999), date(null), "RELEASING"), "Since 1999");
   assert.equal(run(date(2027, 1), date(null), "NOT_YET_RELEASED"), "Jan 2027");
+  assert.equal(run(date(1999), date(null)), "1999"); // Ended, but when?
   assert.equal(run(date(null), date(null)), null);
+  assert.equal(runLabel("anime", "NOT_YET_RELEASED"), "Airs");
+  assert.equal(runLabel("anime", "FINISHED"), "Aired");
+  assert.equal(runLabel("manga", "NOT_YET_RELEASED"), "Starts");
+  assert.equal(runLabel("manga", null), "Ran");
 });
 
 test("the countdown gets finer as it gets closer, and stops at zero", () => {

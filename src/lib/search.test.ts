@@ -79,6 +79,7 @@ test("searching everything has its own address, and takes any query", () => {
   assert.equal(findHref("a", "/manga"), "/manga?q=a");
   assert.equal(parseQuery("  one \n piece "), "one piece");
   assert.equal(parseQuery(["naruto", "bleach"]), "naruto");
+  assert.equal(parseQuery("\0one\0piece"), "one piece");
   assert.equal(parseQuery(undefined), "");
   assert.equal(parseQuery([]), "");
   assert.equal(parseQuery("x".repeat(500)).length, MAX_QUERY);

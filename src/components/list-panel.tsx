@@ -30,7 +30,7 @@ export async function ListPanel({ kind, media }: Props) {
   const [community, entry] = data;
 
   return (
-    <section aria-label="Your list" className={TICKET}>
+    <section aria-label="Your list" className={`${TICKET} mb-5`}>
       <TicketBody>
         <div className="min-w-0 flex-1 self-center p-4">
           {user ? (

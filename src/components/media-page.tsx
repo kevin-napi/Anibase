@@ -135,16 +135,16 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
 
         {/* Two columns that each stack on their own. Phones mix them, so that
             the extras come last there. */}
-        <div className="mt-5 flow-root space-y-5 md:space-y-0">
+        <div className="mt-5 flow-root">
           <div className={RIGHT}>
-            <Suspense fallback={<div className="h-28" />}>
+            <Suspense fallback={<div className="mb-5 h-28" />}>
               <ListPanel kind={kind} media={anime} />
             </Suspense>
           </div>
           <div className={LEFT}>
             <MediaFacts kind={kind} media={anime} />
           </div>
-          <div className={`${RIGHT} space-y-7`}>
+          <div className={`${RIGHT} mb-5 space-y-7`}>
             <Related edges={anime.relations.edges} />
             <Characters edges={anime.characters.edges} />
             {kind === "anime" && (
@@ -169,9 +169,9 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
 }
 
 const HEADING = "mb-3 font-display text-xl font-bold";
-const LEFT = "md:float-left md:clear-left md:mb-4 md:w-59";
+const LEFT = "mb-5 md:float-left md:clear-left md:mb-4 md:w-59";
 const RIGHT =
-  "md:float-right md:clear-right md:mb-5 md:w-[calc(100%-var(--spacing)*65)]";
+  "md:float-right md:clear-right md:w-[calc(100%-var(--spacing)*65)]";
 const TILES = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const TILE =
   "group relative flex overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]";

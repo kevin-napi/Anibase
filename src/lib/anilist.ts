@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { companyAnime, toCompanies, type StudioNode } from "./companies";
 import {
   currentSeason,
   displayTitle,
@@ -660,12 +661,6 @@ const toVoiceActors = (staff: StaffNode[]): PeopleResults["people"] =>
       note: languageV2 ?? "",
     }));
 
-type StudioNode = {
-  id: number;
-  name: string;
-  media: { nodes: { isAdult: boolean; title: Title; coverImage: Cover }[] };
-};
-
 const STUDIO_FIELDS = `
   id
   name
@@ -673,25 +668,6 @@ const STUDIO_FIELDS = `
     nodes { isAdult title { romaji english } coverImage { extraLarge color } }
   }
 `;
-
-/**
- * Companies have no pictures, so they show their best-known anime. Leaves out
- * ones without any, or best known for adult work.
- */
-const toCompanies = (studios: StudioNode[]): PeopleResults["people"] =>
-  studios.flatMap(({ id, name, media }) => {
-    const [first] = media.nodes;
-    if (!first || first.isAdult) return [];
-    const titles = media.nodes
-      .filter(({ isAdult }) => !isAdult)
-      .map(({ title }) => displayTitle(title));
-    return {
-      id,
-      name,
-      image: first.coverImage.extraLarge,
-      note: [...new Set(titles)].slice(0, 2).join(", "),
-    };
-  });
 
 /** Most favourited first, or the best matches for a name. */
 export async function searchCharacters(
@@ -800,13 +776,15 @@ export async function getCompany(
     { id, page },
   );
   const studio = data?.Studio;
-  if (!studio || studio.best.nodes[0]?.isAdult) return null;
+  const anime =
+    studio && companyAnime(studio.best.nodes[0], studio.media.nodes);
+  if (!studio || !anime) return null;
   return {
     id,
     name: studio.name,
     isStudio: studio.isAnimationStudio,
     favourites: studio.favourites,
-    anime: studio.media.nodes.filter(({ isAdult }) => !isAdult),
+    anime,
     hasNextPage: page < MAX_PEOPLE_PAGE && studio.media.pageInfo.hasNextPage,
   };
 }

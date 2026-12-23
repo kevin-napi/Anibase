@@ -7,6 +7,7 @@ import {
   bestRankings,
   linkDetail,
   runDates,
+  runLabel,
   storyTags,
   usefulLinks,
 } from "@/lib/media-extras";
@@ -124,7 +125,7 @@ function Facts({ kind, media }: Props) {
         media.seasonYear &&
         `${humanize(media.season)} ${media.seasonYear}`,
     ],
-    [kind === "anime" ? "Aired" : "Ran", runDates(media)],
+    [runLabel(kind, media.status), runDates(media)],
     ["Author", authors.join(", ")],
     ["Studio", studios.length > 0 && studios],
     ["Source", media.source && humanize(media.source)],

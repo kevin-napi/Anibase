@@ -143,7 +143,7 @@ export function placeHref({ id, path }: (typeof PLACES)[number], q: string) {
 /** A search from the address, which may be anything. */
 export const parseQuery = (value: string | string[] | undefined): string =>
   String((Array.isArray(value) ? value[0] : value) ?? "")
-    .replace(/\s+/g, " ")
+    .replace(/[\s\0]+/g, " ") // Postgres refuses zero bytes.
     .trim()
     .slice(0, MAX_QUERY)
     .toWellFormed(); // AniList refuses half an emoji.

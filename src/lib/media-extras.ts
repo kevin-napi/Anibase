@@ -1,4 +1,4 @@
-import type { MediaDetail } from "./types";
+import type { MediaDetail, MediaKind } from "./types";
 
 type Link = MediaDetail["externalLinks"][number];
 
@@ -87,6 +87,13 @@ function monthOf({ year, month }: FuzzyDate): string | null {
     timeZone: "UTC",
   }).format(Date.UTC(2000, month - 1));
   return `${name} ${year}`;
+}
+
+/** What to call the dates below. */
+export function runLabel(kind: MediaKind, status: string | null): string {
+  const isUpcoming = status === "NOT_YET_RELEASED";
+  if (kind === "anime") return isUpcoming ? "Airs" : "Aired";
+  return isUpcoming ? "Starts" : "Ran";
 }
 
 /** "Sep 2023 – Mar 2024", or "Since Oct 1999" while it's running. */

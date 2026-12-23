@@ -275,6 +275,8 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     await friends.blockPerson("dan", "ann");
     assert.deepEqual(await find("ann", "dan"), ["b_b", "xannx"]);
     assert.deepEqual(await find("dan", "ann"), ["bxb"]);
+    // Only for the one who blocked.
+    assert.deepEqual(await find("ann", "bob"), ["ann", "b_b", "xannx"]);
 
     const first = await friends.searchProfiles("ann", 1, null, 2);
     const second = await friends.searchProfiles("ann", 2, null, 2);
@@ -283,6 +285,13 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
       [...first.people, ...second.people].map((it) => it.loginImage),
       ["secret", null, null], // Only for those who show it.
     );
+
+    // Someone called exactly that comes before other usernames.
+    await signUp("fay", "discord-fay");
+    await pool.query(
+      "insert into profile (user_id, handle, name) values ('fay', 'aaa', 'Annabel')",
+    );
+    assert.deepEqual(await find("ANN"), ["ann", "b_b", "aaa", "xannx"]);
   });
 
   const post = (body: string) => ({ body, images: [] });

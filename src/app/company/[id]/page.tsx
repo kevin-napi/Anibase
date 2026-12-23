@@ -15,7 +15,11 @@ type Props = PageProps<"/company/[id]">;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = parseId((await params).id);
   const company = id && (await getCompany(id, 1).catch(() => null));
-  return { title: company ? company.name : "Company" };
+  return {
+    title: company ? company.name : "Company",
+    // Crawling every page would use up AniList's request limit.
+    robots: { index: false, follow: false },
+  };
 }
 
 export default function CompanyPage(props: Props) {
