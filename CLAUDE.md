@@ -7,6 +7,10 @@
 * Finish the whole task before you reply. If a detail is unclear, choose the most sensible option, keep going, and say what you chose.
 * Only stop to ask before a step that is risky or hard to undo and that I haven't approved.
 
+## New sessions
+
+* When I ask for a big new feature, suggest a new session and write its instructions, but wait for my OK before starting it. Small follow-ups stay in the current session.
+
 ## Tests
 
 * Run the tests for what you changed, once. Run the full suite once at the end.
