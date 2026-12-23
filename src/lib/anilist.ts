@@ -696,27 +696,35 @@ function realPicture(url: string | null): string | null {
   return url && !url.includes("/default.") ? url : null;
 }
 
-/** Leaves out characters from adult series and ones without a portrait. */
-function toCandidates(characters: CharacterNode[]): Candidate[] {
-  return characters.flatMap(({ id, name, image, favourites, ...character }) => {
+type KnownCharacter = Person & { favourites: number; series: Title | null };
+
+/** Leaves out characters who are best known from adult series. */
+const toKnownCharacters = (characters: CharacterNode[]): KnownCharacter[] =>
+  characters.flatMap(({ id, name, image, favourites, ...character }) => {
     const media = character.media.nodes[0];
     const anime = character.anime.nodes.find((node) => !node.isAdult);
-    if (!media || media.isAdult || !name.full) return [];
-    const portrait = realPicture(image.large);
-    if (!portrait) return [];
+    if (media?.isAdult || !name.full) return [];
     return {
       id,
       favourites,
       name: name.full,
-      image: portrait,
-      series: (anime ?? media).title,
+      image: realPicture(image.large),
+      series: (anime ?? media)?.title ?? null,
     };
   });
-}
+
+const isCandidate = (
+  character: KnownCharacter | Candidate,
+): character is Candidate =>
+  character.image !== null && character.series !== null;
+
+/** Also leaves out the ones without a portrait or a series. */
+const toCandidates = (characters: CharacterNode[]): Candidate[] =>
+  toKnownCharacters(characters).filter(isCandidate);
 
 async function queryCharacters(
   filter: { page: number } | { ids: number[] },
-): Promise<Candidate[]> {
+): Promise<CharacterNode[]> {
   // AniList rejects a query that declares a variable it doesn't use.
   const [declared, page, characters] =
     "page" in filter
@@ -731,34 +739,99 @@ async function queryCharacters(
     filter,
   );
   if (!data) throw new Error("AniList returned no characters");
-  return toCandidates(data.Page.characters);
+  return data.Page.characters;
 }
 
 /** One page of characters, most favourited first. */
 export async function getRankedCharacters(page: number): Promise<Candidate[]> {
   "use cache: remote";
   cacheLife("hours");
-  return queryCharacters({ page });
+  return toCandidates(await queryCharacters({ page }));
 }
 
 /** Unknown ids are skipped, so this can return fewer than asked for. */
 export async function sampleCharacters(ids: number[]): Promise<Candidate[]> {
-  return queryCharacters({ ids });
+  return toCandidates(await queryCharacters({ ids }));
 }
 
-export async function getCharactersByIds(
+/** Fetches up to MAX_IDS characters in one request, keyed by id. */
+export async function getKnownCharacters(
   ids: number[],
-): Promise<Map<number, Candidate>> {
+): Promise<Map<number, KnownCharacter>> {
   if (ids.length === 0) return new Map();
   const characters = await cachedCharactersByIds(ids.toSorted((a, b) => a - b));
   return new Map(characters.map((item) => [item.id, item]));
 }
 
-async function cachedCharactersByIds(ids: number[]): Promise<Candidate[]> {
+/** The same, but leaves out the ones without a portrait or a series. */
+export async function getCharactersByIds(
+  ids: number[],
+): Promise<Map<number, Candidate>> {
+  const characters = await getKnownCharacters(ids);
+  return new Map(
+    [...characters.values()]
+      .filter(isCandidate)
+      .map((item) => [item.id, item] as const),
+  );
+}
+
+async function cachedCharactersByIds(ids: number[]): Promise<KnownCharacter[]> {
   "use cache: remote";
   cacheLife("hours");
-  return queryCharacters({ ids });
+  return toKnownCharacters(await queryCharacters({ ids }));
 }
+
+export type Voice = Person & {
+  /** Their most popular character with a portrait. */
+  knownFor: Candidate | null;
+};
+
+type VoiceNode = Omit<StaffNode, "characters" | "languageV2"> & {
+  characters: { nodes: CharacterNode[] };
+};
+
+/** Fetches up to MAX_IDS voice actors in one request, keyed by id. */
+export async function getVoicesByIds(
+  ids: number[],
+): Promise<Map<number, Voice>> {
+  if (ids.length === 0) return new Map();
+  const voices = await cachedVoicesByIds(ids.toSorted((a, b) => a - b));
+  return new Map(voices.map((item) => [item.id, item]));
+}
+
+async function cachedVoicesByIds(ids: number[]): Promise<Voice[]> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  const data = await query<{ Page: { staff: VoiceNode[] } }>(
+    `query ($ids: [Int]) {
+      Page(perPage: ${MAX_IDS}) {
+        staff(id_in: $ids) {
+          id
+          name { full }
+          image { large }
+          primaryOccupations
+          characters(sort: FAVOURITES_DESC, perPage: 5) { nodes { ${CHARACTER_FIELDS} } }
+        }
+      }
+    }`,
+    { ids },
+  );
+  if (!data) throw new Error("AniList returned no voice actors");
+  return data.Page.staff.filter(hasVoiceRoles).map((staff) => ({
+    id: staff.id,
+    name: staff.name.full,
+    image: realPicture(staff.image.large),
+    knownFor: toCandidates(staff.characters.nodes)[0] ?? null,
+  }));
+}
+
+/** Tells voice actors from the rest of AniList's staff, whatever else they do. */
+const hasVoiceRoles = ({
+  primaryOccupations,
+  characters,
+}: Pick<StaffNode, "primaryOccupations" | "characters">) =>
+  primaryOccupations.includes("Voice Actor") || characters.nodes.length > 0;
 
 /** The newest character id, and the favourites of the last ranked character. */
 export async function getCharacterLimits(): Promise<{
@@ -1136,6 +1209,7 @@ export async function getVoiceActor(
       image: { large: string | null };
       description: string | null;
       languageV2: string | null;
+      primaryOccupations: string[];
       favourites: number;
       characters: { nodes: CharacterNode[] };
     } | null;
@@ -1146,6 +1220,7 @@ export async function getVoiceActor(
         image { large }
         description(asHtml: false)
         languageV2
+        primaryOccupations
         favourites
         characters(sort: FAVOURITES_DESC, perPage: 25) { nodes { ${CHARACTER_FIELDS} } }
       }
@@ -1153,7 +1228,8 @@ export async function getVoiceActor(
     { id },
   );
   if (!data?.Staff) return null;
-  const { name, image, languageV2, characters, ...rest } = data.Staff;
+  const { name, image, languageV2, primaryOccupations, characters, ...rest } =
+    data.Staff;
   return {
     ...rest,
     id,
@@ -1161,6 +1237,7 @@ export async function getVoiceActor(
     nativeName: name.native,
     image: realPicture(image.large),
     language: languageV2,
+    isVoiceActor: hasVoiceRoles({ primaryOccupations, characters }),
     roles: toCandidates(characters.nodes),
   };
 }

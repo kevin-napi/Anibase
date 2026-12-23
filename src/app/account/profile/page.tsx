@@ -4,11 +4,16 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { BanNotice } from "@/components/ban-notice";
 import { ProfileForm } from "@/components/profile-form";
-import { getAnimeByIds, getCharactersByIds } from "@/lib/anilist";
+import {
+  getKnownCharacters,
+  getMediaByIds,
+  getVoicesByIds,
+} from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
 import { displayTitle } from "@/lib/format";
 import { getCollectionPage } from "@/lib/loot-data";
-import { removeProfile } from "@/lib/profile-actions";
+import { eachKind, type FavoriteKind } from "@/lib/profile";
+import { removeProfile, type FavoriteOption } from "@/lib/profile-actions";
 import { getBan } from "@/lib/ban-data";
 import { getOwnProfile } from "@/lib/profile-data";
 
@@ -36,16 +41,17 @@ async function EditProfile() {
   ]);
 
   const { picture } = profile ?? {};
-  let characters, anime, current;
+  const ids = profile?.favorites ?? eachKind((): number[] => []);
+  const pictureId = picture?.from === "character" ? picture.id : null;
+  let characters, media, known, voices;
   try {
-    [characters, anime, current] = await Promise.all([
+    [characters, media, known, voices] = await Promise.all([
       getCollectionPage(user.id, 1),
-      getAnimeByIds(profile?.favorites ?? []),
-      picture?.from === "character"
-        ? getCharactersByIds([picture.id]).then((found) =>
-            found.get(picture.id),
-          )
-        : undefined,
+      getMediaByIds([...new Set([...ids.anime, ...ids.manga])]),
+      getKnownCharacters([
+        ...new Set([...ids.characters, ...(pictureId ? [pictureId] : [])]),
+      ]),
+      getVoicesByIds(ids.voices),
     ]);
   } catch (error) {
     unstable_rethrow(error); // Next.js signals prerendering with errors.
@@ -60,21 +66,41 @@ async function EditProfile() {
   }
 
   // The current picture has to be a choice, or saving would reset it.
-  const choices = characters.some(({ id }) => id === current?.id)
-    ? characters
-    : [...(current ? [current] : []), ...characters];
-  const favorites = (profile?.favorites ?? []).flatMap((id) => {
-    const item = anime.get(id);
-    return item
-      ? [
-          {
-            id,
-            title: displayTitle(item.title),
-            image: item.coverImage.extraLarge,
-          },
-        ]
-      : [];
-  });
+  const current = pictureId && known.get(pictureId);
+  const choices: { id: number; name: string; image: string }[] = characters;
+  if (
+    current &&
+    current.image &&
+    !characters.some(({ id }) => id === current.id)
+  ) {
+    choices.unshift({ ...current, image: current.image });
+  }
+  const mediaOptions = (kind: "anime" | "manga") =>
+    ids[kind].flatMap((id) => {
+      const item = media.get(id);
+      if (item?.type !== kind.toUpperCase()) return [];
+      return {
+        id,
+        name: displayTitle(item.title),
+        image: item.coverImage.extraLarge,
+      };
+    });
+  const favorites: Record<FavoriteKind, FavoriteOption[]> = {
+    anime: mediaOptions("anime"),
+    manga: mediaOptions("manga"),
+    characters: ids.characters.flatMap((id) => {
+      const character = known.get(id);
+      if (!character) return [];
+      const { name, image, series } = character;
+      return { id, name, image, note: series ? displayTitle(series) : "" };
+    }),
+    voices: ids.voices.flatMap((id) => {
+      const voice = voices.get(id);
+      if (!voice) return [];
+      const { name, image, knownFor } = voice;
+      return { id, name, image, note: knownFor?.name };
+    }),
+  };
   return (
     <>
       {profile && (

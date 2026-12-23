@@ -187,12 +187,26 @@ export type Streak = {
   isDoubleToday: boolean;
 };
 
+const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
+
+/** The longest streak there ever was, by the same rule as streakOf. */
+export function longestStreak(days: string[]): number {
+  let longest = 0;
+  let length = 0;
+  let previous = Infinity;
+  for (const day of days.map(dayNumber)) {
+    length = previous - day > 2 ? 1 : length + 1;
+    longest = Math.max(longest, length);
+    previous = day;
+  }
+  return longest;
+}
+
 /**
  * Missing one day keeps a streak going; missing two in a row ends it.
  * Takes the days boxes were opened, newest first.
  */
 export function streakOf(days: string[], today: string): Streak {
-  const dayNumber = (day: string) => Date.parse(day) / 86_400_000;
   let length = 0;
   let previous = dayNumber(today);
   for (const day of days.map(dayNumber)) {

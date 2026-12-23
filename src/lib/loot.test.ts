@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   boxDay,
   fillBox,
+  longestStreak,
   nextBoxAt,
   parseLineup,
   parseTrade,
@@ -193,4 +194,16 @@ test("the lineup covers exactly the ranks each rarity is drawn from", () => {
   });
   assert.equal(parseLineup({ rarity: "front_row", page: "-1" }).rankPage, 21);
   assert.equal(parseLineup({ rarity: "balcony" }).rarity, "headliner");
+});
+
+test("the longest streak counts, even once it's over", () => {
+  const days = (...numbers: number[]) =>
+    numbers.map((day) => `2026-12-${String(day).padStart(2, "0")}`);
+  assert.equal(longestStreak([]), 0);
+  assert.equal(longestStreak(days(20)), 1);
+  // One missed day is fine, two aren't.
+  assert.equal(longestStreak(days(20, 18, 17)), 3);
+  assert.equal(longestStreak(days(20, 17, 16)), 2);
+  // A new streak doesn't take away an older, longer one.
+  assert.equal(longestStreak(days(28, 27, 20, 19, 18, 16, 10)), 4);
 });

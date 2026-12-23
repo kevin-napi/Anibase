@@ -215,6 +215,11 @@ export async function getCollectionPage(
   userId: string,
   page: number,
 ): Promise<CollectionCard[]> {
+  return toCards(await getOwned(userId, MAX_IDS, (page - 1) * MAX_IDS));
+}
+
+/** The same, before asking AniList who they are. */
+export async function getOwned(userId: string, limit: number, offset = 0) {
   const rarity = max(lootCharacter.rarity);
   const rows = await requireDb()
     .select({
@@ -230,9 +235,9 @@ export async function getCollectionPage(
       desc(max(lootCharacter.day)),
       lootCharacter.characterId,
     )
-    .limit(MAX_IDS)
-    .offset((page - 1) * MAX_IDS);
-  return toCards(rows.map((row) => ({ ...row, rarity: row.rarity as Rarity })));
+    .limit(limit)
+    .offset(offset);
+  return rows.map((row) => ({ ...row, rarity: row.rarity as Rarity }));
 }
 
 /**

@@ -1,12 +1,13 @@
 import "server-only";
-import { and, count, desc, eq, isNull, sql, sum } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry, lootCharacter, profile, user } from "@/db/schema";
 import { getCharactersByIds } from "./anilist";
 import type { ListEntry } from "./list";
+import { FAVORITE_COLUMNS } from "./passport-data";
 import {
   parsePicture,
-  pictureValue,
+  type Favorites,
   type Picture,
   type Profile,
 } from "./profile";
@@ -23,23 +24,40 @@ const PROFILE_FIELDS = {
   name: profile.name,
   bio: profile.bio,
   picture: profile.picture,
-  favorites: profile.favorites,
+  ...FAVORITE_COLUMNS,
   showList: profile.showList,
   showCollection: profile.showCollection,
 };
+
+type ProfileRow = Omit<Profile, "picture" | "favorites"> &
+  Favorites & { picture: string };
+
+const toProfile = <T extends ProfileRow>({
+  anime,
+  manga,
+  characters,
+  voices,
+  ...row
+}: T) => ({
+  ...row,
+  picture: parsePicture(row.picture),
+  favorites: { anime, manga, characters, voices },
+});
 
 export async function getOwnProfile(userId: string): Promise<Profile | null> {
   const [row] = await requireDb()
     .select(PROFILE_FIELDS)
     .from(profile)
     .where(eq(profile.userId, userId));
-  return row ? { ...row, picture: parsePicture(row.picture) } : null;
+  return row ? toProfile(row) : null;
 }
 
 export type PublicProfile = Profile & {
   userId: string;
   /** Only used when the owner chose to show it. */
   loginImage: string | null;
+  /** When they made their account. */
+  joinedAt: Date;
 };
 
 export async function getProfileByHandle(
@@ -50,14 +68,15 @@ export async function getProfileByHandle(
       ...PROFILE_FIELDS,
       userId: profile.userId,
       loginImage: user.image,
+      joinedAt: user.createdAt,
     })
     .from(profile)
     .innerJoin(user, eq(user.id, profile.userId))
     .where(eq(profile.handle, handle));
   if (!row) return null;
-  const picture = parsePicture(row.picture);
-  const loginImage = picture.from === "login" ? row.loginImage : null;
-  return { ...row, picture, loginImage };
+  const found = toProfile(row);
+  const loginImage = found.picture.from === "login" ? row.loginImage : null;
+  return { ...found, loginImage };
 }
 
 /** The address of a profile picture; null means show an initial. */
@@ -86,29 +105,6 @@ export async function pictureUrls(
   });
 }
 
-/** Returns false when someone else has the username. */
-export async function saveProfile(
-  userId: string,
-  { picture, ...values }: Profile,
-): Promise<boolean> {
-  const row = { ...values, picture: pictureValue(picture) };
-  try {
-    await requireDb()
-      .insert(profile)
-      .values({ userId, ...row })
-      .onConflictDoUpdate({
-        target: profile.userId,
-        set: { ...row, updatedAt: new Date() },
-      });
-    return true;
-  } catch (error) {
-    // Postgres' code for a duplicate; Drizzle wraps the original error.
-    const cause = error instanceof Error ? error.cause : null;
-    if (cause && (cause as { code?: string }).code === "23505") return false;
-    throw error;
-  }
-}
-
 export async function deleteProfile(userId: string) {
   await requireDb().delete(profile).where(eq(profile.userId, userId));
 }
@@ -126,41 +122,6 @@ export async function ownsCharacter(userId: string, characterId: number) {
     )
     .limit(1);
   return rows.length > 0;
-}
-
-export type ListStats = {
-  episodes: number;
-  chapters: number;
-  animeCompleted: number;
-  mangaCompleted: number;
-  averageScore: number | null;
-};
-
-export async function getListStats(userId: string): Promise<ListStats> {
-  const progress = (kind: MediaKind) =>
-    sum(
-      sql`case when ${listEntry.kind} = ${kind} then ${listEntry.progress} end`,
-    ).mapWith(Number);
-  const completed = (kind: MediaKind) =>
-    count(
-      sql`case when ${listEntry.kind} = ${kind} and ${listEntry.status} = 'completed' then 1 end`,
-    );
-  const [row] = await requireDb()
-    .select({
-      episodes: progress("anime"),
-      chapters: progress("manga"),
-      animeCompleted: completed("anime"),
-      mangaCompleted: completed("manga"),
-      averageScore: sql<string | null>`avg(${listEntry.score})`,
-    })
-    .from(listEntry)
-    .where(eq(listEntry.userId, userId));
-  return {
-    ...row,
-    episodes: row.episodes ?? 0,
-    chapters: row.chapters ?? 0,
-    averageScore: row.averageScore === null ? null : Number(row.averageScore),
-  };
 }
 
 /** Most recently updated first, whatever the status. */

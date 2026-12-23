@@ -148,6 +148,13 @@
       "when": 1798039949146,
       "tag": "0020_kept_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798061447825,
+      "tag": "0021_favorites",
+      "breakpoints": true
     }
   ]
 }

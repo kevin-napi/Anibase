@@ -183,6 +183,13 @@ export const profile = pgTable("profile", {
   picture: text("picture").notNull().default("initial"),
   /** Anime ids, best first. */
   favorites: integer("favorites").array().notNull().default([]),
+  /** The same for the other kinds in FAVORITE_KINDS. Voice actors are staff. */
+  favoriteManga: integer("favorite_manga").array().notNull().default([]),
+  favoriteCharacters: integer("favorite_characters")
+    .array()
+    .notNull()
+    .default([]),
+  favoriteVoices: integer("favorite_voices").array().notNull().default([]),
   showList: boolean("show_list").notNull().default(true),
   showCollection: boolean("show_collection").notNull().default(true),
   createdAt: timestamptz("created_at").notNull().defaultNow(),

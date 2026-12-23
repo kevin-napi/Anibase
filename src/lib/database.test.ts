@@ -6,6 +6,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import type { ListEntry } from "./list";
+import type { BadgeFacts } from "./badges";
+import type { FavoriteKind, ProfileInput } from "./profile";
 import { COMMANDS } from "./shasho";
 import type { Airing } from "./types";
 
@@ -26,6 +28,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let lists: typeof import("./list-data");
   let reviews: typeof import("./report-data");
   let messages: typeof import("./message-data");
+  let passports: typeof import("./passport-data");
 
   before(async () => {
     admin = new pg.Client(SERVER);
@@ -50,6 +53,7 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     lists = await import("./list-data");
     reviews = await import("./report-data");
     messages = await import("./message-data");
+    passports = await import("./passport-data");
   });
 
   after(async () => {
@@ -705,6 +709,259 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     );
     await reviews.reportReview("bob", "ann", 3, "spam");
     assert.equal(await reports(), "24");
+  });
+
+  describe("passports", () => {
+    const none = () => ({ anime: [], manga: [], characters: [], voices: [] });
+    const input = (values: Partial<ProfileInput> = {}): ProfileInput => ({
+      handle: "ann",
+      name: "Ann",
+      bio: "",
+      picture: { from: "initial" },
+      favorites: none(),
+      favoritesBefore: none(),
+      showList: true,
+      showCollection: true,
+      ...values,
+    });
+    const savedFavorites = async (column = "favorite_characters") => {
+      const { rows } = await pool.query(
+        `select ${column} as ids from profile where user_id = 'ann'`,
+      );
+      return rows[0].ids as number[];
+    };
+    const owner = {
+      userId: "ann",
+      joinedAt: new Date(),
+      favorites: none(),
+      showList: true,
+      showCollection: true,
+    };
+
+    beforeEach(() => addUser("ann"));
+
+    test("profiles from the old version of the site have no new favorites", async () => {
+      await pool.query(
+        "insert into profile (user_id, handle, name, favorites) values ('ann', 'ann', 'Ann', '{1,2}')",
+      );
+      assert.deepEqual(await savedFavorites(), []);
+      assert.deepEqual(await savedFavorites("favorite_manga"), []);
+      assert.deepEqual(await savedFavorites("favorite_voices"), []);
+      assert.deepEqual(await savedFavorites("favorites"), [1, 2]);
+    });
+
+    test("each kind of favorite is kept apart", async () => {
+      await passports.saveProfile("ann", input());
+      const kinds: [FavoriteKind, string][] = [
+        ["anime", "favorites"],
+        ["manga", "favorite_manga"],
+        ["characters", "favorite_characters"],
+        ["voices", "favorite_voices"],
+      ];
+      for (const [index, [kind]] of kinds.entries()) {
+        await passports.setFavorite("ann", kind, index + 1, true);
+      }
+      for (const [index, [, column]] of kinds.entries()) {
+        assert.deepEqual(await savedFavorites(column), [index + 1]);
+      }
+    });
+
+    test("five favorites fit, also when many are added at once", async () => {
+      await passports.saveProfile("ann", input());
+      const add = (id: number) =>
+        passports.setFavorite("ann", "characters", id, true);
+      const results = await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(add));
+      assert.equal(results.filter((result) => result === "saved").length, 5);
+      assert.equal(results.filter((result) => result === "full").length, 3);
+      const ids = await savedFavorites();
+      assert.equal(ids.length, 5);
+      // One that's there already isn't "full", and isn't added twice.
+      assert.equal(await add(ids[2]), "saved");
+      assert.deepEqual(await savedFavorites(), ids);
+      // Taking one away keeps the order and makes room at the end.
+      await passports.setFavorite("ann", "characters", ids[1], false);
+      assert.equal(await add(99), "saved");
+      assert.deepEqual(await savedFavorites(), [ids[0], ...ids.slice(2), 99]);
+    });
+
+    test("favorites take a profile, and only change your own", async () => {
+      await addUser("bob");
+      const add = () => passports.setFavorite("ann", "voices", 1, true);
+      assert.equal(await add(), "no profile");
+      await passports.saveProfile("ann", input());
+      await passports.saveProfile("bob", input({ handle: "bob" }));
+      assert.equal(await add(), "saved");
+      await passports.setFavorite("bob", "voices", 1, false);
+      assert.deepEqual(await savedFavorites("favorite_voices"), [1]);
+    });
+
+    test("saving a form keeps a favorite that was added meanwhile", async () => {
+      const before = { ...none(), characters: [1, 2] };
+      await passports.saveProfile("ann", input({ favorites: before }));
+      await passports.setFavorite("ann", "characters", 3, true);
+      const isSaved = await passports.saveProfile(
+        "ann",
+        input({
+          bio: "New",
+          favorites: { ...none(), characters: [2, 1] },
+          favoritesBefore: before,
+        }),
+      );
+      assert.ok(isSaved);
+      assert.deepEqual(await savedFavorites(), [2, 1, 3]);
+    });
+
+    test("a username that's taken changes nothing", async () => {
+      await addUser("bob");
+      await passports.saveProfile("bob", input({ handle: "bob" }));
+      await passports.saveProfile("ann", input({ bio: "Old" }));
+      const taken = input({ handle: "bob", bio: "New" });
+      assert.equal(await passports.saveProfile("ann", taken), false);
+      const { rows } = await pool.query(
+        "select handle, bio from profile where user_id = 'ann'",
+      );
+      assert.deepEqual(rows, [{ handle: "ann", bio: "Old" }]);
+    });
+
+    /** Plenty of everything for Ann, and some for Bob to not be counted. */
+    async function addHistory() {
+      await addUser("bob");
+      for (const user of ["ann", "bob"]) {
+        await pool.query(
+          `insert into list_entry (user_id, anime_id, kind, status, score, progress) values
+             ($1, 1, 'anime', 'completed', 8, 24), ($1, 2, 'anime', 'watching', null, 3),
+             ($1, 3, 'manga', 'completed', 6, 50), ($1, 4, 'manga', 'dropped', null, 7)`,
+          [user],
+        );
+        await pool.query(
+          `insert into loot_box (user_id, day) values
+             ($1, '2026-12-20'), ($1, '2026-12-10'), ($1, '2026-12-09'), ($1, '2026-12-07')`,
+          [user],
+        );
+        await pool.query(
+          `insert into loot_character (user_id, day, slot, character_id, rarity, traded_at) values
+             ($1, '2026-12-20', 0, 1, 'headliner', now()), ($1, '2026-12-20', 1, 1, 'balcony', null),
+             ($1, '2026-12-20', 2, 2, 'balcony', null)`,
+          [user],
+        );
+      }
+    }
+
+    test("counts what someone did, without anyone else's", async () => {
+      await addHistory();
+      const { list, collection } = await passports.getBadgeFacts(
+        owner,
+        "everyone",
+      );
+      assert.deepEqual(list, {
+        episodes: 27,
+        chapters: 57,
+        animeCompleted: 1,
+        mangaCompleted: 1,
+        rated: 2,
+        averageScore: 7,
+      });
+      // The streak that's over and the traded headliner still count.
+      assert.deepEqual(collection, {
+        longestStreak: 3,
+        characters: 2,
+        headliners: 1,
+      });
+    });
+
+    test("someone who did nothing yet has zeros", async () => {
+      const facts = await passports.getBadgeFacts(owner, "everyone");
+      assert.deepEqual(facts, {
+        joinedAt: owner.joinedAt,
+        favoriteKinds: 0,
+        reviews: 0,
+        posts: 0,
+        friends: 0,
+        list: {
+          episodes: 0,
+          chapters: 0,
+          animeCompleted: 0,
+          mangaCompleted: 0,
+          rated: 0,
+          averageScore: null,
+        },
+        collection: { longestStreak: 0, characters: 0, headliners: 0 },
+      });
+    });
+
+    test("others don't get what's hidden, and the owner does", async () => {
+      await addHistory();
+      const look = async (
+        showList: boolean,
+        showCollection: boolean,
+        viewer: "owner" | "everyone",
+      ) => {
+        const { list, collection }: BadgeFacts = await passports.getBadgeFacts(
+          { ...owner, showList, showCollection },
+          viewer,
+        );
+        return [list !== null, collection !== null];
+      };
+      for (const showList of [true, false]) {
+        for (const showCollection of [true, false]) {
+          assert.deepEqual(await look(showList, showCollection, "everyone"), [
+            showList,
+            showCollection,
+          ]);
+          assert.deepEqual(await look(showList, showCollection, "owner"), [
+            true,
+            true,
+          ]);
+        }
+      }
+    });
+
+    test("only reviews, posts and friends that are there now count", async () => {
+      const facts = async () => {
+        const { reviews, posts, friends } = await passports.getBadgeFacts(
+          owner,
+          "everyone",
+        );
+        return { reviews, posts, friends };
+      };
+      for (const id of ["bob", "cat", "dan", "eve"]) await addUser(id);
+      await pool.query(
+        `insert into review (user_id, media_id, kind, body, removed_at) values
+           ('ann', 1, 'anime', 'x', null), ('ann', 2, 'anime', 'x', now()),
+           ('bob', 1, 'anime', 'x', null)`,
+      );
+      await pool.query(
+        `with topics as (
+           insert into topic (board, title, removed_at) values
+             ('anime', 'Open', null), ('anime', 'Removed', now())
+           returning id, title
+         )
+         insert into post (topic_id, user_id, body, removed_at)
+         select id, 'ann', 'x', removed from topics
+         cross join (values (null::timestamptz), (now())) as states (removed)`,
+      );
+      await friends.requestFriend("ann", "bob");
+      await friends.acceptFriend("bob", "ann");
+      await friends.requestFriend("cat", "ann");
+      await friends.acceptFriend("ann", "cat");
+      await friends.requestFriend("dan", "ann"); // Not answered yet.
+      await friends.requestFriend("eve", "bob");
+      await friends.acceptFriend("bob", "eve");
+      assert.deepEqual(await facts(), { reviews: 1, posts: 1, friends: 2 });
+      await friends.blockPerson("cat", "ann");
+      assert.equal((await facts()).friends, 1);
+      await deleteAccount("bob");
+      assert.deepEqual(await facts(), { reviews: 1, posts: 1, friends: 0 });
+    });
+
+    test("a deleted account takes its favorites with it", async () => {
+      await passports.saveProfile("ann", input());
+      await deleteAccount("ann");
+      const { rowCount } = await pool.query("select 1 from profile");
+      assert.equal(rowCount, 0);
+      const facts = await passports.getBadgeFacts(owner, "everyone");
+      assert.equal(facts.reviews, 0);
+    });
   });
 
   test("planning to watch never changes an entry with more in it", async () => {

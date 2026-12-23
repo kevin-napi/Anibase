@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  mergeFavorites,
   parseHandle,
   parsePicture,
   parseProfile,
@@ -24,7 +25,9 @@ test("a valid form becomes a profile", () => {
         name: "Spike  Spiegel",
         bio: "See you\r\n\r\n\r\n\r\nspace cowboy",
         picture: "character:1",
-        favorite: ["1", "5", "1", "nope", "-3", "21", "20", "30", "40"],
+        "favorite-anime": ["1", "5", "1", "no", "-3", "21", "20", "30", "40"],
+        "favorite-voices": ["95011", "1e99", "0"],
+        "favorite-before-anime": ["5", "7"],
         showList: "on",
       }),
     ),
@@ -33,7 +36,13 @@ test("a valid form becomes a profile", () => {
       name: "Spike Spiegel",
       bio: "See you\n\nspace cowboy",
       picture: { from: "character", id: 1 },
-      favorites: [1, 5, 21, 20, 30],
+      favorites: {
+        anime: [1, 5, 21, 20, 30],
+        manga: [],
+        characters: [],
+        voices: [95011],
+      },
+      favoritesBefore: { anime: [5, 7], manga: [], characters: [], voices: [] },
       showList: true,
       showCollection: false,
     },
@@ -66,4 +75,17 @@ test("pictures survive a round trip and default to an initial", () => {
   for (const bad of ["https://x.test/a.png", "character:0", null]) {
     assert.deepEqual(parsePicture(bad), { from: "initial" });
   }
+});
+
+test("a form keeps favorites that changed elsewhere since it was opened", () => {
+  // Nothing changed elsewhere: what's in the form counts, in its order.
+  assert.deepEqual(mergeFavorites([1, 2], [2, 3], [1, 2]), [2, 3]);
+  // Added and removed elsewhere, while the form didn't change.
+  assert.deepEqual(mergeFavorites([1, 2], [1, 2], [2, 4]), [2, 4]);
+  // Both at once.
+  assert.deepEqual(mergeFavorites([1, 2], [3, 1, 2], [1, 4]), [3, 1, 4]);
+  // The same one in both places.
+  assert.deepEqual(mergeFavorites([], [7], [7]), [7]);
+  // Never more than five.
+  assert.deepEqual(mergeFavorites([], [1, 2, 3, 4], [8, 9]), [1, 2, 3, 4, 8]);
 });

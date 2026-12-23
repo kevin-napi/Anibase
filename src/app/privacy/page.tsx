@@ -54,9 +54,9 @@ export default function PrivacyPage() {
             until you delete your account.
           </li>
           <li>
-            <b>What you add:</b> your lists, ratings, reviews, profile, friends,
-            people you blocked, forum posts, pictures, votes, messages, reports,
-            daily boxes and settings.
+            <b>What you add:</b> your lists, ratings, reviews, profile,
+            favorites, friends, people you blocked, forum posts, pictures,
+            votes, messages, reports, daily boxes and settings.
           </li>
           <li>
             <b>If you run a Discord server with our bot:</b> the ids of the
@@ -86,6 +86,15 @@ export default function PrivacyPage() {
             </Link>
             . Your reviews show your rating and progress for that title either
             way.
+          </li>
+          <li>
+            <b>Also everyone:</b> the month you joined, and the stamps on your
+            profile. Some say how much you did here, such as that you have 5
+            friends, but not who they are, or that you wrote 10 reviews. If you
+            hide your list or your characters, the stamps for your list, or for
+            your characters and daily boxes, are hidden with them. We don&apos;t
+            save stamps: the site works them out when someone opens your
+            profile.
           </li>
           <li>
             <b>Your friends:</b> the messages you write to them. They can still

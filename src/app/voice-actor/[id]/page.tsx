@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { FavoritePanel, FavoriteSpace } from "@/components/favorite-panel";
 import { LoadError } from "@/components/load-error";
 import { PEOPLE_GRID, PersonCard } from "@/components/people-search";
 import { PersonSkeleton, PersonTicket } from "@/components/person-ticket";
@@ -41,7 +42,15 @@ async function VoiceActor({ params }: Pick<Props, "params">) {
 
   return (
     <article>
-      <PersonTicket person={actor} facts={[actor.language]} />
+      <PersonTicket person={actor} facts={[actor.language]}>
+        {actor.isVoiceActor && (
+          <div className="mt-auto pt-5">
+            <Suspense fallback={<FavoriteSpace />}>
+              <FavoritePanel kind="voices" id={id} name={actor.name} />
+            </Suspense>
+          </div>
+        )}
+      </PersonTicket>
       <p className="mt-8 max-w-prose leading-relaxed whitespace-pre-line">
         {plainDescription(actor.description) || "No biography yet."}
       </p>

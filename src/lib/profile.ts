@@ -1,6 +1,26 @@
 import { isMediaId } from "./list.ts";
 import { cleanText } from "./text.ts";
 
+/** What people can have favorites of, in the order they're chosen. */
+export const FAVORITE_KINDS = [
+  "anime",
+  "manga",
+  "characters",
+  "voices",
+] as const;
+export type FavoriteKind = (typeof FAVORITE_KINDS)[number];
+
+export const FAVORITE_NAMES: Record<FavoriteKind, string> = {
+  anime: "anime",
+  manga: "manga",
+  characters: "characters",
+  voices: "voice actors",
+};
+
+/** AniList ids of each kind, best first. */
+export type Favorites = Record<FavoriteKind, number[]>;
+
+/** Of each kind. */
 export const MAX_FAVORITES = 5;
 export const MAX_BIO = 300;
 export const MAX_NAME = 30;
@@ -10,8 +30,7 @@ export type Profile = {
   name: string;
   bio: string;
   picture: Picture;
-  /** Anime ids, best first. */
-  favorites: number[];
+  favorites: Favorites;
   showList: boolean;
   showCollection: boolean;
 };
@@ -44,6 +63,35 @@ export function parseHandle(value: unknown): string | null {
   return HANDLE.test(handle) ? handle : null;
 }
 
+export function isFavoriteKind(value: unknown): value is FavoriteKind {
+  return FAVORITE_KINDS.some((kind) => kind === value);
+}
+
+/** Makes the same thing for every kind of favorite. */
+export const eachKind = <T>(make: (kind: FavoriteKind) => T) =>
+  Object.fromEntries(
+    FAVORITE_KINDS.map((kind) => [kind, make(kind)]),
+  ) as Record<FavoriteKind, T>;
+
+/**
+ * Favorites can change while a form with them is open, by the button on a
+ * character's page. Keeps those changes as well as the ones made in the form.
+ */
+export function mergeFavorites(
+  /** What the form started with. */
+  before: number[],
+  chosen: number[],
+  saved: number[],
+): number[] {
+  const kept = chosen.filter(
+    (id) => !before.includes(id) || saved.includes(id),
+  );
+  const added = saved.filter(
+    (id) => !before.includes(id) && !chosen.includes(id),
+  );
+  return [...kept, ...added].slice(0, MAX_FAVORITES);
+}
+
 export function parsePicture(value: unknown): Picture {
   if (value === "login") return { from: "login" };
   const id = Number(/^character:(\d+)$/.exec(String(value))?.[1]);
@@ -56,8 +104,18 @@ export function pictureValue(picture: Picture): string {
     : picture.from;
 }
 
+const parseFavorites = (form: FormData, field: string): Favorites =>
+  eachKind((kind) =>
+    [...new Set(form.getAll(`${field}-${kind}`).map(Number))]
+      .filter(isMediaId) // All of AniList's ids look the same.
+      .slice(0, MAX_FAVORITES),
+  );
+
+/** A submitted profile, and the favorites it had when the form was opened. */
+export type ProfileInput = Profile & { favoritesBefore: Favorites };
+
 /** Checks a submitted profile form. */
-export function parseProfile(form: FormData): Profile | { error: string } {
+export function parseProfile(form: FormData): ProfileInput | { error: string } {
   const handle = parseHandle(form.get("handle"));
   if (!handle) {
     return {
@@ -75,15 +133,13 @@ export function parseProfile(form: FormData): Profile | { error: string } {
   if ([...bio].length > MAX_BIO) {
     return { error: `Keep your description to ${MAX_BIO} characters.` };
   }
-  const favorites = [...new Set(form.getAll("favorite").map(Number))].filter(
-    isMediaId,
-  );
   return {
     handle,
     name: name || handle,
     bio,
     picture: parsePicture(form.get("picture")),
-    favorites: favorites.slice(0, MAX_FAVORITES),
+    favorites: parseFavorites(form, "favorite"),
+    favoritesBefore: parseFavorites(form, "favorite-before"),
     showList: form.get("showList") === "on",
     showCollection: form.get("showCollection") === "on",
   };

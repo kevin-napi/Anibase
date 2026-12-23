@@ -1,9 +1,23 @@
 "use client";
 
 import Image from "next/image";
-import { startTransition, useActionState, type FormEvent } from "react";
-import { MAX_BIO, MAX_NAME, pictureValue, type Profile } from "@/lib/profile";
-import { updateProfile, type AnimeOption } from "@/lib/profile-actions";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  type FormEvent,
+} from "react";
+import {
+  FAVORITE_KINDS,
+  MAX_BIO,
+  MAX_FAVORITES,
+  MAX_NAME,
+  pictureValue,
+  type FavoriteKind,
+  type Profile,
+} from "@/lib/profile";
+import { updateProfile, type FavoriteOption } from "@/lib/profile-actions";
 import { FavoritesPicker } from "./favorites-picker";
 
 const FIELD =
@@ -11,7 +25,8 @@ const FIELD =
 
 type Props = {
   profile: Profile | null;
-  favorites: AnimeOption[];
+  /** Those that AniList still has. */
+  favorites: Record<FavoriteKind, FavoriteOption[]>;
   loginImage: string | null;
   /** Characters that can be used as a picture. */
   characters: { id: number; name: string; image: string }[];
@@ -27,6 +42,14 @@ export function ProfileForm({
     error: "",
   });
   const picture = pictureValue(profile?.picture ?? { from: "initial" });
+
+  // Next.js looks for the part that a link points to before this has loaded.
+  const favoritesSection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (location.hash === "#favorites") {
+      favoritesSection.current?.scrollIntoView();
+    }
+  }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     // Submitting through the action attribute would clear the fields on errors.
@@ -115,16 +138,32 @@ export function ProfileForm({
         </div>
       </fieldset>
 
-      <FavoritesPicker initial={favorites} />
+      <section id="favorites" ref={favoritesSection} className="scroll-mt-6">
+        <h2 className="font-display text-2xl font-bold">Favorites</h2>
+        <p className="mt-1 text-sm text-muted">
+          Up to {MAX_FAVORITES} of each, best first. The banner of your first
+          anime goes at the top of your profile.
+        </p>
+        <div className="mt-5 space-y-8">
+          {FAVORITE_KINDS.map((kind) => (
+            <FavoritesPicker
+              key={kind}
+              kind={kind}
+              saved={favorites[kind]}
+              savedIds={profile?.favorites[kind] ?? []}
+            />
+          ))}
+        </div>
+      </section>
 
       <fieldset className="space-y-3">
         <legend className="mb-3 font-semibold">Show on your profile</legend>
         <Checkbox name="showList" isOn={profile?.showList ?? true}>
-          Your anime and manga lists, with ratings and progress, and how similar
-          they are to a visitor&apos;s
+          Your anime and manga lists, with ratings and progress, the stamps you
+          got for them, and how similar they are to a visitor&apos;s
         </Checkbox>
         <Checkbox name="showCollection" isOn={profile?.showCollection ?? true}>
-          Your character collection
+          Your character collection, and the stamps for it and your daily boxes
         </Checkbox>
       </fieldset>
 

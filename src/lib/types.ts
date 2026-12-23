@@ -130,6 +130,8 @@ export type VoiceActorDetail = Person & {
   nativeName: string | null;
   description: string | null;
   language: string | null;
+  /** AniList has directors and authors among its staff as well. */
+  isVoiceActor: boolean;
   favourites: number;
   /** The characters they voice, most popular first. */
   roles: (Person & { series: Title })[];

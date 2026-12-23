@@ -41,8 +41,9 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 5. **More to browse:** manga, characters and voice actors (done)
 6. **Seasonal calendar:** what airs on which day, and what's coming in the next
    four seasons (done)
-7. **Public profiles:** change your picture and description, pick your top 5
-   favorite anime, and show off your list and character collection (done)
+7. **Public profiles:** a passport with your picture, description and stamps,
+   your top 5 favorite anime, manga, characters and voice actors, your list and
+   your character collection (done)
 8. **Reviews:** one per person for each anime or manga, signed with their
    public profile; others can report them to moderators (done)
 9. **Friends:** add each other from profiles or by username, with a similarity
@@ -63,8 +64,6 @@ Ideas for later, in no order:
 - A private contact address on the privacy page (`src/app/privacy/page.tsx`),
   which only points to the public feedback board for now
 - Posts from X shown on the site
-- A better profile page, maybe with badges
-- Favorite characters and voice actors
 - Shasho on the site too, as a bot that sends new users a welcome message
 
 ### Shasho, the Discord bot
@@ -115,6 +114,23 @@ AniList counts every list in a request towards its 30 a minute. The rows of
 the characters as 1 a day for both. "Surprise me" chooses from 100 to 200
 well-rated titles, but only 12 anime and 12 manga within an hour, so that
 clicking on and on can't use up the limit.
+
+### Stamps
+
+The badges on profiles are called stamps, as they're in a passport. They aren't
+stored anywhere: `src/lib/badges.ts` has the rules, and `getBadgeFacts` in
+`src/lib/passport-data.ts` counts what they need when a page is shown. They give
+nothing, so cheating gains nothing.
+
+- **To add or change one:** edit `BADGES` in `src/lib/badges.ts`, easiest first.
+  An entry has the texts, the goal, what it counts, and its look: a shape, an ink
+  from `src/app/globals.css` and a line drawing of 24 by 24.
+- **To count something new:** add it to `BadgeFacts` and `getBadgeFacts`. If
+  people can hide it, it belongs in `list` or `collection`, and the badge needs
+  the matching `from`. Then others see neither the stamp nor whether it's earned.
+- **What can be lost:** streaks count the longest one ever, and traded cards still
+  count. The rest follows what's there now, such as friends and reviews, without
+  what moderators removed.
 
 ### Testing boxes
 

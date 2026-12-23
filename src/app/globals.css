@@ -241,6 +241,69 @@ body {
   mask: radial-gradient(circle 8px at 0 70%, #0000 95%, #000);
 }
 
+/*
+ * Inks for the stamps in a passport. Their names are written in them on a
+ * panel, by day and by night: a test checks that they can be read.
+ */
+[data-ink="teal"] {
+  --ink: light-dark(#0b6e6a, #6fd6cf);
+}
+[data-ink="blue"] {
+  --ink: light-dark(#1d5fa8, #8cc4ff);
+}
+[data-ink="green"] {
+  --ink: light-dark(#2f6b2c, #9bd98a);
+}
+[data-ink="orange"] {
+  --ink: light-dark(#a84a10, #ffb076);
+}
+[data-ink="pink"] {
+  --ink: light-dark(#b02a66, #ff9fc6);
+}
+[data-ink="purple"] {
+  --ink: light-dark(#6a3fa8, #c9a9ff);
+}
+[data-ink="red"] {
+  --ink: light-dark(#b3292e, #ff9c98);
+}
+[data-ink="gold"] {
+  --ink: light-dark(#80590a, #ffd44f);
+}
+
+/* Fine lines on a passport's pages, against forgery. */
+.passport-page {
+  --fine: color-mix(in oklab, var(--color-line) 32%, #0000);
+  background:
+    repeating-radial-gradient(
+      ellipse 130% 75% at 15% 115%,
+      #0000 0 13px,
+      var(--fine) 13px 14px
+    ),
+    repeating-radial-gradient(
+      ellipse 120% 80% at 95% -10%,
+      #0000 0 15px,
+      var(--fine) 15px 16px
+    ),
+    var(--color-panel);
+}
+/* The shade where the pages meet: beside each other, or one below the other. */
+.passport-fold::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1.5rem;
+  background: linear-gradient(to top, rgb(15 47 71 / 0.12), #0000);
+  pointer-events: none;
+}
+@media (width >= 64rem) {
+  .passport-fold::after {
+    inset: 0 0 0 auto;
+    width: 3rem;
+    height: auto;
+    background: linear-gradient(to left, rgb(15 47 71 / 0.16), #0000);
+  }
+}
+
 /* A flat shadow, like one sheet of paper lying on another. */
 @utility paper-shadow {
   filter: drop-shadow(0 3px 0 var(--color-line));

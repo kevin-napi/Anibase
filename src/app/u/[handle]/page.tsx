@@ -5,17 +5,28 @@ import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
-import { Avatar } from "@/components/avatar";
 import { CharacterCard } from "@/components/character-card";
+import {
+  CoverRow,
+  FavoriteRows,
+  TravelPhotos,
+  VoiceRow,
+} from "@/components/favorite-rows";
 import { BlockButton, FriendButtons } from "@/components/friend-buttons";
 import { ModeratorBadge } from "@/components/moderator-badge";
+import { MachineZone, Passport, PassportPhoto } from "@/components/passport";
 import { ReportButton } from "@/components/report-button";
 import { ReviewTicket } from "@/components/review-ticket";
 import { SimilarityBar } from "@/components/similarity-bar";
-import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
+import { StampRow } from "@/components/stamps";
 import { accentStyle } from "@/lib/accent";
-import { getMediaByIds } from "@/lib/anilist";
+import {
+  getKnownCharacters,
+  getMediaByIds,
+  getVoicesByIds,
+} from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
+import { BADGES, badgeStates } from "@/lib/badges";
 import { getFriendship, getOverlaps } from "@/lib/friend-data";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength, STATUS_LABELS } from "@/lib/list";
@@ -23,16 +34,20 @@ import { conversationHref } from "@/lib/messages";
 import { sendReport } from "@/lib/review-actions";
 import { isModerator } from "@/lib/report-data";
 import { getReviewsBy } from "@/lib/review-data";
-import { getCollectionCounts, getCollectionPage } from "@/lib/loot-data";
-import { parseHandle } from "@/lib/profile";
+import { getCollectionCounts, getOwned } from "@/lib/loot-data";
+import { getBadgeFacts, type ListStats } from "@/lib/passport-data";
 import {
-  getListStats,
+  FAVORITE_KINDS,
+  FAVORITE_NAMES,
+  parseHandle,
+  type FavoriteKind,
+} from "@/lib/profile";
+import {
   getOwnProfile,
   getProfileByHandle,
   getRecentEntries,
-  pictureUrl,
-  type ListStats,
 } from "@/lib/profile-data";
+import type { MediaKind } from "@/lib/types";
 
 type Props = PageProps<"/u/[handle]">;
 
@@ -67,13 +82,13 @@ export default function ProfilePage({ params }: Props) {
 }
 
 /** Keeps the rest of a profile visible when AniList is down. */
-async function orElse<T>(load: Promise<T>, fallback: T): Promise<T> {
+async function orNull<T>(load: Promise<T>): Promise<T | null> {
   try {
     return await load;
   } catch (error) {
     unstable_rethrow(error); // Next.js signals prerendering with errors.
     console.error(error);
-    return fallback;
+    return null;
   }
 }
 
@@ -84,12 +99,14 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   if (!profile) notFound();
 
   const { userId, name, bio, favorites, showList, showCollection } = profile;
-  const [viewer, stats, recent, counts, reviews, isProfileOfModerator] =
+  const [viewer, facts, recent, counts, owned, reviews, isProfileOfModerator] =
     await Promise.all([
       getCurrentUser(),
-      showList ? getListStats(userId) : null,
+      // Owners see their page like everyone else does.
+      getBadgeFacts(profile, "everyone"),
       showList ? getRecentEntries(userId, RECENT) : [],
       showCollection ? getCollectionCounts(userId) : null,
+      showCollection ? getOwned(userId, BEST_CARDS) : [],
       getReviewsBy(userId, REVIEWS),
       isModerator(userId),
     ]);
@@ -102,23 +119,58 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
     visitor !== null && isModerator(visitor.id),
   ]);
   const overlap = overlaps?.get(userId);
-  const ids = [
-    ...new Set([
-      ...favorites,
-      ...[...recent, ...reviews].map((item) => item.mediaId),
-    ]),
+
+  // Three lists from AniList at most, whatever there is to show.
+  const pictureId =
+    profile.picture.from === "character" ? profile.picture.id : null;
+  const mediaIds = [
+    ...favorites.anime,
+    ...favorites.manga,
+    ...[...recent, ...reviews].map((item) => item.mediaId),
   ];
-  const [anime, picture, cards] = await Promise.all([
-    orElse(getMediaByIds(ids), new Map()),
-    orElse(pictureUrl(profile.picture, profile.loginImage), null),
-    showCollection ? orElse(getCollectionPage(userId, 1), []) : [],
+  const characterIds = [
+    ...(pictureId ? [pictureId] : []),
+    ...favorites.characters,
+    ...owned.map((card) => card.characterId),
+  ];
+  const [media, characters, voices] = await Promise.all([
+    orNull(getMediaByIds([...new Set(mediaIds)])),
+    orNull(getKnownCharacters([...new Set(characterIds)])),
+    orNull(getVoicesByIds(favorites.voices)),
   ]);
-  const top = favorites.flatMap((id) => anime.get(id) ?? []);
+  const isOffline = !media || !characters || !voices;
+  const picture = pictureId
+    ? (characters?.get(pictureId)?.image ?? null)
+    : profile.loginImage;
+  const ofKind = (kind: MediaKind) =>
+    favorites[kind].flatMap((id) => {
+      const item = media?.get(id);
+      return item?.type === kind.toUpperCase() ? [item] : [];
+    });
+  const topAnime = ofKind("anime");
+  const topManga = ofKind("manga");
+  const companions = favorites.characters.flatMap(
+    (id) => characters?.get(id) ?? [],
+  );
+  const topVoices = favorites.voices.flatMap((id) => voices?.get(id) ?? []);
+  const cards = owned.flatMap(({ characterId, rarity, copies }) => {
+    const found = characters?.get(characterId);
+    if (!found?.image || !found.series) return [];
+    const { id, image, series } = found;
+    return [{ id, name: found.name, image, series, rarity, copies }];
+  });
   const collected = Object.values(counts ?? {}).reduce((a, b) => a + b, 0);
-  const banner = top[0]?.bannerImage;
+  const missing = FAVORITE_KINDS.filter((kind) => favorites[kind].length === 0);
+  const isBare =
+    missing.length === FAVORITE_KINDS.length &&
+    recent.length + reviews.length + collected === 0;
+  const banner = topAnime[0]?.bannerImage;
+  const earned = badgeStates(facts).flatMap(({ badge, status }) =>
+    status === "earned" ? [badge] : [],
+  );
 
   return (
-    <article style={accentStyle(top[0]?.coverImage.color ?? null)}>
+    <article style={accentStyle(topAnime[0]?.coverImage.color ?? null)}>
       <div className={`relative bg-sky ${banner ? "h-48 sm:h-72" : "h-28"}`}>
         {banner && (
           <Image
@@ -132,20 +184,25 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
         )}
       </div>
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className={`${TICKET} -mt-16`}>
-          <TicketBody>
-            <div className="flex min-w-0 flex-1 flex-col gap-5 p-5 sm:flex-row sm:p-8">
-              <Avatar name={name} image={picture} size={128} />
-              <div className="min-w-0 flex-1">
-                <h1 className="font-display text-3xl leading-tight font-extrabold wrap-anywhere sm:text-5xl">
-                  {name}
-                </h1>
-                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
-                  @{profile.handle}
-                  {isProfileOfModerator && <ModeratorBadge />}
-                </p>
+        <div className={`relative ${banner ? "-mt-16 sm:-mt-28" : "-mt-16"}`}>
+          <Passport
+            left={
+              <>
+                <div className="flex gap-4 sm:gap-6">
+                  <PassportPhoto name={name} image={picture} />
+                  <div className="min-w-0 flex-1">
+                    <h1 className="font-display text-2xl leading-tight font-extrabold wrap-anywhere sm:text-4xl xl:text-5xl">
+                      {name}
+                    </h1>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
+                      <span className="wrap-anywhere">@{profile.handle}</span>
+                      {isProfileOfModerator && <ModeratorBadge />}
+                    </p>
+                  </div>
+                </div>
+                {facts.list && <Numbers stats={facts.list} />}
                 {bio && (
-                  <p className="mt-4 max-w-prose whitespace-pre-line wrap-anywhere">
+                  <p className="mt-5 max-w-prose whitespace-pre-line wrap-anywhere">
                     {bio}
                   </p>
                 )}
@@ -219,96 +276,79 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     </div>
                   )}
                 </div>
-              </div>
-            </div>
-          </TicketBody>
-          <TicketStub
-            stub={
-              stats
-                ? progressStub(stats)
-                : { top: "Anistub", main: "Fan", bottom: "" }
+                <MachineZone
+                  name={name}
+                  handle={profile.handle}
+                  joinedAt={profile.joinedAt}
+                />
+              </>
             }
-            className="lg:w-44"
+            right={
+              <section>
+                <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 className="font-display text-2xl font-bold">Stamps</h2>
+                  <Link
+                    href={`/u/${profile.handle}/stamps`}
+                    className="font-semibold underline hover:text-accent-ink"
+                  >
+                    See all {BADGES.length}
+                    <span className="sr-only"> stamps</span>
+                  </Link>
+                </div>
+                <StampRow badges={earned.toReversed()} />
+                {earned.length === 0 && (
+                  <p className="mt-5 text-muted">No stamps yet.</p>
+                )}
+              </section>
+            }
           />
         </div>
 
-        {(stats || counts) && (
-          <dl className="mt-8 flex flex-wrap gap-x-12 gap-y-4">
-            {stats && (
-              <>
-                <Stat label="Anime completed" value={stats.animeCompleted} />
-                {stats.chapters > 0 && (
-                  <>
-                    <Stat
-                      label="Manga completed"
-                      value={stats.mangaCompleted}
-                    />
-                    <Stat
-                      label="Chapters read"
-                      value={stats.chapters.toLocaleString("en-US")}
-                    />
-                  </>
-                )}
-                <Stat
-                  label="Average rating"
-                  value={stats.averageScore?.toFixed(1) ?? "None yet"}
-                />
-              </>
-            )}
-            {counts && <Stat label="Characters collected" value={collected} />}
-          </dl>
+        {isOffline && (
+          <p className="mt-8 text-muted">
+            AniList, where our pictures come from, isn&apos;t responding, so
+            parts of this page are missing for now.
+          </p>
+        )}
+        {isOwn && missing.length > 0 && <FavoritesHint missing={missing} />}
+        {!isOwn && isBare && (
+          <p className="mt-10 text-center text-muted">
+            The rest of this trip is still ahead. Come back later for more.
+          </p>
         )}
 
-        {top.length > 0 && (
-          <section className="mt-12">
-            <h2 className="mb-5 font-display text-2xl font-bold">
-              Favorite anime
-            </h2>
-            <ol className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
-              {top.map((item, index) => (
-                <li key={item.id} className="relative">
-                  <AnimeCard anime={item} />
-                  <span
-                    aria-hidden
-                    className="pointer-events-none absolute -top-2 -left-2 grid size-12 -rotate-6 place-items-center bg-sun font-display text-2xl font-black text-ink [clip-path:polygon(6%_4%,94%_0,100%_90%,10%_100%,0_52%)]"
-                  >
-                    {index + 1}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
+        <FavoriteRows>
+          {companions.length > 0 && <TravelPhotos characters={companions} />}
+          {topVoices.length > 0 && <VoiceRow voices={topVoices} />}
+          {topAnime.length > 0 && <CoverRow kind="anime" media={topAnime} />}
+          {topManga.length > 0 && <CoverRow kind="manga" media={topManga} />}
+        </FavoriteRows>
 
-        {showList && (
+        {media && recent.length > 0 && (
           <section className="mt-14">
             <h2 className="mb-5 font-display text-2xl font-bold">
               Recently updated
             </h2>
-            {recent.length === 0 ? (
-              <p className="text-muted">Nothing on their list yet.</p>
-            ) : (
-              <div className={CARD_GRID}>
-                {recent.flatMap(({ kind, mediaId, status, score }) => {
-                  const item = anime.get(mediaId);
-                  if (!item) return [];
-                  const meta = [
-                    STATUS_LABELS[kind][status],
-                    score && `rated ${score}`,
-                  ]
-                    .filter(Boolean)
-                    .join(", ");
-                  return (
-                    <AnimeCard
-                      key={mediaId}
-                      kind={kind}
-                      anime={item}
-                      meta={meta}
-                    />
-                  );
-                })}
-              </div>
-            )}
+            <div className={CARD_GRID}>
+              {recent.flatMap(({ kind, mediaId, status, score }) => {
+                const item = media.get(mediaId);
+                if (!item) return [];
+                const meta = [
+                  STATUS_LABELS[kind][status],
+                  score && `rated ${score}`,
+                ]
+                  .filter(Boolean)
+                  .join(", ");
+                return (
+                  <AnimeCard
+                    key={mediaId}
+                    kind={kind}
+                    anime={item}
+                    meta={meta}
+                  />
+                );
+              })}
+            </div>
           </section>
         )}
 
@@ -320,7 +360,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
             <ul className="space-y-5">
               {reviews.map((review) => {
                 const { kind, mediaId } = review;
-                const item = anime.get(mediaId);
+                const item = media?.get(mediaId);
                 return (
                   <ReviewTicket
                     key={mediaId}
@@ -356,22 +396,21 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
           </section>
         )}
 
-        {showCollection && (
+        {characters && collected > 0 && (
           <section className="mt-14">
             <h2 className="mb-5 font-display text-2xl font-bold">
               Rarest characters
+              <span className="ml-3 font-sans text-base font-normal text-muted">
+                {collected.toLocaleString("en-US")} collected
+              </span>
             </h2>
-            {collected === 0 ? (
-              <p className="text-muted">No characters collected yet.</p>
-            ) : (
-              <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-                {cards.slice(0, BEST_CARDS).map(({ copies, ...card }) => (
-                  <li key={card.id}>
-                    <CharacterCard card={card} copies={copies} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {cards.map(({ copies, ...card }) => (
+                <li key={card.id}>
+                  <CharacterCard card={card} copies={copies} />
+                </li>
+              ))}
+            </ul>
           </section>
         )}
       </div>
@@ -379,23 +418,47 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   );
 }
 
-/** Episodes, or chapters for someone who only reads. */
-function progressStub({ episodes, chapters }: ListStats) {
-  const reads = episodes === 0 && chapters > 0;
-  const total = reads ? chapters : episodes;
-  const unit = reads ? "chapter" : "episode";
-  return {
-    top: reads ? "Read" : "Watched",
-    main: total.toLocaleString("en-US"),
-    bottom: total === 1 ? unit : `${unit}s`,
-  };
+function Numbers({ stats }: { stats: ListStats }) {
+  const numbers = [
+    ["Episodes watched", stats.episodes],
+    ["Anime finished", stats.animeCompleted],
+    ["Chapters read", stats.chapters],
+    ["Average rating", stats.averageScore?.toFixed(1) ?? "None yet"],
+  ] as const;
+  return (
+    <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 border-y border-line py-4 sm:grid-cols-4">
+      {numbers.map(([label, value]) => (
+        <div key={label} className="flex flex-col-reverse justify-end">
+          <dt className="text-xs text-muted">{label}</dt>
+          <dd className="font-display text-xl leading-tight font-extrabold">
+            {value.toLocaleString("en-US")}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
-function Stat({ label, value }: { label: string; value: string | number }) {
+// British lists have no comma before "and", like the rest of the site.
+const list = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** Only for whose page it is. */
+function FavoritesHint({ missing }: { missing: FavoriteKind[] }) {
+  const isAll = missing.length === FAVORITE_KINDS.length;
   return (
-    <div>
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className="font-display text-2xl font-extrabold">{value}</dd>
+    <div className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg border-2 border-dashed border-line px-5 py-4">
+      <p className="max-w-prose">
+        <b className="font-display text-lg">
+          {isAll ? "Who are you traveling with?" : "There's room for more."}
+        </b>
+        <br />
+        Add your favorite{" "}
+        {list.format(missing.map((kind) => FAVORITE_NAMES[kind]))}. Only you see
+        this.
+      </p>
+      <Link href="/account/profile#favorites" className={BUTTON}>
+        Add favorites
+      </Link>
     </div>
   );
 }

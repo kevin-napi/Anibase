@@ -1,25 +1,61 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useTransition } from "react";
-import { MAX_FAVORITES } from "@/lib/profile";
-import { findAnime, type AnimeOption } from "@/lib/profile-actions";
+import { useRef, useState, useTransition } from "react";
+import {
+  FAVORITE_NAMES,
+  MAX_FAVORITES,
+  mergeFavorites,
+  type FavoriteKind,
+} from "@/lib/profile";
+import { findFavorites, type FavoriteOption } from "@/lib/profile-actions";
 
 const SMALL_BUTTON =
   "rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-40";
 
-/** Search for anime and put up to five in order. */
-export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
-  const [chosen, setChosen] = useState(initial);
+const ONE: Record<FavoriteKind, string> = {
+  anime: "an anime",
+  manga: "a manga",
+  characters: "a character",
+  voices: "a voice actor",
+};
+
+type Props = {
+  kind: FavoriteKind;
+  saved: FavoriteOption[];
+  /** Also the ones that AniList doesn't have any more. Saving drops those. */
+  savedIds: number[];
+};
+
+/** Search for favorites of one kind and put up to five in order. */
+export function FavoritesPicker({ kind, saved, savedIds }: Props) {
+  const [chosen, setChosen] = useState(saved);
+  const [before, setBefore] = useState(savedIds);
   const [query, setQuery] = useState("");
-  const [options, setOptions] = useState<AnimeOption[]>([]);
+  const [options, setOptions] = useState<FavoriteOption[]>([]);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
+  const list = useRef<HTMLOListElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const isFull = chosen.length >= MAX_FAVORITES;
+  const name = `favorite ${FAVORITE_NAMES[kind]}`;
+
+  // This page stays around, hidden, while people visit others. If they changed
+  // a favorite there, that goes together with what they were doing here.
+  if (before.join() !== savedIds.join()) {
+    const known = new Map([...chosen, ...saved].map((item) => [item.id, item]));
+    const ids = mergeFavorites(
+      before,
+      chosen.map(({ id }) => id),
+      savedIds,
+    );
+    setBefore(savedIds);
+    setChosen(ids.flatMap((id) => known.get(id) ?? []));
+  }
 
   function search() {
     startTransition(async () => {
-      const result = await findAnime(query).catch(() => ({
+      const result = await findFavorites(kind, query).catch(() => ({
         error: "We couldn't reach Anistub. Check your connection.",
       }));
       const found = "options" in result ? result.options : [];
@@ -28,50 +64,75 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
         "error" in result
           ? result.error
           : found.length === 0
-            ? "No anime match that title."
+            ? "Nothing matches that name."
             : "",
       );
     });
+  }
+
+  function add(item: FavoriteOption) {
+    setChosen([...chosen, item]);
+    setMessage(`Added ${item.name}. Save your profile to keep it.`);
+    // The button that was used is gone, and so is the field once it's full.
+    if (chosen.length + 1 < MAX_FAVORITES) field.current?.focus();
+    else list.current?.focus();
+  }
+
+  function remove(item: FavoriteOption) {
+    setChosen(chosen.filter(({ id }) => id !== item.id));
+    setMessage(`Removed ${item.name}.`);
+    list.current?.focus();
   }
 
   function moveUp(index: number) {
     const next = [...chosen];
     [next[index - 1], next[index]] = [next[index], next[index - 1]];
     setChosen(next);
+    setMessage(`${chosen[index].name} is now number ${index}.`);
+    if (index === 1) list.current?.focus(); // Its button is switched off now.
   }
 
   return (
-    <fieldset>
-      <legend className="font-semibold">
-        Top {MAX_FAVORITES} favorite anime
-      </legend>
-      <ol className="mt-3 space-y-2">
-        {chosen.map((anime, index) => (
+    // Without min-w-0, a fieldset gets as wide as its longest name.
+    <fieldset className="min-w-0">
+      <legend className="font-semibold first-letter:uppercase">{name}</legend>
+      {before.map((id) => (
+        <input
+          key={id}
+          type="hidden"
+          name={`favorite-before-${kind}`}
+          value={id}
+        />
+      ))}
+      <ol
+        ref={list}
+        tabIndex={-1}
+        aria-label={`Your ${name}`}
+        className="mt-3 space-y-2 empty:mt-0"
+      >
+        {chosen.map((item, index) => (
           <li
-            key={anime.id}
+            key={item.id}
             className="flex items-center gap-3 rounded-lg bg-panel p-2 pr-3"
           >
-            <input type="hidden" name="favorite" value={anime.id} />
+            <input type="hidden" name={`favorite-${kind}`} value={item.id} />
             <span className="w-6 text-center font-display text-xl font-extrabold text-accent-ink">
               {index + 1}
             </span>
-            <Cover image={anime.image} />
-            <span className="line-clamp-2 min-w-0 flex-1">{anime.title}</span>
+            <Option item={item} />
             <button
               type="button"
               disabled={index === 0}
               onClick={() => moveUp(index)}
-              aria-label={`Move ${anime.title} up`}
+              aria-label={`Move ${item.name} up`}
               className={SMALL_BUTTON}
             >
               Up
             </button>
             <button
               type="button"
-              onClick={() =>
-                setChosen(chosen.filter((item) => item.id !== anime.id))
-              }
-              aria-label={`Remove ${anime.title}`}
+              onClick={() => remove(item)}
+              aria-label={`Remove ${item.name}`}
               className={SMALL_BUTTON}
             >
               Remove
@@ -87,6 +148,7 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
         <>
           <div className="mt-3 flex gap-3">
             <input
+              ref={field}
               type="search"
               value={query}
               maxLength={100}
@@ -94,10 +156,10 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
                 event.preventDefault(); // Don't submit the whole form.
-                search();
+                if (query.trim() && !isPending) search();
               }}
-              aria-label="Find a favorite anime"
-              placeholder="Find an anime"
+              aria-label={`Find ${ONE[kind]}`}
+              placeholder={`Find ${ONE[kind]}`}
               className="min-w-0 flex-1 rounded-md border border-line bg-panel px-3 py-2 placeholder:text-muted"
             />
             <button
@@ -106,24 +168,21 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
               onClick={search}
               className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-40"
             >
-              Find
+              Find<span className="sr-only"> {ONE[kind]}</span>
             </button>
           </div>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          <ul className="mt-3 grid gap-2 empty:mt-0 sm:grid-cols-2">
             {options
               .filter(({ id }) => !chosen.some((item) => item.id === id))
-              .map((anime) => (
-                <li key={anime.id}>
+              .map((item) => (
+                <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setChosen([...chosen, anime])}
-                    className="flex w-full items-center gap-3 rounded-lg border border-line p-2 text-left hover:border-accent"
+                    onClick={() => add(item)}
+                    className="flex w-full items-center gap-3 rounded-lg border border-line p-2 text-left text-sm hover:border-accent"
                   >
-                    <Cover image={anime.image} />
-                    <span className="line-clamp-2 min-w-0 flex-1 text-sm">
-                      {anime.title}
-                    </span>
-                    <span className="pr-2 text-sm font-semibold text-accent-ink">
+                    <Option item={item} />
+                    <span className="pr-2 font-semibold text-accent-ink">
                       Add
                     </span>
                   </button>
@@ -139,12 +198,26 @@ export function FavoritesPicker({ initial }: { initial: AnimeOption[] }) {
   );
 }
 
-function Cover({ image }: { image: string | null }) {
+function Option({ item: { name, note, image } }: { item: FavoriteOption }) {
   return (
-    <span className="relative h-14 w-10 shrink-0 overflow-hidden rounded bg-line">
-      {image && (
-        <Image src={image} alt="" fill sizes="40px" className="object-cover" />
-      )}
-    </span>
+    <>
+      <span className="relative h-14 w-10 shrink-0 overflow-hidden rounded bg-line">
+        {image && (
+          <Image
+            src={image}
+            alt=""
+            fill
+            sizes="40px"
+            className="object-cover"
+          />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 wrap-anywhere">{name}</span>
+        {note && (
+          <span className="block truncate text-sm text-muted">{note}</span>
+        )}
+      </span>
+    </>
   );
 }
