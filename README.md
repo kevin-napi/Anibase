@@ -56,12 +56,29 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 
 Ideas for later, in no order:
 
-- A Discord bot that works with the website
+- More for Shasho: new episodes, upcoming anime and events, looking up anime and
+  characters, profiles, similarity, and the daily box
 - Posts from X shown on the site
 - A page of upcoming anime by season (winter, spring, summer, fall 2027), with
   the ones that have no date yet under "TBA". It replaces the two plain links at
   the top of the calendar.
 - A real footer
+
+### Shasho, the Discord bot
+
+She posts the welcome message, the rules and buttons for picking roles. She runs
+on the website: Discord calls `/api/discord` when someone presses a button. What
+she says is in `src/lib/shasho.ts`.
+
+1. Create an app at https://discord.com/developers/applications, and set
+   `DISCORD_BOT_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` where the site is hosted.
+2. Once that's deployed, save `https://<the site>/api/discord` as the app's
+   Interactions Endpoint URL. That also adds her commands, so save it again (clear
+   it first) after changing them.
+3. Invite her with the permissions View Channels, Send Messages, Embed Links and
+   Manage Roles, and the scopes `bot` and `applications.commands`.
+4. In each channel, type `/post` and choose the message. Only people who can
+   manage the server see that command.
 
 ### Testing boxes
 
