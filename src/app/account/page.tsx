@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { BanNotice } from "@/components/ban-notice";
 import { AuthError } from "@/components/auth-error";
 import { Avatar } from "@/components/avatar";
+import { NotificationSwitches } from "@/components/notification-switches";
 import { enabledProviders, getAuth, getCurrentUser } from "@/lib/auth";
 import {
   connectLogin,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/auth-actions";
 import { getBan } from "@/lib/ban-data";
 import { countRequests } from "@/lib/friend-data";
+import { getSwitches } from "@/lib/notification-data";
 import { getOwnProfile } from "@/lib/profile-data";
 import { countOpenReports } from "@/lib/report-data";
 import { PROVIDER_LABELS, PROVIDERS } from "@/lib/providers";
@@ -43,11 +45,12 @@ async function Account({
   const auth = getAuth();
   if (!user || !auth) redirect("/sign-in");
 
-  const [profile, reports, requests, ban] = await Promise.all([
+  const [profile, reports, requests, ban, switches] = await Promise.all([
     getOwnProfile(user.id),
     countOpenReports(user.id),
     countRequests(user.id),
     getBan(user.id),
+    getSwitches(user.id),
   ]);
   const accounts = await auth.api.listUserAccounts({
     headers: await headers(),
@@ -105,6 +108,12 @@ async function Account({
       <Link href="/friends" className={`mt-4 inline-block ${BUTTON}`}>
         Open friends
       </Link>
+
+      <h2 className="mt-12 font-display text-2xl font-bold">Notifications</h2>
+      <p className="mt-2 text-muted">
+        Choose what you hear about under the bell from now on.
+      </p>
+      <NotificationSwitches saved={switches} />
 
       {reports !== null && (
         <>

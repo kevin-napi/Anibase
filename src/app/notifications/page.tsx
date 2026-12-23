@@ -4,12 +4,11 @@ import { Suspense } from "react";
 import { NoticeList } from "@/components/notice-list";
 import { getCurrentUser } from "@/lib/auth";
 import { markAllRead } from "@/lib/notification-actions";
-import { getReplies } from "@/lib/notification-data";
-import { groupReplies } from "@/lib/notifications";
+import { getNotices } from "@/lib/notification-data";
 
 export const metadata: Metadata = { title: "Notifications" };
 
-/** How many of the latest replies to look at. */
+/** How many of the latest of each kind to look at. */
 const LATEST = 100;
 
 export default function NotificationsPage() {
@@ -26,8 +25,8 @@ export default function NotificationsPage() {
 async function Notifications() {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in?next=/notifications");
-  const notices = groupReplies(await getReplies(user.id, LATEST));
   const now = new Date();
+  const notices = await getNotices(user.id, LATEST, now);
 
   return (
     <>

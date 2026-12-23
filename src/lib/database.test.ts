@@ -21,6 +21,8 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let forum: typeof import("./forum-data");
   let discord: typeof import("./discord-data");
   let timetable: typeof import("./timetable");
+  let notices: typeof import("./notification-data");
+  let airingNotices: typeof import("./airing-notices");
   let lists: typeof import("./list-data");
   let reviews: typeof import("./report-data");
 
@@ -42,6 +44,8 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     forum = await import("./forum-data");
     discord = await import("./discord-data");
     timetable = await import("./timetable");
+    notices = await import("./notification-data");
+    airingNotices = await import("./airing-notices");
     lists = await import("./list-data");
     reviews = await import("./report-data");
   });
@@ -670,6 +674,173 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     for (const id of [1, 2, 3, 4]) await lists.deletePlanned("ann", id);
     assert.deepEqual(await entries("ann"), new Map(kept));
     assert.deepEqual(await entries("bob"), new Map([[4, planned]]));
+  });
+
+  test("replies only notify people who want that", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    const topic = await forum.insertTopic(
+      "ann",
+      "anime",
+      "T",
+      post("Hi"),
+      null,
+    );
+    await notices.saveSwitch("ann", "replies", false);
+    await forum.insertReply("bob", topic, post("One"), []);
+    assert.equal(await notices.countUnread("ann"), 0);
+    await notices.saveSwitch("ann", "replies", true);
+    await forum.insertReply("bob", topic, post("Two"), []);
+    assert.equal(await notices.countUnread("ann"), 1);
+  });
+
+  describe("notifying about anime", () => {
+    const now = new Date();
+    const airing = (
+      id: number,
+      episode: number,
+      hoursFromNow: number,
+    ): Airing => ({
+      id,
+      title: { romaji: `Anime ${id}`, english: null },
+      coverImage: { extraLarge: null, color: null },
+      episode,
+      isFinale: false,
+      airingAt: Math.floor(now.getTime() / 1000 + hoursFromNow * 3600),
+      popularity: 10,
+    });
+    const notify = (airings: Airing[], fresh = airings) =>
+      airingNotices.notifyAirings({
+        getSchedule: async () => airings,
+        getFreshSchedule: async () => fresh,
+        now,
+      });
+    const lines = async (id: string) =>
+      (await notices.getNotices(id, 20, now)).map((notice) =>
+        notice.kind === "reply"
+          ? notice.text
+          : notice.before + notice.title + notice.after,
+      );
+    const list = (
+      user: string,
+      id: number,
+      status: ListEntry["status"],
+      progress = 0,
+    ) => lists.saveEntry(user, "anime", id, { status, score: null, progress });
+
+    beforeEach(async () => {
+      await signUp("ann", "discord-1");
+      await signUp("bob", "discord-2");
+    });
+
+    test("tells viewers about episodes and planners about starts, once", async () => {
+      await list("ann", 1, "watching", 3);
+      await list("ann", 2, "planning");
+      await list("bob", 1, "planning");
+      await list("bob", 2, "watching");
+      const airings = [airing(1, 4, -1), airing(1, 4, -1), airing(2, 1, 5)];
+      const counts = await Promise.all([notify(airings), notify(airings)]);
+      assert.equal(counts[0] + counts[1], 2);
+      assert.equal(await notify(airings), 0);
+      assert.deepEqual((await lines("ann")).toSorted(), [
+        "Anime 2 starts in 5h 0m",
+        "Episode 4 of Anime 1 is out",
+      ]);
+      assert.deepEqual(await lines("bob"), []);
+    });
+
+    test("leaves out what's old, far off, seen, or not on the list that way", async () => {
+      await list("ann", 1, "watching", 4);
+      await list("ann", 2, "watching");
+      await list("ann", 3, "planning");
+      await list("ann", 4, "planning");
+      await list("ann", 5, "paused");
+      await list("ann", 6, "dropped");
+      const airings = [
+        airing(1, 4, -1), // Seen already.
+        airing(2, 1, -13), // Old.
+        airing(2, 2, 1), // Not out yet.
+        airing(3, 1, 25), // Far off.
+        airing(4, 2, 1), // Not the first.
+        airing(4, 1, -1), // Planned, but out.
+        airing(5, 2, -1),
+        airing(6, 2, -1),
+      ];
+      assert.equal(await notify(airings), 0);
+    });
+
+    test("the switches turn off one kind each", async () => {
+      for (const id of ["ann", "bob"]) {
+        await list(id, 1, "watching");
+        await list(id, 2, "planning");
+      }
+      await notices.saveSwitch("ann", "episodes", false);
+      await notices.saveSwitch("bob", "upcoming", false);
+      assert.deepEqual(await notices.getSwitches("ann"), {
+        episodes: false,
+        upcoming: true,
+        replies: true,
+      });
+      await notify([airing(1, 1, -1), airing(2, 1, 2)]);
+      assert.deepEqual(await lines("ann"), ["Anime 2 starts in 2h 0m"]);
+      assert.deepEqual(await lines("bob"), ["Episode 1 of Anime 1 is out"]);
+    });
+
+    test("only asks AniList again when there's news for someone", async () => {
+      const getFreshSchedule = mock.fn(async () => [airing(1, 1, -1)]);
+      const run = () =>
+        airingNotices.notifyAirings({
+          getSchedule: async () => [airing(1, 1, -1)],
+          getFreshSchedule,
+          now,
+        });
+      await run();
+      assert.equal(getFreshSchedule.mock.callCount(), 0);
+      await list("ann", 1, "watching");
+      await run();
+      await run();
+      assert.equal(getFreshSchedule.mock.callCount(), 1);
+    });
+
+    test("follows changes of plans", async () => {
+      await list("ann", 1, "watching");
+      await list("ann", 2, "planning");
+      // The timetable from before says it's out, but it was postponed.
+      assert.equal(await notify([airing(1, 1, -1)], [airing(1, 1, 50)]), 0);
+      await notify([airing(2, 1, 3)]);
+      await notify([airing(2, 1, 48)]);
+      assert.deepEqual(await lines("ann"), ["Anime 2 starts in 2d 0h"]);
+    });
+
+    test("reading an anime's news leaves the rest unread", async () => {
+      await list("ann", 1, "watching");
+      await list("ann", 2, "watching");
+      await list("bob", 1, "watching");
+      await notify([airing(1, 1, -1), airing(1, 2, -1), airing(2, 1, -2)]);
+      // Two episodes of one anime are one line, so they count once.
+      assert.equal(await notices.countUnread("ann"), 2);
+      assert.equal(await notices.hasUnreadAirings("ann", 1), true);
+      await notices.markAiringsRead("ann", 1);
+      assert.equal(await notices.hasUnreadAirings("ann", 1), false);
+      assert.equal(await notices.countUnread("ann"), 1);
+      assert.deepEqual(await lines("ann"), [
+        "Episode 1 of Anime 2 is out",
+        "Episodes 1 and 2 of Anime 1 are out",
+      ]);
+      await notices.markAiringsRead("ann");
+      assert.equal(await notices.countUnread("ann"), 0);
+      assert.equal(await notices.countUnread("bob"), 1);
+    });
+
+    test("forgets them after a month", async () => {
+      await list("ann", 1, "watching");
+      await notify([airing(1, 1, -1)]);
+      await pool.query(
+        "update airing_notification set created_at = now() - interval '31 days'",
+      );
+      await notify([]);
+      assert.deepEqual(await lines("ann"), []);
+    });
   });
 
   describe("announcing episodes", () => {

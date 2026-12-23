@@ -6,15 +6,14 @@ import { boxDay } from "@/lib/loot";
 import { hasOpenedBox } from "@/lib/loot-data";
 import { signOut } from "@/lib/auth-actions";
 import { markAllRead } from "@/lib/notification-actions";
-import { countUnread, getReplies } from "@/lib/notification-data";
-import { groupReplies } from "@/lib/notifications";
+import { countUnread, getNotices } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrl } from "@/lib/profile-data";
 import { countOpenReports } from "@/lib/report-data";
 import { Avatar } from "./avatar";
 import { HeaderMenu } from "./header-menu";
 import { NoticeList } from "./notice-list";
 
-/** How many of the latest replies the bell looks at, and lines it shows. */
+/** How many of the latest of each kind the bell looks at, and lines it shows. */
 const LATEST = 20;
 const LINES = 5;
 
@@ -42,16 +41,17 @@ export async function UserMenu() {
       </Link>
     );
   }
-  const [isBoxReady, profile, reports, requests, unread, replies] =
+  const now = new Date();
+  const [isBoxReady, profile, reports, requests, unread, notices] =
     await Promise.all([
-      hasOpenedBox(user.id, boxDay(new Date()))
+      hasOpenedBox(user.id, boxDay(now))
         .then((opened) => !opened)
         .catch(orFallback(false)),
       getOwnProfile(user.id).catch(orFallback(null)),
       countOpenReports(user.id).catch(orFallback(null)),
       countRequests(user.id).catch(orFallback(0)),
       countUnread(user.id).catch(orFallback(0)),
-      getReplies(user.id, LATEST).catch(orFallback([])),
+      getNotices(user.id, LATEST, now).catch(orFallback([])),
     ]);
   // The picture people chose for their profile is theirs here too.
   const image = profile
@@ -110,12 +110,8 @@ export async function UserMenu() {
               </form>
             )}
           </div>
-          <NoticeList
-            notices={groupReplies(replies).slice(0, LINES)}
-            now={new Date()}
-            isSmall
-          />
-          {replies.length > 0 && (
+          <NoticeList notices={notices.slice(0, LINES)} now={now} isSmall />
+          {notices.length > 0 && (
             <Link
               href="/notifications"
               className="mt-1 block rounded-lg py-2.5 text-center text-sm font-semibold hover:bg-page"

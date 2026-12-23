@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { LIST_STATUSES } from "../lib/list";
 import { RARITIES } from "../lib/loot";
+import { AIRING_NEWS } from "../lib/notifications";
 import { REPORT_REASONS } from "../lib/review";
 import { MEDIA_KINDS } from "../lib/types";
 
@@ -437,6 +438,49 @@ export const notification = pgTable(
     index("notification_post_idx").on(table.postId),
   ],
 );
+
+export const airingNews = pgEnum("airing_news", AIRING_NEWS);
+
+/**
+ * Tells someone about an anime on their list: that an episode is out, or that
+ * the first one is about to be. Rows only stay for a while.
+ */
+export const airingNotification = pgTable(
+  "airing_notification",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** The anime's id on AniList. */
+    mediaId: integer("media_id").notNull(),
+    episode: integer("episode").notNull(),
+    news: airingNews("news").notNull(),
+    /** Kept like a topic's title, so that the bell doesn't need AniList. */
+    title: text("title").notNull(),
+    airsAt: timestamptz("airs_at").notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    readAt: timestamptz("read_at"),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.mediaId, table.episode, table.news],
+    }),
+    index("airing_notification_created_idx").on(table.createdAt),
+  ],
+);
+
+/**
+ * What someone wants to hear about. People without a row hear about everything.
+ * A new kind of notification needs a column here and a line in SWITCHES.
+ */
+export const notificationSettings = pgTable("notification_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  episodes: boolean("episodes").notNull().default(true),
+  upcoming: boolean("upcoming").notNull().default(true),
+  replies: boolean("replies").notNull().default(true),
+});
 
 /** A topic's poll. One each. */
 export const poll = pgTable("poll", {

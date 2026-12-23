@@ -1,4 +1,5 @@
-# Lets Shasho, the Discord bot, announce new episodes. See README.md.
+# Lets people know about new episodes, on the site and through Shasho, the Discord
+# bot. See README.md.
 name: Timetable
 on:
   schedule:

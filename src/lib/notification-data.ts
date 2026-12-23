@@ -10,9 +10,26 @@ import {
   sql,
 } from "drizzle-orm";
 import { getDb } from "@/db";
-import { block, notification, post, profile, topic } from "@/db/schema";
+import {
+  airingNotification,
+  block,
+  notification,
+  notificationSettings,
+  post,
+  profile,
+  topic,
+} from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
-import type { Reply } from "./notifications";
+import {
+  groupAirings,
+  groupReplies,
+  sortNotices,
+  type AiringItem,
+  type Notice,
+  type Reply,
+  type SwitchName,
+  type Switches,
+} from "./notifications";
 
 // Callers must pass the id of the signed-in user, never one from the browser.
 
@@ -31,7 +48,27 @@ const isVisible = and(
   ),
 );
 
+/** Counts every reply, but several new episodes of one anime only once. */
 export async function countUnread(userId: string): Promise<number> {
+  const [replies, airings] = await Promise.all([
+    countUnreadReplies(userId),
+    countUnreadAirings(userId),
+  ]);
+  return replies + airings;
+}
+
+async function countUnreadAirings(userId: string): Promise<number> {
+  const { mediaId, news, readAt } = airingNotification;
+  const [row] = await requireDb()
+    .select({
+      count: sql<number>`count(distinct (${mediaId}, ${news}))`.mapWith(Number),
+    })
+    .from(airingNotification)
+    .where(and(eq(airingNotification.userId, userId), isNull(readAt)));
+  return row.count;
+}
+
+async function countUnreadReplies(userId: string): Promise<number> {
   const [row] = await requireDb()
     .select({ count: count() })
     .from(notification)
@@ -75,6 +112,34 @@ export async function getReplies(
   return rows.map(({ readAt, ...row }) => ({ ...row, isUnread: !readAt }));
 }
 
+/** Episodes this person was told about, in the order of getReplies. */
+async function getAirings(
+  userId: string,
+  limit: number,
+): Promise<AiringItem[]> {
+  const { readAt, airsAt, mediaId, episode } = airingNotification;
+  const rows = await requireDb()
+    .select()
+    .from(airingNotification)
+    .where(eq(airingNotification.userId, userId))
+    .orderBy(sql`${readAt} is not null`, desc(airsAt), mediaId, desc(episode))
+    .limit(limit);
+  return rows.map((row) => ({ ...row, isUnread: !row.readAt }));
+}
+
+/** The lines for the bell and its page, from the latest of each kind. */
+export async function getNotices(
+  userId: string,
+  limit: number,
+  now: Date,
+): Promise<Notice[]> {
+  const [replies, airings] = await Promise.all([
+    getReplies(userId, limit),
+    getAirings(userId, limit),
+  ]);
+  return sortNotices(groupReplies(replies), groupAirings(airings, now));
+}
+
 /** Which of these posts this person has an unread notification for. */
 export async function getUnseen(
   userId: string,
@@ -93,7 +158,7 @@ export async function getUnseen(
   return rows.map(({ postId }) => postId);
 }
 
-/** Marks these posts as read, or everything without any. */
+/** Marks these posts as read, or all replies without any. */
 export async function markRead(userId: string, postIds?: number[]) {
   await requireDb()
     .update(notification)
@@ -105,4 +170,52 @@ export async function markRead(userId: string, postIds?: number[]) {
         postIds && inArray(notification.postId, postIds),
       ),
     );
+}
+
+const isUnreadAiring = (userId: string, mediaId?: number) =>
+  and(
+    eq(airingNotification.userId, userId),
+    isNull(airingNotification.readAt),
+    mediaId === undefined ? undefined : eq(airingNotification.mediaId, mediaId),
+  );
+
+export async function hasUnreadAirings(
+  userId: string,
+  mediaId: number,
+): Promise<boolean> {
+  const rows = await requireDb()
+    .select({ mediaId: airingNotification.mediaId })
+    .from(airingNotification)
+    .where(isUnreadAiring(userId, mediaId))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** Marks what's new about one anime as read, or about all of them. */
+export async function markAiringsRead(userId: string, mediaId?: number) {
+  await requireDb()
+    .update(airingNotification)
+    .set({ readAt: new Date() })
+    .where(isUnreadAiring(userId, mediaId));
+}
+
+export async function getSwitches(userId: string): Promise<Switches> {
+  const { episodes, upcoming, replies } = notificationSettings;
+  const [row] = await requireDb()
+    .select({ episodes, upcoming, replies })
+    .from(notificationSettings)
+    .where(eq(notificationSettings.userId, userId));
+  return row ?? { episodes: true, upcoming: true, replies: true };
+}
+
+export async function saveSwitch(
+  userId: string,
+  name: SwitchName,
+  isOn: boolean,
+) {
+  const change = { [name]: isOn };
+  await requireDb()
+    .insert(notificationSettings)
+    .values({ userId, ...change })
+    .onConflictDoUpdate({ target: notificationSettings.userId, set: change });
 }
