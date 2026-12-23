@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthError } from "@/components/auth-error";
@@ -50,6 +51,22 @@ async function SignInOptions({
           </button>
         ))}
       </form>
+      {providers.length > 0 && (
+        <p className="mt-5 text-sm text-muted">
+          By signing in, you agree to our{" "}
+          <Link
+            href="/privacy#terms"
+            className="underline hover:text-accent-ink"
+          >
+            terms
+          </Link>
+          . See also{" "}
+          <Link href="/privacy" className="underline hover:text-accent-ink">
+            what we keep about you
+          </Link>
+          .
+        </p>
+      )}
     </>
   );
 }

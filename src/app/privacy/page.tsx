@@ -1,0 +1,290 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+export const metadata: Metadata = {
+  title: "Privacy and terms",
+  description:
+    "What Anistub keeps about you, who can see it, how to delete it, and the rules for using the site.",
+};
+
+/** Change this along with the text. */
+const UPDATED = "December 23, 2026";
+
+const LINK = "underline hover:text-accent-ink";
+
+export default function PrivacyPage() {
+  return (
+    <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6">
+      <h1 className="font-display text-4xl font-extrabold">
+        Privacy and terms
+      </h1>
+      <p className="mt-2 text-muted">Last changed on {UPDATED}</p>
+
+      <section className="mt-8 rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)] sm:p-6">
+        <h2 className="font-display text-xl font-bold">In short</h2>
+        <List>
+          <li>There are no ads, and we don&apos;t sell your data.</li>
+          <li>You can look around without an account.</li>
+          <li>
+            We keep what the site needs to work, and you can delete it yourself.
+          </li>
+          <li>Be kind, and only post what you&apos;re allowed to share.</li>
+        </List>
+      </section>
+
+      <h2
+        id="privacy"
+        className="mt-14 scroll-mt-6 font-display text-3xl font-extrabold"
+      >
+        Privacy
+      </h2>
+
+      <Part title="What we keep">
+        <List>
+          <li>
+            <b>From Discord or Google when you sign in:</b> your name, email
+            address, picture, and the id of your account there. We never see
+            your password, and we don&apos;t keep access to that account.
+          </li>
+          <li>
+            <b>While you&apos;re signed in:</b> your IP address and which
+            browser you use, along with your sign-in.
+          </li>
+          <li>
+            <b>What you add:</b> your lists, ratings, reviews, profile, friends,
+            people you blocked, forum posts, pictures, votes, messages, reports,
+            daily boxes and settings.
+          </li>
+          <li>
+            <b>If you run a Discord server with our bot:</b> the ids of the
+            server, and of the channel and role it uses for new episodes.
+          </li>
+        </List>
+        <p>
+          When you import a list, we save the entries, not the file or the name
+          you typed in.
+        </p>
+      </Part>
+
+      <Part title="Who can see it">
+        <List>
+          <li>
+            <b>Everyone:</b> your public profile, reviews and forum posts. Your
+            list and characters are on your profile too, unless you turn that
+            off when you{" "}
+            <Link href="/account/profile" className={LINK}>
+              edit your profile
+            </Link>
+            .
+          </li>
+          <li>
+            <b>Your friends:</b> the messages you write to them. They can still
+            read those if you stop being friends.
+          </li>
+          <li>
+            <b>Moderators:</b> what people report. For messages, that&apos;s
+            only the reported one and not the rest of the conversation. We
+            don&apos;t tell anyone who reported them.
+          </li>
+          <li>
+            <b>Only you:</b> your email address, who you blocked, and your
+            settings.
+          </li>
+        </List>
+        <p>
+          Messages are private, but they aren&apos;t end-to-end encrypted.
+          Whoever runs Anistub could technically read them in the database. We
+          only look if we have to, to fix a problem, keep people safe or follow
+          the law. Please don&apos;t send passwords or anything like that.
+        </p>
+      </Part>
+
+      <Part title="What we use it for">
+        <p>
+          To run the site: to sign you in, show your list and posts, tell you
+          about news, and stop spam and abuse. We don&apos;t use it for ads, and
+          there are no trackers on the site.
+        </p>
+      </Part>
+
+      <Part title="Cookies and your browser">
+        <p>
+          We only use cookies for signing in. The main one keeps you signed in
+          for up to 30 days. Your browser also remembers whether you picked
+          light or dark mode, and a message you haven&apos;t sent yet, until you
+          send it, sign out or close the tab.
+        </p>
+      </Part>
+
+      <Part title="Other companies involved">
+        <List>
+          <li>
+            <b>Vercel</b> runs the site and <b>Neon</b> its database, both in
+            the United States. Like any host, they handle technical data such as
+            your IP address.
+          </li>
+          <li>
+            <b>Discord and Google</b> handle signing in, if you choose them.
+          </li>
+          <li>
+            <b>AniList</b> provides the anime and manga data. What you search
+            for is passed on to it, without saying who you are. If you import a
+            list from there, so is the name you type in.
+          </li>
+          <li>
+            <b>Pictures</b> of anime, manga and characters load straight from
+            AniList, and some profile pictures from Discord or Google. Those
+            companies can see your IP address, as with any picture on the web.
+          </li>
+        </List>
+        <p>
+          Otherwise we only share your data if the law makes us, or if someone
+          is in danger.
+        </p>
+      </Part>
+
+      <Part title="How long we keep it">
+        <p>
+          Until you delete it, or your whole account at the bottom of your{" "}
+          <Link href="/account" className={LINK}>
+            account settings
+          </Link>
+          . Single messages can&apos;t be deleted yet. Deleting your account
+          removes everything above, with these exceptions:
+        </p>
+        <List>
+          <li>
+            Topics you started stay up for other people&apos;s replies, with
+            their title and any poll, but without your post or name.
+          </li>
+          <li>
+            A message with an open report is kept until a moderator has looked
+            at it, with its writer&apos;s name and a scrambled code of their
+            logins.
+          </li>
+          <li>
+            If you&apos;re banned, we keep the reason and a scrambled code of
+            your logins, so that the ban also counts for a new account. Once the
+            ban is over, we don&apos;t need it anymore and clear it out from
+            time to time.
+          </li>
+        </List>
+        <p>
+          Deleted data can stay in our database&apos;s backups for a short
+          while.
+        </p>
+      </Part>
+
+      <Part title="Your rights">
+        <p>
+          You can see and change most of your data on the site. You can also ask
+          us for a copy of it, or to correct or delete something you can&apos;t
+          reach yourself. Depending on where you live, you may have more rights,
+          such as complaining to a data protection authority.
+        </p>
+      </Part>
+
+      <h2
+        id="terms"
+        className="mt-16 scroll-mt-6 font-display text-3xl font-extrabold"
+      >
+        Terms
+      </h2>
+      <p className="mt-4">By using Anistub, you agree to these.</p>
+
+      <Part title="Your account">
+        <List>
+          <li>
+            You need to be at least 13 to have an account, or older if that is
+            what your country asks for.
+          </li>
+          <li>
+            Keep your Discord or Google login safe. What happens with your
+            account is up to you.
+          </li>
+          <li>Don&apos;t make a new account to get around a ban or a block.</li>
+        </List>
+      </Part>
+
+      <Part title="What isn't allowed">
+        <List>
+          <li>Harassment, threats, hate, or sharing private information</li>
+          <li>
+            Anything illegal, and any sexual content that involves minors, drawn
+            or not
+          </li>
+          <li>Pornography or gore</li>
+          <li>Spam, scams, and pretending to be someone else</li>
+          <li>Links to pirated anime or manga</li>
+          <li>
+            Breaking into the site, overloading it, or copying it in bulk with
+            scripts
+          </li>
+        </List>
+        <p>
+          Please mark spoilers, too. If you see something that breaks these
+          rules, use the &quot;Report&quot; button next to it.
+        </p>
+      </Part>
+
+      <Part title="What you post">
+        <p>
+          It stays yours. You let us store it and show it on Anistub, until you
+          delete it. Only post what you made or are allowed to share.
+        </p>
+      </Part>
+
+      <Part title="What we can do">
+        <p>
+          Moderators can remove posts, reviews and messages, close topics, and
+          ban people from posting for a while or for good. We can also change
+          the site, or stop running it.
+        </p>
+      </Part>
+
+      <Part title="No guarantees">
+        <p>
+          Anistub is free and comes as it is. We do our best, but it can be down
+          or wrong, and things can get lost. As far as the law allows,
+          we&apos;re not liable for damage that comes from using it. Characters
+          and daily boxes are just for fun: they have no money value and
+          can&apos;t be bought or sold.
+        </p>
+        <p>
+          Anime, manga, characters and pictures belong to their owners. Anistub
+          isn&apos;t part of AniList, Discord, Google or any studio or
+          publisher.
+        </p>
+      </Part>
+
+      <h2 className="mt-16 font-display text-3xl font-extrabold">
+        Changes and questions
+      </h2>
+      <p className="mt-4">
+        If we change something important here, we&apos;ll post it in the{" "}
+        <Link href="/forum/announcements" className={LINK}>
+          announcements
+        </Link>
+        . Questions are welcome on the{" "}
+        <Link href="/forum/feedback" className={LINK}>
+          site feedback board
+        </Link>
+        . Everyone can read it, so don&apos;t put anything private there.
+      </p>
+    </div>
+  );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-8 space-y-3">
+      <h3 className="font-display text-xl font-bold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+const List = ({ children }: { children: ReactNode }) => (
+  <ul className="mt-3 list-disc space-y-2 pl-5">{children}</ul>
+);

@@ -75,16 +75,21 @@ export function SiteFooter() {
               ))}
             </nav>
           </div>
-          <p className="mt-10 border-t-2 border-dashed border-white/35 pt-5 text-sm">
-            Anime and manga data from{" "}
-            <a
-              className="underline hover:no-underline"
-              href="https://anilist.co"
-            >
-              AniList
-            </a>
-            . Anistub isn&apos;t part of AniList.
-          </p>
+          <div className="mt-10 flex flex-wrap justify-between gap-x-10 gap-y-3 border-t-2 border-dashed border-white/35 pt-5 text-sm">
+            <p>
+              Anime and manga data from{" "}
+              <a
+                className="underline hover:no-underline"
+                href="https://anilist.co"
+              >
+                AniList
+              </a>
+              . Anistub isn&apos;t part of AniList.
+            </p>
+            <Link href="/privacy" className="underline hover:no-underline">
+              Privacy and terms
+            </Link>
+          </div>
         </div>
       </div>
     </footer>
