@@ -78,6 +78,10 @@ she says is in `src/lib/shasho.ts`.
 4. In each channel, type `/post` and choose the message. Only people who can
    manage the server see that command.
 
+The first `/post` makes the roles she hands out (`ROLE_NAMES`). She uses roles
+that already have those names, and anyone can take them, so check first that they
+don't open private channels.
+
 ### Testing boxes
 
 Under `npm run dev`, the daily box page also has free test boxes and a check of
