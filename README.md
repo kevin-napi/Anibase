@@ -57,6 +57,9 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 
 Ideas for later, in no order:
 
+- More compact character and voice actor pages, like the anime and manga pages:
+  a shorter ticket, long descriptions folded, and six people or titles shown at
+  first
 - More for Shasho: upcoming anime and events, looking up anime and
   characters, profiles, similarity, and the daily box
 - Posts from X shown on the site
