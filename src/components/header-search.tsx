@@ -38,6 +38,8 @@ const PAGES = [
  * search while someone types: AniList's request limit is for the whole site.
  */
 export function HeaderSearch() {
+  // A copy of what the box says. The box keeps its own text, as people can
+  // type before this code has loaded.
   const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -48,13 +50,18 @@ export function HeaderSearch() {
     if (!box.current?.contains(event.relatedTarget)) setIsOpen(false);
   }
 
+  function open() {
+    setQuery(input.current?.value ?? "");
+    setIsOpen(true);
+  }
+
   function leave() {
     setIsOpen(false);
     input.current?.blur(); // Puts away a phone's keyboard.
   }
 
   function submit(event: FormEvent) {
-    if (isEmpty) event.preventDefault();
+    if (!input.current?.value.trim()) event.preventDefault();
     else leave();
   }
 
@@ -70,7 +77,7 @@ export function HeaderSearch() {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    if (!isOpen) return setIsOpen(true);
+    if (!isOpen) return open();
     const stops = [input.current, ...box.current!.querySelectorAll("a")];
     const at = stops.indexOf(document.activeElement as HTMLInputElement);
     stops[(at + step + stops.length) % stops.length]?.focus();
@@ -88,13 +95,13 @@ export function HeaderSearch() {
           ref={input}
           type="search"
           name="q"
-          value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setIsOpen(true);
+            // Escape empties a closed box, which shouldn't open it.
+            if (event.target.value) setIsOpen(true);
           }}
-          onFocus={() => setIsOpen(true)}
-          onClick={() => setIsOpen(true)}
+          onFocus={open}
+          onClick={open}
           maxLength={MAX_QUERY}
           autoComplete="off"
           aria-label="Search anime, manga, characters, voices and the forum"

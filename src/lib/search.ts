@@ -137,7 +137,8 @@ export const parseQuery = (value: string | string[] | undefined): string =>
   String((Array.isArray(value) ? value[0] : value) ?? "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, MAX_QUERY);
+    .slice(0, MAX_QUERY)
+    .toWellFormed(); // AniList refuses half an emoji.
 
 /** The same for "Yuuki Kaji" and "kaji yuki": long vowels have many spellings. */
 const nameKey = (name: string) =>

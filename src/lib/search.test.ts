@@ -6,6 +6,7 @@ import {
   MAX_QUERY,
   parseFilters,
   parseQuery,
+  PLACES,
   searchHref,
   sectionOrder,
 } from "./search.ts";
@@ -79,6 +80,7 @@ test("searching everything has its own address, and takes any query", () => {
   assert.equal(parseQuery(undefined), "");
   assert.equal(parseQuery([]), "");
   assert.equal(parseQuery("x".repeat(500)).length, MAX_QUERY);
+  assert.ok(parseQuery("x".repeat(MAX_QUERY - 1) + "😀").isWellFormed());
 });
 
 test("someone's exact name puts them first, unless it's a title too", () => {
@@ -99,4 +101,30 @@ test("someone's exact name puts them first, unless it's a title too", () => {
     "manga",
     "characters",
   ]);
+});
+
+test("names match exactly, however their long vowels are written", () => {
+  const names = {
+    anime: ["Haikyu!!"],
+    manga: ["Nana"],
+    characters: ["Shouyou Hinata", "Nana"],
+    voices: ["Oosaka Ryouta", "Yuuki Kaji"],
+  };
+  assert.equal(sectionOrder("hinata shoyo", names)[0], "characters");
+  assert.equal(sectionOrder("ryota osaka", names)[0], "voices");
+  assert.equal(sectionOrder("nana", names)[0], "manga");
+  assert.equal(sectionOrder("yuuki", names)[0], "anime");
+});
+
+test("every place to search has a page", () => {
+  assert.deepEqual(
+    PLACES.map(({ id, path }) => [id, path]),
+    [
+      ["anime", "/search"],
+      ["manga", "/manga"],
+      ["characters", "/characters"],
+      ["voices", "/voice-actors"],
+      ["forum", "/forum/search"],
+    ],
+  );
 });
