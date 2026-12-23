@@ -5,18 +5,12 @@ import { countRequests } from "@/lib/friend-data";
 import { boxDay } from "@/lib/loot";
 import { hasOpenedBox } from "@/lib/loot-data";
 import { signOut } from "@/lib/auth-actions";
-import { markAllRead } from "@/lib/notification-actions";
-import { countUnread, getReplies } from "@/lib/notification-data";
-import { groupReplies } from "@/lib/notifications";
+import { countUnread, getLatest } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrl } from "@/lib/profile-data";
 import { countOpenReports } from "@/lib/report-data";
 import { Avatar } from "./avatar";
+import { Bell } from "./bell";
 import { HeaderMenu } from "./header-menu";
-import { NoticeList } from "./notice-list";
-
-/** How many of the latest replies the bell looks at, and lines it shows. */
-const LATEST = 20;
-const LINES = 5;
 
 const ROW =
   "flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 text-left font-semibold hover:bg-page";
@@ -42,7 +36,7 @@ export async function UserMenu() {
       </Link>
     );
   }
-  const [isBoxReady, profile, reports, requests, unread, replies] =
+  const [isBoxReady, profile, reports, requests, unread, notices] =
     await Promise.all([
       hasOpenedBox(user.id, boxDay(new Date()))
         .then((opened) => !opened)
@@ -51,7 +45,7 @@ export async function UserMenu() {
       countOpenReports(user.id).catch(orFallback(null)),
       countRequests(user.id).catch(orFallback(0)),
       countUnread(user.id).catch(orFallback(0)),
-      getReplies(user.id, LATEST).catch(orFallback(null)),
+      getLatest(user.id).catch(orFallback(null)),
     ]);
   // The picture people chose for their profile is theirs here too.
   const image = profile
@@ -71,18 +65,6 @@ export async function UserMenu() {
       : [{ href: "/moderation", label: "Moderation", count: reports }]),
     { href: "/account", label: "Account settings" },
   ];
-  const bell = (
-    <>
-      <svg viewBox="0 0 24 24" aria-hidden className="size-5 fill-current">
-        <path d="M12 2a2 2 0 0 0-2 2v.3A7 7 0 0 0 5 11v5l-2 3h18l-2-3v-5a7 7 0 0 0-5-6.7V4a2 2 0 0 0-2-2zM9.5 20.5a2.5 2.5 0 0 0 5 0z" />
-      </svg>
-      {unread > 0 && (
-        <span className="absolute -top-1 -right-1.5 grid h-4.5 min-w-4.5 place-items-center rounded-full border border-ink bg-sun px-1 text-xs leading-none font-bold text-ink">
-          {unread > 9 ? "9+" : unread}
-        </span>
-      )}
-    </>
-  );
   const picture = (
     <>
       <Avatar name={name} image={image} size={36} />
@@ -94,42 +76,7 @@ export async function UserMenu() {
 
   return (
     <div className="relative flex items-center gap-2.5 sm:gap-4">
-      <HeaderMenu
-        label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-        button={bell}
-        isRefreshed
-        className="grid size-8 place-items-center rounded-full bg-panel transition-transform hover:rotate-12"
-      >
-        <div className="w-88 max-w-full">
-          <div className="flex items-baseline justify-between gap-3 px-2 pt-1 pb-2">
-            <h2 className="font-display text-lg font-bold">Notifications</h2>
-            {unread > 0 && (
-              <form action={markAllRead}>
-                <button className="cursor-pointer text-sm underline hover:text-accent-ink">
-                  Mark all as read
-                </button>
-              </form>
-            )}
-          </div>
-          {replies ? (
-            <NoticeList
-              notices={groupReplies(replies).slice(0, LINES)}
-              now={new Date()}
-              isSmall
-            />
-          ) : (
-            <p className="px-2 py-3">We couldn&apos;t load these.</p>
-          )}
-          {replies?.length !== 0 && (
-            <Link
-              href="/notifications"
-              className="mt-1 block rounded-lg py-2.5 text-center text-sm font-semibold hover:bg-page"
-            >
-              See all
-            </Link>
-          )}
-        </div>
-      </HeaderMenu>
+      <Bell news={{ unread, notices }} />
       <Link
         href="/box"
         className="relative text-sm font-semibold hover:underline"

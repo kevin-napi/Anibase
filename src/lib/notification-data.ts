@@ -12,7 +12,7 @@ import {
 import { getDb } from "@/db";
 import { block, notification, post, profile, topic } from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
-import type { Reply } from "./notifications";
+import { groupReplies, type Notice, type Reply } from "./notifications";
 
 // Callers must pass the id of the signed-in user, never one from the browser.
 
@@ -73,6 +73,15 @@ export async function getReplies(
     .orderBy(sql`${notification.readAt} is not null`, desc(post.id))
     .limit(limit);
   return rows.map(({ readAt, ...row }) => ({ ...row, isUnread: !readAt }));
+}
+
+/** How many of the latest replies the bell looks at, and lines it shows. */
+const BELL_REPLIES = 20;
+const BELL_LINES = 5;
+
+export async function getLatest(userId: string): Promise<Notice[]> {
+  const replies = await getReplies(userId, BELL_REPLIES);
+  return groupReplies(replies).slice(0, BELL_LINES);
 }
 
 /** Which of these posts this person has an unread notification for. */

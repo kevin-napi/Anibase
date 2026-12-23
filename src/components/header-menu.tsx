@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import {
   useEffect,
   useId,
@@ -16,8 +15,7 @@ type Props = {
   label: string;
   button: ReactNode;
   className: string;
-  /** Gets the latest when it opens, as the header stays while people browse. */
-  isRefreshed?: boolean;
+  onOpen?: () => void;
   /** The small window that opens. */
   children: ReactNode;
 };
@@ -30,10 +28,9 @@ export function HeaderMenu({
   label,
   button,
   className,
-  isRefreshed = false,
+  onOpen,
   children,
 }: Props) {
-  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -47,7 +44,8 @@ export function HeaderMenu({
     };
     // On the whole page, as focus isn't always in the window.
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      // Escape also drops a half-typed word in a Japanese keyboard.
+      if (event.key !== "Escape" || event.isComposing) return;
       close();
       opener.current?.focus();
     };
@@ -68,7 +66,7 @@ export function HeaderMenu({
   }
 
   function toggle() {
-    if (!isOpen && isRefreshed) router.refresh();
+    if (!isOpen) onOpen?.();
     setIsOpen(!isOpen);
   }
 
