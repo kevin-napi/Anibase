@@ -52,14 +52,11 @@ const RESERVED = new Set([
   "mod",
   "moderator",
   "official",
-  "owner",
   "shasho",
-  "siteowner",
   "staff",
   "support",
   "supportteam",
   "system",
-  "theowner",
 ]);
 /** These also not as one word of a name. The others can be innocent there. */
 const RESERVED_WORDS = [
@@ -105,14 +102,20 @@ const RESERVED_WORD = new RegExp(
   `^(the|site|team)?(${RESERVED_WORDS.map(readAs).join("|")})(s|team)?$|${readAs("anistub")}|${readAs("moderator")}`,
 );
 
+// Only as the whole name: a "Cat owner" is fine.
+const OWNER = /^(the|site)?owners?$/;
+
 /** Whether a name could make people think that its owner runs the site. */
 export function looksOfficial(name: string): boolean {
   const words = name
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .split(/[^\p{L}\p{N}@$!|]+/u);
+  const whole = words.join("");
   return (
-    RESERVED_READ.has(readAs(words.join(""))) ||
+    RESERVED_READ.has(readAs(whole)) ||
+    // As below, but a 0 in front can be the letter: "0wner!".
+    OWNER.test(readAs(whole.replace(/^[1-9@$!|]+|[\d@$!|]+$/g, ""))) ||
     words.some(
       (word) =>
         RESERVED_WORD.test(readAs(word)) ||

@@ -229,8 +229,9 @@ of their own, 30 MB for each writer (see `src/lib/kept-data.ts`).
 Moderators settle reported reviews, posts and messages at `/moderation`, can pin
 and close forum topics, and can ban people from posting for a while or for good.
 To make someone one, add their user id to the `moderator` table of that database.
-With `is_owner` their badge says Owner, but they can do just the same. One
-person can send 20 reports a day (`REPORTS_PER_DAY` in `src/lib/review.ts`).
+With `is_owner` their badge says Owner, but they can do the same things as other
+moderators. One person can send 20 reports a day (`REPORTS_PER_DAY` in
+`src/lib/review.ts`).
 
 Bans outlast deleted accounts by keeping a code of the logins made with
 `BETTER_AUTH_SECRET`, so changing that secret lets people who delete their
