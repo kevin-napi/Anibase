@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOLIDAY_SCRIPT } from "./holiday.ts";
+import { HEAD_SCRIPT, HOLIDAY_SCRIPT } from "./holiday.ts";
 
 test("the site dresses up from 1 December to 1 January", () => {
   const holidayOn = (month: number, day: number) => {
@@ -31,4 +31,29 @@ test("the site dresses up from 1 December to 1 January", () => {
   ]) {
     assert.equal(holidayOn(month, day), undefined, `${day}/${month}`);
   }
+});
+
+test("the saved theme and the holiday both load, whatever happens to one", () => {
+  const run = (getItem: () => string) => {
+    const dataset: { theme?: string; holiday?: string } = {};
+    class Clock extends Date {
+      constructor() {
+        super(2026, 11, 25, 12);
+      }
+    }
+    new Function("Date", "document", "localStorage", HEAD_SCRIPT)(
+      Clock,
+      { documentElement: { dataset } },
+      { getItem },
+    );
+    return dataset;
+  };
+  assert.deepEqual(
+    run(() => "dark"),
+    { theme: "dark", holiday: "christmas" },
+  );
+  const blocked = run(() => {
+    throw new Error("Storage is blocked");
+  });
+  assert.deepEqual(blocked, { holiday: "christmas" });
 });

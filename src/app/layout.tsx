@@ -8,8 +8,7 @@ import { HeaderSearch } from "@/components/header-search";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
-import { HOLIDAY_SCRIPT } from "@/lib/holiday";
-import { THEME_SCRIPT } from "@/lib/theme";
+import { HEAD_SCRIPT } from "@/lib/holiday";
 import { sharedAs } from "@/lib/share";
 import "./globals.css";
 
@@ -46,11 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning // The script below may add data-theme and data-holiday.
     >
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: THEME_SCRIPT + ";" + HOLIDAY_SCRIPT,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: HEAD_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col font-sans">
         <header className="relative z-10 bg-sky text-fg">

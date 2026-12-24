@@ -29,12 +29,12 @@ export function Lights() {
           <path
             d="M0 2q125 34 250 0"
             fill="none"
-            stroke="#0f2f47"
+            className="stroke-ink dark:stroke-muted"
             strokeWidth="2"
           />
           {BULBS.map(({ color, x, y }) => (
             <g key={color} transform={`translate(${x} ${y.toFixed(1)})`}>
-              <path d="M-3-2h6v5h-6z" fill="#0f2f47" />
+              <path d="M-3-2h6v5h-6z" className="fill-ink dark:fill-muted" />
               <path
                 d="M0 16q-8-6-4-13h8q4 7-4 13z"
                 fill={color}
@@ -113,7 +113,7 @@ export function Tree() {
           fill="#ffd44f"
         />
         {BAUBLES.map(([x, y, color]) => (
-          <circle key={x} cx={x} cy={y} r="5" fill={color} />
+          <circle key={`${x} ${y}`} cx={x} cy={y} r="5" fill={color} />
         ))}
       </g>
     </g>
@@ -125,7 +125,7 @@ export function SantaHat() {
   return (
     <>
       <path
-        d="M46 62Q42 20 88 8q58-10 78 40 8 18 6 36l-12-2q0-24-14-32l8 14z"
+        d="M46 62Q42 20 88 8q58-10 78 40 8 18 6 36l-12-2-6-12z"
         fill="#d93a40"
       />
       <path

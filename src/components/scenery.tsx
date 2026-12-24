@@ -114,7 +114,10 @@ export function Town() {
         <Tree />
         {/* Snow on the roofs, once the houses below it make room. */}
         <path className="hidden fill-white xmas:block" d={NEAR_HOUSES} />
-        <path className="fill-town xmas:translate-y-[9px]" d={NEAR_HOUSES} />
+        <path
+          className="fill-town xmas:transform-[translateY(9px)]"
+          d={NEAR_HOUSES}
+        />
         {/* Someone's still up. */}
         <g className="fill-sun">
           <path d="M382 156h12v14h-12zM408 156h12v14h-12zM884 160h13v14h-13zM1352 158h13v14h-13z" />
