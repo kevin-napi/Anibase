@@ -279,13 +279,12 @@ async function Results({ kind, theme, fit, page }: ResultsProps) {
             : `There's no ${kind} with this theme yet.`}
         </p>
       )}
-      <div className="mt-10">
-        <PageSign
-          page={page}
-          previous={page > 1 && themeHref(kind, theme.slug, page - 1)}
-          next={hasNextPage && themeHref(kind, theme.slug, page + 1)}
-        />
-      </div>
+      <PageSign
+        className="mt-10"
+        page={page}
+        previous={page > 1 && themeHref(kind, theme.slug, page - 1)}
+        next={hasNextPage && themeHref(kind, theme.slug, page + 1)}
+      />
     </section>
   );
 }

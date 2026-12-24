@@ -47,6 +47,7 @@ type SignProps = {
   nextName?: string;
   /** Tells several of these on one page apart. */
   label?: string;
+  className?: string;
 };
 
 /**
@@ -61,12 +62,14 @@ export function PageSign({
   previousName = "Previous",
   nextName = "Next",
   label = "Pages",
+  className = "",
 }: SignProps) {
   if (!previous && !next) return null;
   return (
     <nav
       aria-label={label}
-      className="grid grid-cols-[1fr_auto_1fr] items-center"
+      // Below each other where large text leaves no room for a track.
+      className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center max-[18rem]:grid-cols-1 max-[18rem]:justify-items-center ${className}`}
     >
       <div className="flex justify-end">
         {previous && (
@@ -76,7 +79,7 @@ export function PageSign({
           </Link>
         )}
       </div>
-      <p className="grid h-8 min-w-8 place-items-center rounded-full border-3 border-accent px-2 text-sm font-bold">
+      <p className="grid h-8 min-w-8 place-items-center rounded-full border-3 border-accent px-2 text-sm font-bold whitespace-nowrap">
         <span>
           <span className="sr-only">Page </span>
           {page}
@@ -98,6 +101,6 @@ export function PageSign({
 }
 
 const NEIGHBOR =
-  "group flex min-h-11 items-center gap-3 font-semibold hover:text-accent-ink";
+  "group flex min-h-11 min-w-0 items-center gap-2 sm:gap-3 font-semibold hover:text-accent-ink";
 const TRACK =
-  "relative h-[3px] w-10 bg-line after:absolute after:inset-0 after:origin-[inherit] after:scale-x-0 after:bg-accent after:transition-transform group-hover:after:scale-x-100 group-focus-visible:after:scale-x-100 sm:w-16";
+  "relative h-[3px] w-10 max-[18rem]:hidden bg-line after:absolute after:inset-0 after:origin-[inherit] after:scale-x-0 after:bg-accent after:transition-transform group-hover:after:scale-x-100 group-focus-visible:after:scale-x-100 sm:w-16";

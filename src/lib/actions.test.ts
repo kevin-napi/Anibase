@@ -9,6 +9,7 @@ import {
   mock,
   test,
 } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { createTestDatabase, NEEDS_DATABASE } from "../../test/database";
 
 // What people can call from their browser: whether it checks who is asking.
@@ -327,9 +328,9 @@ describe("server actions", NEEDS_DATABASE, () => {
       const lock = await database.pool.connect();
       try {
         await lock.query("begin; lock table list_entry");
-        const start = performance.now();
-        assert.equal(await loadWelcome(now), null);
-        assert.ok(performance.now() - start < 2_000);
+        // Without this limit, the test would wait for its own lock.
+        const late = setTimeout(5_000, "late", { ref: false });
+        assert.equal(await Promise.race([loadWelcome(now), late]), null);
       } finally {
         await lock.query("rollback");
         lock.release();

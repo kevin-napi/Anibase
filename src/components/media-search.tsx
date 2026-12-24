@@ -189,19 +189,18 @@ async function Results({ kind, filters }: FilterProps) {
           ))}
         </div>
       )}
-      <div className="mt-10">
-        <PageSign
-          page={filters.page}
-          previous={
-            filters.page > 1 &&
-            searchHref({ ...filters, page: filters.page - 1 }, kind)
-          }
-          next={
-            hasNextPage &&
-            searchHref({ ...filters, page: filters.page + 1 }, kind)
-          }
-        />
-      </div>
+      <PageSign
+        className="mt-10"
+        page={filters.page}
+        previous={
+          filters.page > 1 &&
+          searchHref({ ...filters, page: filters.page - 1 }, kind)
+        }
+        next={
+          hasNextPage &&
+          searchHref({ ...filters, page: filters.page + 1 }, kind)
+        }
+      />
     </section>
   );
 }

@@ -136,14 +136,13 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
             ))}
           </ul>
         )}
-        <div className="mt-8">
-          <PageSign
-            page={page}
-            previous={page > 1 && `/box?page=${page - 1}`}
-            next={page < lastPage && `/box?page=${page + 1}`}
-            lastPage={lastPage}
-          />
-        </div>
+        <PageSign
+          className="mt-8"
+          page={page}
+          previous={page > 1 && `/box?page=${page - 1}`}
+          next={page < lastPage && `/box?page=${page + 1}`}
+          lastPage={lastPage}
+        />
       </section>
     </>
   );

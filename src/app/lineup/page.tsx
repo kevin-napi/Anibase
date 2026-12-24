@@ -94,14 +94,13 @@ async function Lineup({ searchParams }: Props) {
       >
         <Characters rarity={rarity} rankPage={rankPage} showAll={showAll} />
       </Suspense>
-      <div className="mt-8">
-        <PageSign
-          page={page}
-          previous={page > 1 && lineupHref(rarity, page - 1, showAll)}
-          next={page < pages && lineupHref(rarity, page + 1, showAll)}
-          lastPage={pages}
-        />
-      </div>
+      <PageSign
+        className="mt-8"
+        page={page}
+        previous={page > 1 && lineupHref(rarity, page - 1, showAll)}
+        next={page < pages && lineupHref(rarity, page + 1, showAll)}
+        lastPage={pages}
+      />
       <p className="mt-10 max-w-prose text-sm text-muted">
         Balcony and Standing Room are everyone else in anime and manga, far too
         many to list here.

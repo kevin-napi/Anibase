@@ -161,17 +161,16 @@ export async function Reviews({ kind, media, searchParams }: Props) {
         </ul>
       )}
 
-      <div className="mt-6">
-        <PageSign
-          page={page}
-          previous={page > 1 && href(page - 1)}
-          next={page < lastPage && href(page + 1)}
-          lastPage={lastPage}
-          previousName="Newer"
-          nextName="Older"
-          label="Review pages"
-        />
-      </div>
+      <PageSign
+        className="mt-6"
+        page={page}
+        previous={page > 1 && href(page - 1)}
+        next={page < lastPage && href(page + 1)}
+        lastPage={lastPage}
+        previousName="Newer"
+        nextName="Older"
+        label="Review pages"
+      />
     </section>
   );
 }

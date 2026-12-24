@@ -101,13 +101,12 @@ async function Results({
           ))}
         </ul>
       )}
-      <div className="mt-10">
-        <PageSign
-          page={page}
-          previous={page > 1 && pageHref(page - 1)}
-          next={hasNextPage && pageHref(page + 1)}
-        />
-      </div>
+      <PageSign
+        className="mt-10"
+        page={page}
+        previous={page > 1 && pageHref(page - 1)}
+        next={hasNextPage && pageHref(page + 1)}
+      />
     </section>
   );
 }

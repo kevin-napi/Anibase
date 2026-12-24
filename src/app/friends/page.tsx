@@ -137,15 +137,14 @@ async function Friends({
           your anime taste is.
         </p>
       )}
-      <div className="mt-6">
-        <PageSign
-          page={page}
-          previous={page > 1 && `/friends?page=${page - 1}`}
-          next={page < lastPage && `/friends?page=${page + 1}`}
-          lastPage={lastPage}
-          label="Friend pages"
-        />
-      </div>
+      <PageSign
+        className="mt-6"
+        page={page}
+        previous={page > 1 && `/friends?page=${page - 1}`}
+        next={page < lastPage && `/friends?page=${page + 1}`}
+        lastPage={lastPage}
+        label="Friend pages"
+      />
       {section("Waiting for an answer", sent)}
       {blocked.length > 0 && (
         <section className="mt-12">

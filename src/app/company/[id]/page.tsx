@@ -111,13 +111,12 @@ async function Company({ params, searchParams }: Props) {
         )}
       </section>
 
-      <div className="mt-10">
-        <PageSign
-          page={page}
-          previous={page > 1 && `/company/${id}?page=${page - 1}`}
-          next={hasNextPage && `/company/${id}?page=${page + 1}`}
-        />
-      </div>
+      <PageSign
+        className="mt-10"
+        page={page}
+        previous={page > 1 && `/company/${id}?page=${page - 1}`}
+        next={hasNextPage && `/company/${id}?page=${page + 1}`}
+      />
     </article>
   );
 }
