@@ -55,6 +55,7 @@ import { parsePicture, type Picture } from "./profile";
 import { REPORTS_PER_DAY, type ReportReason } from "./review";
 import { containing } from "./text";
 import type { Airing } from "./types";
+import { STAFF_ROLE, type StaffRole } from "./staff";
 
 // Callers must pass the id of the signed-in user when writing, never one from
 // the browser.
@@ -504,7 +505,8 @@ export type Post = {
   id: number;
   userId: string;
   author: Author;
-  isByModerator: boolean;
+  /** What the writer does here. Null for most. */
+  role: StaffRole | null;
   /** Empty once removed. */
   body: string;
   images: PostImage[];
@@ -540,7 +542,7 @@ export async function getPosts(topicId: number, page: number): Promise<Post[]> {
       createdAt: post.createdAt,
       editedAt: post.editedAt,
       removedAt: post.removedAt,
-      isByModerator: isNotNull(moderator.userId).mapWith(Boolean),
+      role: STAFF_ROLE,
       ...AUTHOR_FIELDS,
     })
     .from(post)

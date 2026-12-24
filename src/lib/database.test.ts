@@ -757,6 +757,31 @@ describe("with a database", NEEDS_DATABASE, () => {
       assert.deepEqual([reply.body, reply.isRemoved], ["", true]);
     });
 
+    test("owners and moderators have a badge, and nobody else", async () => {
+      await pool.query(
+        "insert into profile (user_id, handle, name) values ('ann', 'ann', 'Ann') on conflict do nothing",
+      );
+      await pool.query(
+        "insert into review (user_id, media_id, kind, body) values ('ann', 1, 'anime', 'Good')",
+      );
+      const roles = async () => [
+        await reviews.getStaffRole("ann"),
+        (await forum.getPosts(topic, 1))[0].role,
+        (await reviewData.getReviews(1, 1, 10))[0].role,
+      ];
+      assert.deepEqual(await roles(), [null, null, null]);
+      assert.equal(await reviews.isModerator("ann"), false);
+
+      await pool.query("insert into moderator (user_id) values ('ann')");
+      assert.deepEqual(await roles(), Array(3).fill("moderator"));
+      assert.equal(await reviews.isModerator("ann"), true);
+
+      await pool.query("update moderator set is_owner = true");
+      assert.deepEqual(await roles(), Array(3).fill("owner"));
+      assert.equal(await reviews.isModerator("ann"), true);
+      assert.equal(await reviews.getStaffRole("bob"), null);
+    });
+
     test("posts are only changed or deleted by their writer", async () => {
       const id = await opening();
       await assert.rejects(forum.updatePost("bob", id, post("x")), /changed/);

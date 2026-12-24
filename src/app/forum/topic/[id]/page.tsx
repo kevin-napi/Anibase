@@ -6,7 +6,7 @@ import { cache, Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { BanNotice } from "@/components/ban-notice";
 import { Blocked } from "@/components/blocked";
-import { ModeratorBadge } from "@/components/moderator-badge";
+import { StaffBadge } from "@/components/staff-badge";
 import { DecisionButtons } from "@/components/decision-buttons";
 import { EpisodeCover, loadCovers } from "@/components/episode-cover";
 import { EpisodeRating } from "@/components/episode-rating";
@@ -330,9 +330,9 @@ function PostCard({
           ) : (
             <span className="text-muted">{name}</span>
           )}
-          {author && post.isByModerator && (
+          {author && post.role && (
             <p className="my-1">
-              <ModeratorBadge />
+              <StaffBadge role={post.role} />
             </p>
           )}
           {post.userId === topic.userId && (

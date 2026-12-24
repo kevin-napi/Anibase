@@ -52,11 +52,14 @@ const RESERVED = new Set([
   "mod",
   "moderator",
   "official",
+  "owner",
   "shasho",
+  "siteowner",
   "staff",
   "support",
   "supportteam",
   "system",
+  "theowner",
 ]);
 /** These also not as one word of a name. The others can be innocent there. */
 const RESERVED_WORDS = [

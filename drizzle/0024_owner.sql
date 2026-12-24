@@ -1,0 +1,1 @@
+ALTER TABLE "moderator" ADD COLUMN "is_owner" boolean DEFAULT false NOT NULL;

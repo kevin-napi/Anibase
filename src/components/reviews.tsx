@@ -13,7 +13,7 @@ import { sendReport } from "@/lib/review-actions";
 import { countReviews, getOwnReview, getReviews } from "@/lib/review-data";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 import { Avatar } from "./avatar";
-import { ModeratorBadge } from "./moderator-badge";
+import { StaffBadge } from "./staff-badge";
 import { ReportButton } from "./report-button";
 import { ReviewForm } from "./review-form";
 import { ReviewTicket } from "./review-ticket";
@@ -154,7 +154,7 @@ export async function Reviews({ kind, media, searchParams }: Props) {
                   size={40}
                 />
                 <span className="truncate">{review.name}</span>
-                {review.isByModerator && <ModeratorBadge />}
+                {review.role && <StaffBadge role={review.role} />}
               </Link>
             </ReviewTicket>
           ))}

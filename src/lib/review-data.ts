@@ -7,6 +7,7 @@ import type { ListEntry } from "./list";
 import { parsePicture, type Picture } from "./profile";
 import type { ReviewInput } from "./review";
 import type { MediaKind } from "./types";
+import { STAFF_ROLE, type StaffRole } from "./staff";
 
 // Callers must pass the id of the signed-in user when writing, never one from
 // the browser.
@@ -51,7 +52,8 @@ export type SignedReview = Review & {
   name: string;
   picture: Picture;
   loginImage: string | null;
-  isByModerator: boolean;
+  /** What the writer does here. Null for most. */
+  role: StaffRole | null;
 };
 
 /** One page of reviews, newest first. Ones without a profile stay hidden. */
@@ -67,7 +69,7 @@ export async function getReviews(
       name: profile.name,
       picture: profile.picture,
       loginImage: user.image,
-      isByModerator: isNotNull(moderator.userId).mapWith(Boolean),
+      role: STAFF_ROLE,
     })
     .from(review)
     .innerJoin(profile, eq(profile.userId, review.userId))

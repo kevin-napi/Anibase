@@ -64,6 +64,7 @@ Ideas for later, in no order:
 - A private contact address on the privacy page (`src/app/privacy/page.tsx`),
   which only points to the public feedback board for now
 - Posts from X shown on the site
+- Cosmetics for the forum, such as borders around profile pictures
 - Shasho on the site too, as a bot that sends new users a welcome message
 
 ### Holidays
@@ -226,7 +227,8 @@ of their own, 30 MB for each writer (see `src/lib/kept-data.ts`).
 
 Moderators settle reported reviews, posts and messages at `/moderation`, can pin
 and close forum topics, and can ban people from posting for a while or for good.
-To make someone one, add their user id to the `moderator` table of that database. One
+To make someone one, add their user id to the `moderator` table of that database.
+With `is_owner` their badge says Owner, but they can do just the same. One
 person can send 20 reports a day (`REPORTS_PER_DAY` in `src/lib/review.ts`).
 
 Bans outlast deleted accounts by keeping a code of the logins made with

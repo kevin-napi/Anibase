@@ -25,6 +25,7 @@ import { countKeptPosts } from "./kept-data";
 import { countReportedMessages } from "./message-data";
 import type { ReportReason } from "./review";
 import { isReview, ownEntry, REVIEW_FIELDS, type Review } from "./review-data";
+import { STAFF_ROLE, type StaffRole } from "./staff";
 
 function requireDb() {
   const db = getDb();
@@ -32,13 +33,18 @@ function requireDb() {
   return db;
 }
 
-export async function isModerator(userId: string): Promise<boolean> {
-  const rows = await requireDb()
-    .select({ userId: moderator.userId })
+/** Null for people who aren't staff. */
+export async function getStaffRole(userId: string): Promise<StaffRole | null> {
+  const [row] = await requireDb()
+    .select({ role: STAFF_ROLE })
     .from(moderator)
     .where(eq(moderator.userId, userId));
-  return rows.length > 0;
+  return row?.role ?? null;
 }
+
+/** Owners are moderators too. */
+export const isModerator = async (userId: string): Promise<boolean> =>
+  (await getStaffRole(userId)) !== null;
 
 /** Does nothing if the review is gone or is the reporter's own. */
 export async function reportReview(

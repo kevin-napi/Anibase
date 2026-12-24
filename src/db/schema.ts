@@ -260,11 +260,13 @@ export const reviewReport = pgTable(
   ],
 );
 
-/** People who can act on reports. Rows are only ever added by hand. */
+/** People who can act on reports. Rows are only ever changed by hand. */
 export const moderator = pgTable("moderator", {
   userId: text("user_id")
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
+  /** Only changes their badge. */
+  isOwner: boolean("is_owner").notNull().default(false),
 });
 
 /** Who can't post for now. */

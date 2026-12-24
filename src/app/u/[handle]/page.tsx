@@ -13,7 +13,7 @@ import {
   VoiceRow,
 } from "@/components/favorite-rows";
 import { BlockButton, FriendButtons } from "@/components/friend-buttons";
-import { ModeratorBadge } from "@/components/moderator-badge";
+import { StaffBadge } from "@/components/staff-badge";
 import { MachineZone, Passport, PassportPhoto } from "@/components/passport";
 import QuietLink from "@/components/quiet-link";
 import { ReportButton } from "@/components/report-button";
@@ -33,7 +33,7 @@ import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength, STATUS_LABELS } from "@/lib/list";
 import { conversationHref } from "@/lib/messages";
 import { sendReport } from "@/lib/review-actions";
-import { isModerator } from "@/lib/report-data";
+import { getStaffRole, isModerator } from "@/lib/report-data";
 import { getReviewsBy } from "@/lib/review-data";
 import { getCollectionCounts, getOwned } from "@/lib/loot-data";
 import { getBadgeFacts, type ListStats } from "@/lib/passport-data";
@@ -111,7 +111,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   if (!profile) notFound();
 
   const { userId, name, bio, favorites, showList, showCollection } = profile;
-  const [viewer, facts, recent, counts, owned, reviews, isProfileOfModerator] =
+  const [viewer, facts, recent, counts, owned, reviews, role] =
     await Promise.all([
       getCurrentUser(),
       // Owners see their page like everyone else does.
@@ -120,7 +120,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
       showCollection ? getCollectionCounts(userId) : null,
       showCollection ? getOwned(userId, BEST_CARDS) : [],
       getReviewsBy(userId, REVIEWS),
-      isModerator(userId),
+      getStaffRole(userId),
     ]);
   const isOwn = viewer?.id === userId;
   const visitor = isOwn ? null : viewer;
@@ -208,7 +208,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     </h1>
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
                       <span className="wrap-anywhere">@{profile.handle}</span>
-                      {isProfileOfModerator && <ModeratorBadge />}
+                      {role && <StaffBadge role={role} />}
                     </p>
                   </div>
                 </div>
