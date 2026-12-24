@@ -1967,6 +1967,37 @@ describe("with a database", NEEDS_DATABASE, () => {
     assert.match(scripts.build, /^node scripts\/check-database\.mjs && /);
   });
 
+  test("new people are shown around until they've done everything", async () => {
+    const { getStops } = await import("./welcome-data");
+    await signUp("ann");
+    await signUp("bob");
+    const now = new Date();
+    const none = { list: false, box: false, passport: false };
+    // Everyone in these tests has been here for a year.
+    assert.equal(await getStops("ann", now), null);
+    await pool.query('update "user" set created_at = now()');
+    assert.deepEqual(await getStops("ann", now), none);
+    await pool.query(
+      "insert into list_entry (user_id, anime_id, status) values ('ann', 1, 'planning')",
+    );
+    await pool.query("insert into loot_box values ('ann', '2026-12-01')");
+    assert.deepEqual(await getStops("ann", now), {
+      ...none,
+      list: true,
+      box: true,
+    });
+    assert.deepEqual(await getStops("bob", now), none);
+    await pool.query(
+      `insert into profile (user_id, handle, name) values ('ann', 'ann', 'Ann')
+       on conflict do nothing`,
+    );
+    assert.equal(await getStops("ann", now), null);
+    // Whoever has been here for a while knows their way around.
+    const later = new Date(now.getTime() + 31 * 86_400_000);
+    assert.equal(await getStops("bob", later), null);
+    assert.equal(await getStops("nobody", now), null);
+  });
+
   test("expired sign-ins and old counts are deleted", async () => {
     await signUp("ann");
     await pool.query(`

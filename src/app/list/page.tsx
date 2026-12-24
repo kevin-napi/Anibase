@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
+import { EmptyStation } from "@/components/shasho";
 import { PageLinks } from "@/components/page-links";
 import { StubButton } from "@/components/stub-button";
 import { SubmitSelect } from "@/components/submit-select";
@@ -273,7 +274,12 @@ async function List({
           ))}
         </ul>
       ) : (
-        anime && <Empty view={view} />
+        anime &&
+        (!view.q && countSection(counts, "all") === 0 ? (
+          <NothingYet kind={view.kind} />
+        ) : (
+          <Empty view={view} />
+        ))
       )}
       {anime && view.q && anime.size === MAX_IDS && (
         <p className="mt-6 text-muted">
@@ -289,6 +295,37 @@ async function List({
         />
       </div>
     </>
+  );
+}
+
+/** For a list without a single title. */
+function NothingYet({ kind }: { kind: MediaKind }) {
+  return (
+    <div className="mt-8">
+      <EmptyStation mood="asleep">
+        <h2 className="mt-5 font-display text-2xl font-extrabold">
+          Nothing on board yet
+        </h2>
+        <p className="mt-1 text-balance text-muted">
+          Add {kind === "anime" ? "an anime" : "a manga"}, or bring your list
+          from MyAnimeList or AniList.
+        </p>
+        <p className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+          <Link
+            href={kind === "anime" ? "/list/import" : "/list/import?kind=manga"}
+            className="rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page"
+          >
+            Import a list
+          </Link>
+          <Link
+            href={browseHref(kind)}
+            className="underline hover:text-accent-ink"
+          >
+            Find something to {kind === "anime" ? "watch" : "read"}
+          </Link>
+        </p>
+      </EmptyStation>
+    </div>
   );
 }
 

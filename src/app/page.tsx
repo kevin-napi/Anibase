@@ -5,6 +5,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { AnimeTicket } from "@/components/anime-ticket";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
+import { loadWelcome, Welcome } from "@/components/welcome";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import Link from "@/components/quiet-link";
 import { accentStyle } from "@/lib/accent";
@@ -36,6 +37,8 @@ async function Home() {
   // Render per request so builds never depend on AniList being up.
   await connection();
 
+  const now = new Date();
+  const welcome = loadWelcome(now);
   let data: HomeData;
   try {
     data = await getHomeData();
@@ -44,12 +47,14 @@ async function Home() {
     return <LoadError />;
   }
   const [featured, ...others] = data.trending;
-  const current = currentSeason(new Date());
+  const welcomed = await welcome;
+  const current = currentSeason(now);
 
   return (
     <>
       <Masthead spotlight={data.spotlight} />
       <div className="relative mx-auto -mt-14 max-w-7xl space-y-16 px-4 sm:-mt-20 sm:px-6">
+        {welcomed && <Welcome {...welcomed} />}
         {featured && (
           <section
             aria-label="Trending now"
