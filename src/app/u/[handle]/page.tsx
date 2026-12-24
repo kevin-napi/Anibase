@@ -214,8 +214,8 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                 </div>
                 {facts.list && <Numbers stats={facts.list} />}
                 {showList && recent.length > 0 && (
-                  <p className="mt-4">
-                    <FullListLink handle={profile.handle} />
+                  <p className="mt-5">
+                    <FullListLink handle={profile.handle} isMain />
                   </p>
                 )}
                 {bio && (
@@ -343,7 +343,7 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
 
         {media && recent.length > 0 && (
           <section className="mt-14">
-            <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <h2 className="font-display text-2xl font-bold">
                 Recently updated
               </h2>
@@ -438,10 +438,20 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   );
 }
 
-const FullListLink = ({ handle }: { handle: string }) => (
+const FullListLink = ({
+  handle,
+  isMain = false,
+}: {
+  handle: string;
+  isMain?: boolean;
+}) => (
   <QuietLink
     href={`/u/${handle}/list`}
-    className="font-semibold underline hover:text-accent-ink"
+    className={`inline-block rounded-md px-4 py-2 font-semibold ${
+      isMain
+        ? "bg-accent text-ink hover:bg-fg hover:text-page"
+        : "border border-line hover:border-accent hover:text-accent-ink"
+    }`}
   >
     See full list
   </QuietLink>
