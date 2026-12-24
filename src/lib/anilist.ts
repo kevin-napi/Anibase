@@ -548,12 +548,15 @@ async function cachedSearch(
 export async function lookUp(
   kind: MediaKind,
   q: string,
-): Promise<LookedUp | undefined> {
+): Promise<LookedUp | null> {
   // Titles match case-insensitively, so share cache entries between casings.
-  return bestMatch(q, await cachedLookUp(kind, q.toLowerCase()));
+  return cachedLookUp(kind, q.toLowerCase());
 }
 
-async function cachedLookUp(kind: MediaKind, q: string): Promise<LookedUp[]> {
+async function cachedLookUp(
+  kind: MediaKind,
+  q: string,
+): Promise<LookedUp | null> {
   "use cache: remote";
   cacheLife("hours");
 
@@ -571,7 +574,7 @@ async function cachedLookUp(kind: MediaKind, q: string): Promise<LookedUp[]> {
     { canWait: true },
   );
   if (!data) throw new Error("AniList returned no results");
-  return data.Page.media;
+  return bestMatch(q, data.Page.media) ?? null;
 }
 
 const CARD_FIELDS = `

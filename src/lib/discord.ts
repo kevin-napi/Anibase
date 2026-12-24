@@ -182,6 +182,12 @@ const reply = (message: Message): Answer => ({
   body: { type: REPLY, data: onlyYou(message) },
 });
 
+/** Discord can't hide an answer that already began in public. */
+const forAll = (message: Message): Message => ({
+  ...message,
+  flags: message.flags & ~ONLY_YOU,
+});
+
 /** Buys time: Discord wants an answer within three seconds. */
 function replyLater(
   { application_id, token }: Interaction,
@@ -200,10 +206,11 @@ function replyLater(
           ? "I'm not allowed to do that here. A moderator can check that I have **Manage Roles**, that my role is above the ones I hand out, and that I can post in this channel."
           : "This train is delayed. Try again in a minute.";
       });
+      const answer = typeof result === "string" ? note(result) : result;
       await api(
         "PATCH",
         `/webhooks/${application_id}/${token}/messages/@original`,
-        typeof result === "string" ? note(result) : result,
+        isPublic ? forAll(answer) : answer,
       );
     },
   };
@@ -256,10 +263,7 @@ async function startEpisodes(
     : `${done}\n\nOne thing left: I'm not allowed to notify that role yet. In this channel's settings, under Permissions, turn on **Mention @\u200beveryone, @\u200bhere, and All Roles** for me. Nobody else needs it.`;
 }
 
-export type LookUp = (
-  kind: MediaKind,
-  q: string,
-) => Promise<LookedUp | undefined>;
+export type LookUp = (kind: MediaKind, q: string) => Promise<LookedUp | null>;
 
 const NOT_FOUND = note("I don't know that one. Try a newer message of mine.");
 

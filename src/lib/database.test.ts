@@ -3056,7 +3056,14 @@ describe("with a database", NEEDS_DATABASE, () => {
       for (const [known, puts] of [
         [[{ name: "post", options: [{ name: "message" }] }], 1],
         // An older version, without everything that /episodes can do.
-        [[COMMANDS[0], { name: "episodes", options: [{ name: "start" }] }], 1],
+        [
+          [
+            ...COMMANDS.filter(({ name }) => name !== "episodes"),
+            { name: "episodes", options: [{ name: "start" }] },
+          ],
+          1,
+        ],
+        [COMMANDS.filter(({ name }) => name !== "anime"), 1],
         [COMMANDS, 0],
       ] as const) {
         const methods: string[] = [];

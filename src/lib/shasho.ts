@@ -5,7 +5,7 @@
 
 import { displayTitle, humanize, plainDescription } from "./format.ts";
 import type { LookedUp } from "./look-up.ts";
-import { findHref, MAX_QUERY } from "./search.ts";
+import { MAX_QUERY, searchHref } from "./search.ts";
 import { MEDIA_KINDS, type Airing, type MediaKind } from "./types.ts";
 
 /** Something Discord shows. Its types are numbers, named by the helpers. */
@@ -305,7 +305,7 @@ export function mediaCard(
       .join("\n"),
   );
   const more = blurb(media.description);
-  const others = site + findHref(q, `/${kind}`);
+  const others = site + searchHref({ q }, kind);
   return message(accent(coverImage.color), [
     coverImage.extraLarge
       ? {

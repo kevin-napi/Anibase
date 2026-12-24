@@ -480,7 +480,10 @@ const lookingUp = (name: string, title?: unknown): Interaction => ({
 });
 
 test("anyone can look up anime and manga, for everyone to see", async () => {
-  for (const kind of ["anime", "manga"]) {
+  for (const [kind, search] of [
+    ["anime", "/search"],
+    ["manga", "/manga/search"],
+  ]) {
     lookUp.mock.resetCalls();
     const calls = fakeDiscord(() => ({}));
     const { body, later } = answer(lookingUp(kind, "  Frieren "), options);
@@ -494,7 +497,7 @@ test("anyone can look up anime and manga, for everyone to see", async () => {
     assert.deepEqual(card.allowed_mentions, { parse: [] });
     assert.deepEqual(buttons(card), {
       "Open on Anistub": `${options.site}/${kind}/154587`,
-      "Not this one?": `${options.site}/${kind}?q=Frieren`,
+      "Not this one?": `${options.site}${search}?q=Frieren`,
     });
     mock.restoreAll();
   }
@@ -511,7 +514,7 @@ test("a lookup that can't work says so", async () => {
   assert.equal(lookUp.mock.callCount(), 0);
 
   const calls = fakeDiscord(() => ({}));
-  lookUp.mock.mockImplementationOnce(async () => undefined);
+  lookUp.mock.mockImplementationOnce(async () => null);
   await answer(lookingUp("manga", "zzqq"), options).later!();
   assert.match(JSON.stringify(calls[0].body), /can't find that manga/);
   lookUp.mock.mockImplementationOnce(async () => {
@@ -520,6 +523,10 @@ test("a lookup that can't work says so", async () => {
   await answer(lookingUp("manga", "zzqq"), options).later!();
   assert.match(JSON.stringify(calls[1].body), /delayed/);
   assert.doesNotMatch(JSON.stringify(calls[1].body), /busy/);
+  // The answer began in public, so it can't be for one person any more.
+  for (const { body } of calls) {
+    assert.equal((body as { flags: number }).flags & 64, 0);
+  }
 
   const outside = { ...lookingUp("anime", "Frieren"), guild_id: undefined };
   assert.equal(answer(outside, options).later, undefined);
@@ -581,6 +588,17 @@ test("the exact title wins, then the most popular one", () => {
   assert.equal(bestMatch("kaiju no 8", [other, kaiju]), kaiju);
   assert.equal(bestMatch("kn8", [other, kaiju]), kaiju);
   assert.equal(bestMatch("world", [other, exact]), other);
+  const [season1, season2] = [named("K-ON!"), named("K-ON!!")];
+  assert.equal(bestMatch("k-on!!", [season1, season2]), season2);
+  assert.equal(bestMatch("k-on", [season1, season2]), season1);
+  const [popular, obscure] = [named("BLAME!"), named("BLAME")];
+  assert.equal(bestMatch("blame", [popular, obscure]), popular);
+  const home = named("Home");
+  assert.equal(bestMatch("home", [named("Heaven", "HOME"), home]), home);
+  const pokemon = named("Pok\u00e9mon");
+  assert.equal(bestMatch("pokemon", [other, pokemon]), pokemon);
+  const [ha, ba] = [named("\u306f"), named("\u3070")];
+  assert.equal(bestMatch("\u3070", [ha, ba]), ba);
   assert.equal(bestMatch("!!", [other, named("??")]), other);
   assert.equal(bestMatch("x", []), undefined);
 });
