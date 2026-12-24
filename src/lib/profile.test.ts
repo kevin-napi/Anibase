@@ -90,6 +90,8 @@ test("nobody can look like they run the site", () => {
     "0wner!",
     "Owner1",
     "Owners",
+    "$ite Owner",
+    "7he Owner",
     "Support Team",
     "Anistub2",
     "Staff",

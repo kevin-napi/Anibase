@@ -114,8 +114,9 @@ export function looksOfficial(name: string): boolean {
   const whole = words.join("");
   return (
     RESERVED_READ.has(readAs(whole)) ||
-    // As below, but a 0 in front can be the letter: "0wner!".
-    OWNER.test(readAs(whole.replace(/^[1-9@$!|]+|[\d@$!|]+$/g, ""))) ||
+    // As below, but what's in front can be a letter: "0wner!", "$ite owner".
+    OWNER.test(readAs(whole.replace(/[\d@$!|]+$/, ""))) ||
+    OWNER.test(readAs(whole.replace(/^[\d@$!|]+|[\d@$!|]+$/g, ""))) ||
     words.some(
       (word) =>
         RESERVED_WORD.test(readAs(word)) ||
