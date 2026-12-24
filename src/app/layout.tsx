@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Lights } from "@/components/christmas";
+import { Lights } from "@/components/holidays";
 import { Logo } from "@/components/logo";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import Link from "next/link";

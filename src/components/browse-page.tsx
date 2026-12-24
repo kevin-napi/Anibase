@@ -39,7 +39,7 @@ export function BrowsePage({ kind, searchParams }: Props) {
     <>
       <div className="relative isolate overflow-hidden bg-sky">
         <Clouds />
-        <div className="mx-auto flex max-w-7xl items-start justify-between gap-4 px-4 pt-6 pb-20 sm:px-6 sm:pb-28 xmas:pt-10">
+        <div className="mx-auto flex max-w-7xl items-start justify-between gap-4 px-4 pt-6 pb-20 sm:px-6 sm:pb-28 holiday:pt-10">
           <div>
             <h1 className="font-display text-3xl leading-none font-extrabold sm:text-5xl">
               Browse {kind}

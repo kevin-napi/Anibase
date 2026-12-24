@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { displayTitle } from "@/lib/format";
 import type { Spotlight } from "@/lib/spotlight";
-import { Snow, SnowCap } from "./christmas";
+import { Snow, SnowCap } from "./holidays";
 import { Clouds } from "./scenery";
 
 // Each letter is its own scrap of cut paper, turned a little.

@@ -68,11 +68,18 @@ Ideas for later, in no order:
 
 ### Holidays
 
-From 1 December to 1 January the site wears lights and snow, and Shasho a Santa
-hat. A script in the page decides that by the visitor's own date (see
-`src/lib/holiday.ts`), so pages can still be made in advance. The drawings are in
-`src/components/christmas.tsx`, and the class name prefix `xmas:` is for anything
-that's only there then.
+The site dresses up for the days in `HOLIDAYS` in `src/lib/holiday.ts`: New Year,
+Valentine's Day, the cherry blossoms, Tanabata, Halloween and Christmas. A script
+in the page decides that by the visitor's own date, so pages can still be made in
+advance. For another one, add:
+
+- **Its days** to `HOLIDAYS`
+- **What hangs below the header, what falls, and its things in the town** to the
+  end of `src/app/globals.css`, along with a `@custom-variant`, so that class
+  names can start with it
+- **What Shasho wears** to `src/components/holidays.tsx`
+
+To see one, change the date of your device.
 
 ### Shasho, the Discord bot
 

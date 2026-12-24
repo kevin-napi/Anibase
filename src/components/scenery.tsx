@@ -1,4 +1,4 @@
-import { Tree } from "./christmas";
+import { Tree } from "./holidays";
 
 /** Paper cut-outs of an anime summer: clouds up top, a quiet town below. */
 
@@ -104,30 +104,34 @@ export function PowerLines() {
 export function Town() {
   return (
     <div aria-hidden className="flex justify-center overflow-hidden">
-      <svg
-        viewBox="0 0 1440 210"
-        className="-mb-px w-full min-w-[900px] shrink-0"
-      >
-        {/* Houses further away. */}
-        <path className="fill-sky" d={FAR_HOUSES} />
-        <PowerLines />
-        <Tree />
-        {/* Snow on the roofs, once the houses below it make room. */}
-        <path className="hidden fill-white xmas:block" d={NEAR_HOUSES} />
-        <path
-          className="fill-town xmas:transform-[translateY(9px)]"
-          d={NEAR_HOUSES}
-        />
-        {/* Someone's still up. */}
-        <g className="fill-sun">
-          <path d="M382 156h12v14h-12zM408 156h12v14h-12zM884 160h13v14h-13zM1352 158h13v14h-13z" />
-          {/* At night, so is everyone else. */}
+      <div className="relative -mb-px w-full min-w-[900px] shrink-0">
+        <svg viewBox="0 0 1440 210">
+          {/* Houses further away. */}
+          <path className="fill-sky" d={FAR_HOUSES} />
+          <PowerLines />
+          <Tree />
+        </svg>
+        {/* On holidays, there's more behind the houses nearby and before them. */}
+        <div className="absolute inset-0 hidden bg-(image:--town) bg-size-[100%_100%] holiday:block" />
+        <svg viewBox="0 0 1440 210" className="absolute inset-0">
+          {/* Snow on the roofs, once the houses below it make room. */}
+          <path className="hidden fill-white xmas:block" d={NEAR_HOUSES} />
           <path
-            className="hidden dark:block"
-            d="M52 190h12v13H52zM200 190h12v13h-12zM222 190h12v13h-12zM536 190h12v13h-12zM735 186h12v13h-12zM918 160h13v14h-13zM1032 188h12v13h-12zM1218 188h12v13h-12zM1378 158h13v14h-13zM1378 184h13v14h-13z"
+            className="fill-town xmas:transform-[translateY(9px)]"
+            d={NEAR_HOUSES}
           />
-        </g>
-      </svg>
+          {/* Someone's still up. */}
+          <g className="fill-sun">
+            <path d="M382 156h12v14h-12zM408 156h12v14h-12zM884 160h13v14h-13zM1352 158h13v14h-13z" />
+            {/* At night, so is everyone else. */}
+            <path
+              className="hidden dark:block"
+              d="M52 190h12v13H52zM200 190h12v13h-12zM222 190h12v13h-12zM536 190h12v13h-12zM735 186h12v13h-12zM918 160h13v14h-13zM1032 188h12v13h-12zM1218 188h12v13h-12zM1378 158h13v14h-13zM1378 184h13v14h-13z"
+            />
+          </g>
+        </svg>
+        <div className="absolute inset-0 hidden bg-(image:--town-front) bg-size-[100%_100%] holiday:block" />
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { SantaHat } from "./christmas";
+import { CapExtras, SantaHat, WitchHat } from "./holidays";
 
 /** How Shasho, the conductor, feels about a page. */
 export type Mood = "waving" | "worried" | "asleep";
@@ -132,7 +132,10 @@ export function Shasho({
         <g className="hidden xmas:block">
           <SantaHat />
         </g>
-        <g className="xmas:hidden">
+        <g className="hidden halloween:block">
+          <WitchHat />
+        </g>
+        <g className="xmas:hidden halloween:hidden">
           <path d="M40 62Q24 34 54 24q46-14 92 0 30 10 14 38z" fill="#0f2f47" />
           <path
             d="M36 40q64-18 128 0-2 8-6 14-58-14-116 0-4-6-6-14z"
@@ -169,6 +172,7 @@ export function Shasho({
             />
           </g>
         </g>
+        <CapExtras />
       </g>
 
       {mood === "waving" && (
