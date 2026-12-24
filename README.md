@@ -64,7 +64,8 @@ Ideas for later, in no order:
 - A private contact address on the privacy page (`src/app/privacy/page.tsx`),
   which only points to the public feedback board for now
 - Posts from X shown on the site
-- Cosmetics for the forum, such as borders around profile pictures
+- Cosmetics for the forum, such as borders around profile pictures: only a few,
+  and extremely rare
 - Shasho on the site too, as a bot that sends new users a welcome message
 
 ### Holidays
