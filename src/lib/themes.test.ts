@@ -5,8 +5,11 @@ import {
   featuredThemes,
   THEME_LINES,
   themeHref,
+  tagHref,
+  tagSlug,
   themeOfTag,
   THEMES,
+  toThemes,
   withoutSpoilers,
 } from "./themes.ts";
 
@@ -44,12 +47,34 @@ test("the browse pages show full rows of themes, from every line", () => {
 });
 
 test("tags lead to their theme, if there is one", () => {
-  assert.equal(themeOfTag({ name: "Food", rank: 75 })?.name, "Cooking");
-  // The theme doesn't list titles that it barely fits.
-  assert.equal(themeOfTag({ name: "Food", rank: 74 }), undefined);
-  assert.equal(themeOfTag({ name: "Shounen", rank: 99 }), undefined);
+  assert.equal(themeOfTag("Food")?.name, "Cooking");
+  assert.equal(themeOfTag("Shounen"), undefined);
+  assert.equal(tagHref("anime", "Food"), "/anime/themes/cooking");
+  assert.equal(tagHref("manga", "Shounen"), "/manga/themes/shounen");
+  assert.equal(tagSlug("Boys' Love"), "boys-love");
+  assert.equal(tagSlug("LGBTQ+ Themes"), "lgbtq-themes");
+  assert.equal(tagSlug("4-koma"), "4-koma");
   assert.equal(themeHref("manga", "cooking"), "/manga/themes/cooking");
   assert.equal(themeHref("anime", "work", 2), "/anime/themes/work?page=2");
+});
+
+test("other tags have a page, but not those that give a story away", () => {
+  const tag = (name: string, values = {}) => ({
+    name,
+    description: null,
+    isAdult: false,
+    isGeneralSpoiler: false,
+    ...values,
+  });
+  assert.deepEqual(
+    toThemes([
+      tag("Elf", { description: "Has elves." }),
+      tag("Food"),
+      tag("Lewd", { isAdult: true }),
+      tag("Twist", { isGeneralSpoiler: true }),
+    ]),
+    [{ slug: "elf", name: "Elf", about: "Has elves.", tag: "Elf" }],
+  );
 });
 
 test("titles whose tag is a spoiler aren't listed under it", () => {

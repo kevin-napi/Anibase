@@ -21,6 +21,8 @@ export async function POST() {
     return new Response("Just did that", { status: 429 });
   }
   ranAt = now;
+  // First, as the rest can take long.
+  await cleanUp().catch((error) => console.error("Could not clean up", error));
   // One after the other, so that they share the fresh timetable. Trouble with
   // one doesn't stop the other.
   const notified = await attempt("Could not notify people", () =>
@@ -30,7 +32,6 @@ export async function POST() {
     "Shasho could not announce what's new",
     announce,
   );
-  await cleanUp().catch((error) => console.error("Could not clean up", error));
   if (notified === null || announced === null) {
     return new Response("Something went wrong", { status: 500 });
   }

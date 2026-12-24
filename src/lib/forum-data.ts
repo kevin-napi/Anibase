@@ -214,7 +214,7 @@ export type FoundTopic = TopicSummary & {
 /** How long a search may take. */
 const SEARCH_MS = 2000;
 /** How many may run at once, so there are connections left for the rest. */
-const MAX_SEARCHES = 3;
+const MAX_SEARCHES = 2;
 let searches = 0;
 
 /**

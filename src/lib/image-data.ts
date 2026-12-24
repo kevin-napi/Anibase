@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, count, eq, gt, isNull, lt, sql, sum } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, lt, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db";
 import { image, post, topic, user } from "@/db/schema";
 import type { ImageInfo } from "./image-file";
@@ -11,7 +11,8 @@ function requireDb() {
   return db;
 }
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const MAX_PER_DAY = 40;
 /** Pictures share the database's space, so they must never fill it. */
 const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
@@ -43,7 +44,6 @@ export async function saveImage(
       sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`,
     );
     const size = sum(image.size).mapWith(Number);
-    const [total] = await tx.select({ size }).from(image);
     const [own] = await tx
       .select({
         size,
@@ -57,17 +57,34 @@ export async function saveImage(
       .select({ id: user.id })
       .from(user)
       .where(and(eq(user.id, userId), isNew));
-    const [newcomers] = newcomer
-      ? await tx
-          .select({ size })
-          .from(image)
-          .innerJoin(user, eq(user.id, image.userId))
-          .where(isNew)
-      : [];
-    if (
-      (total.size ?? 0) + data.length > MAX_TOTAL_BYTES ||
-      (newcomers?.size ?? 0) + data.length > MAX_NEWCOMERS_BYTES
-    ) {
+    const isFull = async () => {
+      const [all] = await tx
+        .select({
+          size,
+          ofNewcomers: sql`sum(${image.size}) filter (where ${isNew})`.mapWith(
+            Number,
+          ),
+        })
+        .from(image)
+        .leftJoin(user, eq(user.id, image.userId));
+      return (
+        (all.size ?? 0) + data.length > MAX_TOTAL_BYTES ||
+        (newcomer !== undefined &&
+          (all.ofNewcomers ?? 0) + data.length > MAX_NEWCOMERS_BYTES)
+      );
+    };
+    if (await isFull()) {
+      // Nobody can see pictures that weren't sent, so they mustn't keep others
+      // from adding theirs. Most posts are sent within an hour.
+      const hourAgo = new Date(Date.now() - HOUR);
+      const unsent = tx
+        .select({ id: image.id })
+        .from(image)
+        .where(and(isNull(image.postId), lt(image.createdAt, hourAgo)))
+        .for("update", { skipLocked: true });
+      await tx.delete(image).where(inArray(image.id, unsent));
+    }
+    if (await isFull()) {
       console.error("Pictures have used up their space");
       return { error: "Anistub has no room for more images right now." };
     }

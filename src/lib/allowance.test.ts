@@ -11,12 +11,31 @@ test("what can wait leaves some for opening pages", () => {
   assert.equal(allowance.wait(5, true, T), 0); // Nothing known yet.
   allowance.update(told(15), T);
   assert.equal(allowance.wait(5, true, T), 0);
-  allowance.spend(5);
+  allowance.spend(5, T);
   assert.equal(allowance.wait(1, true, T), 60);
   assert.equal(allowance.wait(1, true, T + 45_000), 15);
   assert.equal(allowance.wait(1, false, T), 0);
-  // It's full again a minute after the last answer.
+  // It's full again a minute after the first answer.
   assert.equal(allowance.wait(5, true, T + 60_000), 0);
+});
+
+test("many at once can't use up the reserve", () => {
+  const allowance = new Allowance();
+  const send = (now: number) => {
+    if (allowance.wait(5, true, now) > 0) return false;
+    allowance.spend(5, now);
+    return true;
+  };
+  const sendTen = (now: number) =>
+    Array.from({ length: 10 }, () => send(now)).filter(Boolean).length;
+  assert.equal(sendTen(T), 4);
+  // An older answer that arrives last doesn't give anything back.
+  allowance.update(told(10), T + 500);
+  allowance.update(told(25), T + 600);
+  assert.equal(send(T + 700), false);
+  assert.equal(send(T + 60_400), false);
+  // The next minute has the same limit, also before its first answer.
+  assert.equal(sendTen(T + 60_500), 4);
 });
 
 test("everything waits after being refused", () => {

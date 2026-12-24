@@ -1,3 +1,4 @@
+import { MIN_TAG_FIT } from "./themes.ts";
 import type { MediaDetail, MediaKind } from "./types";
 
 type Link = MediaDetail["externalLinks"][number];
@@ -71,11 +72,11 @@ export const storyTags = (tags: MediaDetail["tags"]) =>
         !tag.isMediaSpoiler &&
         !tag.isGeneralSpoiler &&
         !tag.isAdult &&
-        tag.rank >= 60,
+        tag.rank >= MIN_TAG_FIT,
     )
     .toSorted((a, b) => b.rank - a.rank)
     .slice(0, MAX_TAGS)
-    .map(({ name, rank }) => ({ name, rank }));
+    .map(({ name }) => name);
 
 type FuzzyDate = MediaDetail["startDate"];
 

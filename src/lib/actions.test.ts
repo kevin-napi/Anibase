@@ -35,6 +35,8 @@ describe("server actions", NEEDS_DATABASE, () => {
   let messagesRoute: typeof import("../app/api/messages/[id]/route");
   let reviews: typeof import("./review-actions");
   let friends: typeof import("./friend-actions");
+  let anilist: typeof import("./anilist");
+  let timetable: typeof import("../app/api/discord/timetable/route");
 
   before(async () => {
     database = await createTestDatabase();
@@ -62,6 +64,8 @@ describe("server actions", NEEDS_DATABASE, () => {
     messagesRoute = await import("../app/api/messages/[id]/route");
     reviews = await import("./review-actions");
     friends = await import("./friend-actions");
+    anilist = await import("./anilist");
+    timetable = await import("../app/api/discord/timetable/route");
   });
   after(() => database?.drop());
 
@@ -116,7 +120,18 @@ describe("server actions", NEEDS_DATABASE, () => {
     for (const id of ["ann", "bob", "mod", "mod2"]) await addUser(id);
     await query("insert into moderator values ('mod'), ('mod2')");
   });
-  afterEach(() => mock.restoreAll());
+  afterEach(() => {
+    mock.restoreAll();
+    mock.timers.reset();
+  });
+
+  let ahead = 0;
+  /** Moves the clock on, so that nothing is left of AniList's last minute. */
+  function wait(minutes = 2) {
+    mock.timers.reset();
+    ahead += minutes * 60_000;
+    mock.timers.enable({ apis: ["Date"], now: Date.now() + ahead });
+  }
 
   const post = { body: "Hello", images: [] };
   const newTopic = (board = "anime") =>
@@ -640,6 +655,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     ).map((row) => Object.values(row).join(" "));
 
   test("an import only replaces what's there when asked", async () => {
+    wait();
     standInForAniList();
     await query(
       `insert into list_entry (user_id, anime_id, status, score, progress)
@@ -671,6 +687,7 @@ describe("server actions", NEEDS_DATABASE, () => {
   });
 
   test("looking up a list and importing it reads it once", async () => {
+    wait();
     const calls = standInForAniList();
     as("ann");
     const found = await imports.findAniListUser("anime", "Twice");
@@ -682,9 +699,79 @@ describe("server actions", NEEDS_DATABASE, () => {
     await imports.findAniListUser("manga", "twice");
     await imports.findAniListUser("anime", "other");
     assert.equal(calls(), 3);
+    // And not for long.
+    wait(5);
+    await imports.findAniListUser("anime", "twice");
+    assert.equal(calls(), 4);
+  });
+
+  test("searches and imports leave some of the limit for pages", async () => {
+    as("ann");
+    let calls = 0;
+    let left = "30";
+    mock.method(globalThis, "fetch", async () => {
+      calls++;
+      return Response.json(
+        { data: null },
+        { headers: { "x-ratelimit-remaining": left } },
+      );
+    });
+    const search = (q: string) =>
+      anilist.searchEverything(q, 5).then(
+        () => "answered",
+        (error) => (error.status === 429 ? "waits" : "asked"),
+      );
+    wait();
+    // They count as 5 each.
+    const results = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => search(`many ${i}`)),
+    );
+    assert.equal(results.filter((it) => it === "asked").length, 4);
+    assert.equal(results.filter((it) => it === "waits").length, 6);
+    assert.equal(calls, 4);
+    const mal = {
+      malId: 1,
+      title: "A",
+      status: "watching",
+      score: null,
+      progress: 1,
+      updatedAt: 0,
+    };
+    assert.ok(
+      "retryIn" in (await imports.importMalBatch("anime", [mal], false)),
+    );
+    // Pages still ask.
+    await anilist.getTheme("anime", "Elf", 60, 1).catch(() => {});
+    assert.equal(calls, 5);
+    // What AniList says counts too.
+    wait();
+    left = "12";
+    assert.equal(await search("one"), "asked");
+    assert.equal(await search("two"), "waits");
+  });
+
+  test("too many friend requests get an explanation", async () => {
+    await query(
+      "insert into request_log (user_id) select 'ann' from generate_series(1, 20)",
+    );
+    as("ann");
+    assert.match((await friends.changeFriend("request", "bob")).error!, /20/);
+    assert.equal(await count("friendship"), 0);
+  });
+
+  test("the timetable job also cleans up", async () => {
+    standInForAniList();
+    mock.method(console, "error", () => {});
+    await query(
+      "update session set expires_at = now() - interval '1 minute' where user_id = 'ann'",
+    );
+    const before = await count("session");
+    await timetable.POST();
+    assert.equal(await count("session"), before - 1);
   });
 
   test("nobody asks AniList again until it's ready", async () => {
+    wait();
     as("ann");
     let calls = 0;
     mock.method(globalThis, "fetch", async () => {
@@ -712,12 +799,13 @@ describe("server actions", NEEDS_DATABASE, () => {
       /busy/,
     );
     assert.equal(calls, 1);
-    await new Promise((resolve) => setTimeout(resolve, 1050));
+    wait();
     standInForAniList();
     assert.ok("counts" in (await imports.findAniListUser("anime", "busy")));
   });
 
   test("what isn't out yet can only be planned", async () => {
+    wait();
     standInForAniList();
     as("ann");
     const watching = { status: "watching", score: 9, progress: 1 } as const;

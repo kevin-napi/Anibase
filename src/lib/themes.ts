@@ -259,6 +259,8 @@ export function featuredThemes(): (Theme & { tint: Tint })[] {
 
 /** How well a tag has to fit, in percent. K-ON! is 65% about food. */
 export const MIN_FIT = 75;
+/** For tags that aren't one of our themes, and those on a title's page. */
+export const MIN_TAG_FIT = 60;
 
 export const themesHref = (kind: MediaKind) => `/${kind}/themes`;
 export const themeHref = (kind: MediaKind, slug: string, page = 1) =>
@@ -287,14 +289,41 @@ export function findStop(slug: string): ThemeStop | null {
   return null;
 }
 
-/** The theme for one of a title's tags, if we have it and it lists the title. */
-export const themeOfTag = (tag: {
+/** The theme that one of AniList's tags stands for, if we have one. */
+export const themeOfTag = (tag: string): Theme | undefined =>
+  THEMES.find((theme) => theme.tag === tag);
+
+export const tagSlug = (tag: string) =>
+  tag
+    .toLowerCase()
+    .replaceAll("'", "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** The page of a tag, which all of them have, also without being a theme. */
+export const tagHref = (kind: MediaKind, tag: string) =>
+  themeHref(kind, themeOfTag(tag)?.slug ?? tagSlug(tag));
+
+type Tag = {
   name: string;
-  rank: number;
-}): Theme | undefined =>
-  tag.rank < MIN_FIT
-    ? undefined
-    : THEMES.find((theme) => theme.tag === tag.name);
+  description: string | null;
+  isAdult: boolean;
+  isGeneralSpoiler: boolean;
+};
+
+/** Tags that aren't one of our themes, as simple themes. */
+export const toThemes = (tags: Tag[]): Theme[] =>
+  tags
+    .filter(
+      ({ name, isAdult, isGeneralSpoiler }) =>
+        !isAdult && !isGeneralSpoiler && !themeOfTag(name),
+    )
+    .map(({ name, description }) => ({
+      slug: tagSlug(name),
+      name,
+      about: description ?? "",
+      tag: name,
+    }));
 
 type Tagged = {
   tags: Pick<MediaDetail["tags"][number], "name" | "isMediaSpoiler">[];

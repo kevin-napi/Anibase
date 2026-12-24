@@ -5,20 +5,36 @@
  */
 
 const MINUTE = 60_000;
+const PER_MINUTE = 30;
 /** What to leave for opening pages when something can wait. */
 const RESERVE = 10;
 
 export class Allowance {
-  private left = Infinity;
-  private toldAt = 0;
+  private left = PER_MINUTE;
+  /** When there are 30 again. */
+  private fullAt = 0;
+  private hasAnswer = false;
   private pausedUntil = 0;
+
+  /** Starts a new minute if the last one is over. */
+  private refill(now: number) {
+    if (now < this.fullAt) return;
+    this.left = PER_MINUTE;
+    this.fullAt = now + MINUTE;
+    this.hasAnswer = false;
+  }
 
   /** Reads the headers of an answer. */
   update(headers: Headers, now = Date.now()) {
-    const left = headers.get("x-ratelimit-remaining");
-    if (left === null) return;
-    this.left = Number(left);
-    this.toldAt = now;
+    const header = headers.get("x-ratelimit-remaining");
+    if (header === null) return;
+    this.refill(now);
+    // AniList's minute began somewhere before its first answer.
+    if (!this.hasAnswer) this.fullAt = now + MINUTE;
+    this.hasAnswer = true;
+    // Never more than we counted: answers can arrive in another order, and
+    // don't know of requests that are still on their way.
+    this.left = Math.min(this.left, Number(header));
   }
 
   /** Stops asking for so many seconds. Asking anyway would make it longer. */
@@ -31,15 +47,15 @@ export class Allowance {
     if (now < this.pausedUntil) {
       return Math.ceil((this.pausedUntil - now) / 1000);
     }
-    const fullAgainAt = this.toldAt + MINUTE;
-    if (!canWait || now >= fullAgainAt) return 0;
+    if (!canWait || now >= this.fullAt) return 0;
     return this.left - cost >= RESERVE
       ? 0
-      : Math.ceil((fullAgainAt - now) / 1000);
+      : Math.ceil((this.fullAt - now) / 1000);
   }
 
   /** Counts a request right away, as others may ask before its answer. */
-  spend(cost: number) {
+  spend(cost: number, now = Date.now()) {
+    this.refill(now);
     this.left -= cost;
   }
 }

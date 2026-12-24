@@ -17,7 +17,7 @@ import {
 import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
-import { MIN_FIT, withoutSpoilers } from "./themes";
+import { toThemes, withoutSpoilers, type Theme } from "./themes";
 import type {
   Airing,
   AnimePreview,
@@ -79,18 +79,14 @@ export class AniListError extends Error {
 // Every server has its own address, which is what AniList counts by.
 const allowance = new Allowance();
 
-type Weight = {
-  /** AniList counts every list in a request. */
-  cost?: number;
-  /** Whether to refuse when it would leave too little for opening pages. */
-  canWait?: boolean;
-};
-
 async function query<T>(
   body: string,
   variables: Record<string, unknown>,
-  { cost = 1, canWait = false }: Weight = {},
+  /** Whether to refuse when it would leave too little for opening pages. */
+  { canWait = false } = {},
 ): Promise<T | null> {
+  // AniList counts every list in a request.
+  const cost = body.match(/\bPage\s*\(/g)?.length ?? 1;
   const wait = allowance.wait(cost, canWait);
   if (wait > 0) throw new AniListError(429, wait, "too many requests of ours");
   allowance.spend(cost);
@@ -647,6 +643,8 @@ export const MAX_THEME_PAGE = Math.floor(5000 / THEME_PAGE);
 export async function getTheme(
   kind: MediaKind,
   tag: string,
+  /** How well it has to fit, in percent. */
+  fit: number,
   page: number,
 ): Promise<{ results: MediaCard[]; hasNextPage: boolean }> {
   "use cache: remote";
@@ -663,7 +661,7 @@ export async function getTheme(
         }
       }
     }`,
-    { type: kind.toUpperCase(), tag: [tag], fit: MIN_FIT, page },
+    { type: kind.toUpperCase(), tag: [tag], fit, page },
   );
   if (!data) throw new Error("AniList returned no results");
   const results: (MediaCard & { tags?: unknown })[] = withoutSpoilers(
@@ -676,6 +674,24 @@ export async function getTheme(
     results,
     hasNextPage: page < MAX_THEME_PAGE && data.Page.pageInfo.hasNextPage,
   };
+}
+
+/** Everything a title can be tagged with, besides our own themes. */
+export async function getOtherThemes(): Promise<Theme[]> {
+  "use cache: remote";
+  cacheLife("days");
+
+  const data = await query<{
+    MediaTagCollection: Parameters<typeof toThemes>[0] | null;
+  }>(
+    `{ MediaTagCollection { name description isAdult isGeneralSpoiler } }`,
+    {},
+  );
+  // An empty answer would stay for a day.
+  if (!data?.MediaTagCollection?.length) {
+    throw new Error("AniList returned no tags");
+  }
+  return toThemes(data.MediaTagCollection);
 }
 
 /** Well-rated and well-known titles for "Surprise me". Counts as 4 requests. */
@@ -1130,7 +1146,7 @@ async function cachedEverything(q: string, limit: number): Promise<Everything> {
       }
     }`,
     { q, limit },
-    { cost: 5, canWait: true },
+    { canWait: true },
   );
   if (!data) throw new Error("AniList returned no results");
   const first = <T>(items: T[], { pageInfo }: PageInfo): Found<T> => ({

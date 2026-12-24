@@ -3,11 +3,13 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { getTheme, MAX_THEME_PAGE } from "@/lib/anilist";
+import { getOtherThemes, getTheme, MAX_THEME_PAGE } from "@/lib/anilist";
 import { browseHref } from "@/lib/browse";
 import { scoreSummary } from "@/lib/format";
 import {
   findStop,
+  MIN_FIT,
+  MIN_TAG_FIT,
   THEME_LINES,
   themeHref,
   themesHref,
@@ -92,13 +94,25 @@ type ThemeProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
+/** One of our stops, or another tag of AniList's. Null for neither. */
+async function findTheme(slug: string) {
+  const stop = findStop(slug);
+  if (stop) return { theme: stop.theme, stop, fit: MIN_FIT };
+  const theme = (await getOtherThemes()).find((it) => it.slug === slug);
+  return theme ? { theme, stop: null, fit: MIN_TAG_FIT } : null;
+}
+
 export async function themeMetadata({
   kind,
   params,
 }: Omit<ThemeProps, "searchParams">): Promise<Metadata> {
-  const stop = findStop((await params).theme);
-  if (!stop) return { title: "Themes" };
-  const { name, about } = stop.theme;
+  // When AniList doesn't respond, the page says so.
+  const found = await findTheme((await params).theme).catch((error) => {
+    unstable_rethrow(error);
+    return null;
+  });
+  if (!found) return { title: "Themes" };
+  const { name, about } = found.theme;
   return {
     title: `${name} ${kind}`,
     description: `${about}. The most popular ${kind} about this theme.`,
@@ -125,14 +139,26 @@ function parsePage(value: string | string[] | undefined): number {
 }
 
 async function ThemeStation({ kind, params, searchParams }: ThemeProps) {
-  const stop = findStop((await params).theme);
-  if (!stop) notFound();
+  let found: Awaited<ReturnType<typeof findTheme>>;
+  try {
+    found = await findTheme((await params).theme);
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(error);
+    return <NoAnswer />;
+  }
+  if (!found) notFound();
+  const { theme, stop, fit } = found;
   const page = parsePage((await searchParams).page);
   return (
     <>
-      <StationSign kind={kind} stop={stop} />
+      {stop ? (
+        <StationSign kind={kind} stop={stop} />
+      ) : (
+        <TagSign kind={kind} theme={theme} />
+      )}
       <Suspense key={page} fallback={<CardsSkeleton />}>
-        <Results kind={kind} theme={stop.theme} page={page} />
+        <Results kind={kind} theme={theme} fit={fit} page={page} />
       </Suspense>
     </>
   );
@@ -185,22 +211,44 @@ function StationSign({ kind, stop }: { kind: MediaKind; stop: ThemeStop }) {
   );
 }
 
-type ResultsProps = { kind: MediaKind; theme: Theme; page: number };
+/** For what isn't on one of our lines. */
+function TagSign({ kind, theme }: { kind: MediaKind; theme: Theme }) {
+  return (
+    <header className="mt-3 rounded-lg border-t-8 border-accent bg-panel px-4 py-6 text-center shadow-[0_3px_0_var(--color-line)]">
+      <h1 className="font-display text-4xl font-extrabold sm:text-5xl">
+        {theme.name}
+        <span className="sr-only"> {kind}</span>
+      </h1>
+      <p className="mx-auto mt-2 max-w-prose">{theme.about}</p>
+    </header>
+  );
+}
 
-async function Results({ kind, theme, page }: ResultsProps) {
+function NoAnswer() {
+  return (
+    <p className="mt-10">
+      This list isn&apos;t loading right now: AniList, where our data comes
+      from, didn&apos;t respond. Wait a minute, then reload the page.
+    </p>
+  );
+}
+
+type ResultsProps = {
+  kind: MediaKind;
+  theme: Theme;
+  fit: number;
+  page: number;
+};
+
+async function Results({ kind, theme, fit, page }: ResultsProps) {
   await connection();
   let data: Awaited<ReturnType<typeof getTheme>>;
   try {
-    data = await getTheme(kind, theme.tag, page);
+    data = await getTheme(kind, theme.tag, fit, page);
   } catch (error) {
     unstable_rethrow(error);
     console.error(error);
-    return (
-      <p className="mt-10">
-        This list isn&apos;t loading right now: AniList, where our data comes
-        from, didn&apos;t respond. Wait a minute, then reload the page.
-      </p>
-    );
+    return <NoAnswer />;
   }
   const { results, hasNextPage } = data;
   return (
@@ -222,7 +270,11 @@ async function Results({ kind, theme, page }: ResultsProps) {
           ))}
         </div>
       ) : (
-        <p>There&apos;s nothing on this page.</p>
+        <p>
+          {page > 1 || hasNextPage
+            ? "There's nothing on this page."
+            : `There's no ${kind} with this theme yet.`}
+        </p>
       )}
       {(page > 1 || hasNextPage) && (
         <nav

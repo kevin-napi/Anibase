@@ -399,7 +399,15 @@ describe("with a database", NEEDS_DATABASE, () => {
     assert.deepEqual(await find(["OPENINGS"]), [a, b]); // Titles first.
     assert.deepEqual(await find(["openings"], "manga"), [b]);
     assert.deepEqual(await find(["best", "yokohama"]), [a]);
+    // Also when the longest word is only in the title.
+    assert.deepEqual(await find(["openings", "mine"]), [a]);
     assert.deepEqual(await find(["quiet", "yokohama"]), []);
+    // Not a topic that lost its posts.
+    const { rows } = await pool.query(
+      "insert into topic (user_id, board, title) values ('ann', 'anime', 'Empty shell') returning id",
+    );
+    assert.deepEqual(await find(["shell"]), []);
+    await pool.query("delete from topic where id = $1", [rows[0].id]);
     // Not as wildcards.
     assert.deepEqual(await find(["100%"]), [a]);
     assert.deepEqual(await find(["1%blue"]), []);
@@ -475,6 +483,13 @@ describe("with a database", NEEDS_DATABASE, () => {
       null,
     );
     assert.equal(found?.topics[0].match?.before, 23);
+    // The first one that fits: "n2", and not "n20".
+    const many = await forum.searchTopics(
+      { words: ["n2"], board: null },
+      1,
+      null,
+    );
+    assert.equal(many?.topics[0].match?.body, "n2");
   });
 
   test("searches give up when the database is busy", async () => {
@@ -484,11 +499,11 @@ describe("with a database", NEEDS_DATABASE, () => {
     try {
       await client.query("begin");
       await client.query("lock table post in access exclusive mode");
-      const running = [search(), search(), search()];
+      const running = [search(), search()];
       const start = performance.now();
       assert.equal(await search(), null); // One too many: refused right away.
       assert.ok(performance.now() - start < 500);
-      assert.deepEqual(await Promise.all(running), [null, null, null]);
+      assert.deepEqual(await Promise.all(running), [null, null]);
     } finally {
       await client.query("rollback");
       client.release();
@@ -1852,6 +1867,14 @@ describe("with a database", NEEDS_DATABASE, () => {
     // Turning them on twice doesn't mark anything as read.
     await notices.saveSwitch("bob", "topics", true);
     assert.equal(await notices.countUnread("bob"), 1);
+    // Rows from when everyone got one: unread, and not a reply as well.
+    await pool.query(
+      `insert into notification (user_id, post_id, is_quote)
+       select 'bob', max(id), false from post where is_opening`,
+    );
+    assert.equal(await notices.countUnread("bob"), 1);
+    assert.equal((await list()).filter(([, isUnread]) => isUnread).length, 1);
+    await pool.query("delete from notification where read_at is null");
     // Only what was read has a row.
     const { rows } = await pool.query(
       "select user_id, post_id from notification",
@@ -1935,6 +1958,11 @@ describe("with a database", NEEDS_DATABASE, () => {
     ]);
     assert.match(await upload("many", 2 * MB), /no room/);
     assert.equal(await upload("old", 2 * MB), "ok");
+    // Unless what's in the way was never sent, an hour later.
+    await pool.query(
+      "update image set created_at = now() - interval '61 minutes' where user_id = 'new'",
+    );
+    assert.equal(await upload("many", 2 * MB), "ok");
     // After a week they're like everyone else.
     await pool.query(
       "update \"user\" set created_at = now() - interval '8 days'",

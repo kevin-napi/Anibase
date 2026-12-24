@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   images: {
     // AniList's CDN already serves sized images, and re-encoding every poster
     // would burn through a host's image optimization quota.
+    // Without "custom", /_next/image would still serve copies of any picture on
+    // the site, which would stay after a moderator removes it.
+    loader: "custom",
     loaderFile: "./src/lib/image-loader.ts",
     imageSizes: [100, 230],
     deviceSizes: [460],
