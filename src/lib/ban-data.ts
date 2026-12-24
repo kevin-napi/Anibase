@@ -218,6 +218,14 @@ export async function getLoginsBan(logins: string[]): Promise<Ban | null> {
   return current ? { reason: current.reason, until: current.until } : null;
 }
 
+/**
+ * Whether a moderator now signs in with what was once a login of this person:
+ * a ban on them would hold for the moderator too.
+ */
+export async function sharesModeratorLogin(userId: string): Promise<boolean> {
+  return areModeratorLogins(await getEveryLogin(requireDb(), userId));
+}
+
 /** Whether a moderator signs in with one of these. */
 async function areModeratorLogins(logins: string[]): Promise<boolean> {
   const db = requireDb();

@@ -1080,6 +1080,10 @@ describe("with a database", NEEDS_DATABASE, () => {
       const own = await forum.insertTopic("bob", "anime", "T", post("x"), null);
       const [{ id }] = await forum.getPosts(own, 1);
       await forum.reportPost("ann", id, "abuse");
+      await assert.rejects(
+        forum.addPoll("cat", own, { question: "Mine?", options: ["A", "B"] }),
+        /can't add a poll/,
+      );
       await forum.addPoll("bob", own, {
         question: "Rude?",
         options: ["A", "B"],
@@ -1093,6 +1097,20 @@ describe("with a database", NEEDS_DATABASE, () => {
         ["x", 0],
         ["x", 3],
       ]);
+    });
+
+    test("a picture is kept for someone without any login", async () => {
+      await pool.query("delete from account where user_id = 'bob'");
+      const images = [await picture("bob")];
+      const id = await forum.insertReply(
+        "bob",
+        topic,
+        { body: "x", images },
+        [],
+      );
+      await forum.reportPost("ann", id, "spam");
+      await forum.deletePost("bob", id);
+      assert.equal((await all())[0].images.length, 1);
     });
 
     test("a login that was taken off first is banned as well", async () => {
@@ -1174,10 +1192,16 @@ describe("with a database", NEEDS_DATABASE, () => {
       const id = await rude();
       await forum.decidePost(id, "keep");
       await forum.updatePost("bob", id, post("Rude again"));
+      await pool.query(
+        "update post set edited_at = now() + interval '1 second' where id = $1",
+        [id],
+      );
       await review("bob");
       await reviews.reportReview("ann", "bob", 1, "spam");
       await reviews.decide("bob", 1, "keep");
-      await pool.query("update review set updated_at = now()");
+      await pool.query(
+        "update review set updated_at = now() + interval '1 second'",
+      );
       // Holds up the reports halfway, as another one of theirs would.
       const other = await pool.connect();
       try {

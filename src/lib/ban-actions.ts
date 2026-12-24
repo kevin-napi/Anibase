@@ -3,7 +3,12 @@
 import { refresh } from "next/cache";
 import { getCurrentUser } from "./auth";
 import { parseBan, type BanLength } from "./ban";
-import { deleteBan, getPerson, saveBan } from "./ban-data";
+import {
+  deleteBan,
+  getPerson,
+  saveBan,
+  sharesModeratorLogin,
+} from "./ban-data";
 import { isRowId } from "./forum";
 import { PostError } from "./forum-data";
 import { banPostWriter } from "./kept-data";
@@ -32,6 +37,12 @@ export async function banPerson(
     const person = await getPerson(userId);
     if (!person) return { error: "They've deleted their account." };
     if (person.isModerator) return { error: "Moderators can't be banned." };
+    if (await sharesModeratorLogin(userId)) {
+      return {
+        error:
+          "A moderator now uses a login of this account, so they'd be banned too.",
+      };
+    }
     await saveBan(userId, ban);
     refresh();
     return {};

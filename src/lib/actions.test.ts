@@ -181,7 +181,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal(after.body, "");
   });
 
-  /** "refused: ..." or what else came of it. */
+  /** What went wrong, or nothing. */
   const errorOf = (result: object) =>
     "error" in result ? String(result.error) : "";
 
@@ -479,6 +479,20 @@ describe("server actions", NEEDS_DATABASE, () => {
       refresh_token: null,
       id_token: null,
     });
+  });
+
+  test("a moderator isn't banned through an account they once had", async () => {
+    await query(
+      "update account set provider_id = 'google' where user_id = 'mod2'",
+    );
+    const { rememberLogin } = await import("./ban-data");
+    // The login that is mod2's now was bob's before.
+    await rememberLogin("bob", "google", "mod2");
+    as("mod");
+    assert.match(errorOf(await bans.banPerson("bob", "day", "x")), /moderator/);
+    assert.equal(await count("ban"), 0);
+    await query("delete from past_login");
+    assert.deepEqual(await bans.banPerson("bob", "day", "x"), {});
   });
 
   test("a ban learns of a login that's connected later", async () => {
