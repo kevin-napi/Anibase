@@ -66,6 +66,14 @@ Ideas for later, in no order:
 - Posts from X shown on the site
 - Shasho on the site too, as a bot that sends new users a welcome message
 
+### Holidays
+
+From 1 December to 1 January the site wears lights and snow, and Shasho a Santa
+hat. A script in the page decides that by the visitor's own date (see
+`src/lib/holiday.ts`), so pages can still be made in advance. The drawings are in
+`src/components/christmas.tsx`, and the class name prefix `xmas:` is for anything
+that's only there then.
+
 ### Shasho, the Discord bot
 
 She posts the welcome message, the rules and buttons for picking roles. She runs

@@ -85,6 +85,9 @@ body {
   }
 }
 
+/* In December: see lib/holiday.ts. */
+@custom-variant xmas (:root[data-holiday="christmas"] &);
+
 /* The scenes on the upcoming page: the sky, far houses, trees and what falls. */
 [data-scene="WINTER"] {
   --scene-sky: light-dark(#a9cfe8, #17365a);
@@ -343,6 +346,35 @@ body {
 @keyframes drift {
   to {
     translate: 4rem 0;
+  }
+}
+
+/*
+ * Snowflakes on a sheet that repeats, and moves down by exactly one repeat. Only
+ * its transform changes, so the browser never has to draw it again.
+ */
+.snow {
+  --size: 260px;
+  position: absolute;
+  inset: calc(-1 * var(--size)) 0 0;
+  background:
+    radial-gradient(circle at 12% 18%, #fff 3px, #0000 3.6px),
+    radial-gradient(circle at 38% 62%, #fff 2px, #0000 2.6px),
+    radial-gradient(circle at 63% 12%, #fff 2.5px, #0000 3.1px),
+    radial-gradient(circle at 82% 78%, #fff 3.5px, #0000 4.1px),
+    radial-gradient(circle at 22% 88%, #fff 2px, #0000 2.6px),
+    radial-gradient(circle at 70% 45%, #fff 2px, #0000 2.6px);
+  background-size: var(--size) var(--size);
+  animation: snow 14s linear infinite;
+}
+.snow-far {
+  --size: 170px;
+  opacity: 0.6;
+  animation-duration: 17s;
+}
+@keyframes snow {
+  to {
+    transform: translateY(var(--size));
   }
 }
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Lights } from "@/components/christmas";
 import { Logo } from "@/components/logo";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import Link from "next/link";
@@ -7,6 +8,7 @@ import { HeaderSearch } from "@/components/header-search";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
+import { HOLIDAY_SCRIPT } from "@/lib/holiday";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { sharedAs } from "@/lib/share";
 import "./globals.css";
@@ -41,13 +43,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${heading.variable} ${body.variable} h-full antialiased`}
-      suppressHydrationWarning // The script below may add data-theme.
+      suppressHydrationWarning // The script below may add data-theme and data-holiday.
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: THEME_SCRIPT + ";" + HOLIDAY_SCRIPT,
+          }}
+        />
       </head>
       <body className="flex min-h-full flex-col font-sans">
         <header className="relative z-10 bg-sky text-fg">
+          <Lights />
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-1.5 gap-y-3 px-4 py-4 sm:gap-x-6 sm:px-6 lg:gap-x-4 xl:gap-x-6">
             <Link
               href="/"

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SantaHat } from "./christmas";
 
 /** How Shasho, the conductor, feels about a page. */
 export type Mood = "waving" | "worried" | "asleep";
@@ -31,6 +32,11 @@ export function Shasho({
       <path d="M94 170h12l4 34H90z" fill="#6fcbf6" />
       <path d="M64 163l14-5 22 32-6 24z" fill="#1d4a6c" />
       <path d="M136 163l-14-5-22 32 6 24z" fill="#1d4a6c" />
+      <path
+        className="hidden xmas:block"
+        d="M58 166q42 22 84 0l4 14q-26 12-56 11l-2 21H64l5-29q-8-1-15-3z"
+        fill="#d93a40"
+      />
       <path d="M88 142h24v16q-12 12-24 0z" fill="#f3c4a8" />
 
       <path
@@ -123,24 +129,29 @@ export function Shasho({
       {/* The cap. */}
 
       <g transform="rotate(-5 100 60)">
-        <path d="M40 62Q24 34 54 24q46-14 92 0 30 10 14 38z" fill="#0f2f47" />
-        <path
-          d="M36 40q64-18 128 0-2 8-6 14-58-14-116 0-4-6-6-14z"
-          fill="#1d4a6c"
-          opacity=".55"
-        />
-        <path d="M44 53q56-14 112 0l-1 18q-55-13-110 0z" fill="#ffd44f" />
-        <path
-          d="M45 70q55-13 110 0 6 3 3 9-3 6-10 4-48-13-96 0-7 2-10-4-3-6 3-9z"
-          fill="#0a2033"
-        />
-        <path
-          d="M56 75q44-9 88 0"
-          fill="none"
-          stroke="#3d6b8d"
-          strokeWidth="2.500"
-          strokeLinecap="round"
-        />
+        <g className="hidden xmas:block">
+          <SantaHat />
+        </g>
+        <g className="xmas:hidden">
+          <path d="M40 62Q24 34 54 24q46-14 92 0 30 10 14 38z" fill="#0f2f47" />
+          <path
+            d="M36 40q64-18 128 0-2 8-6 14-58-14-116 0-4-6-6-14z"
+            fill="#1d4a6c"
+            opacity=".55"
+          />
+          <path d="M44 53q56-14 112 0l-1 18q-55-13-110 0z" fill="#ffd44f" />
+          <path
+            d="M45 70q55-13 110 0 6 3 3 9-3 6-10 4-48-13-96 0-7 2-10-4-3-6 3-9z"
+            fill="#0a2033"
+          />
+          <path
+            d="M56 75q44-9 88 0"
+            fill="none"
+            stroke="#3d6b8d"
+            strokeWidth="2.500"
+            strokeLinecap="round"
+          />
+        </g>
         <g transform="translate(100 44) scale(.36) translate(-50 -50)">
           <g transform="rotate(-2 50 50)">
             <rect x="5" y="-4" width="90" height="108" rx="14" fill="#fff" />
