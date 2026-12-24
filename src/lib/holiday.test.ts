@@ -53,7 +53,15 @@ test("each holiday starts and ends on the right day", () => {
 test("every holiday has its look in globals.css", async () => {
   const css = await readFile("src/app/globals.css", "utf8");
   for (const { id } of HOLIDAYS) {
-    assert.ok(css.includes(`:root[data-holiday="${id}"]`), id);
+    assert.match(
+      css,
+      new RegExp(`@custom-variant \\w+ \\(:root\\[data-holiday="${id}"`),
+    );
+    if (id === "christmas") continue; // It's in components/holidays.tsx.
+    const [, look = ""] = css.split(`:root[data-holiday="${id}"] {`);
+    for (const part of ["--garland", "--falling", "--town"]) {
+      assert.ok(look.split("}")[0].includes(`${part}: url(`), `${id} ${part}`);
+    }
   }
 });
 

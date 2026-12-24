@@ -113,7 +113,7 @@ export function Town() {
         </svg>
         {/* On holidays, there's more behind the houses nearby and before them. */}
         <div className="absolute inset-0 hidden bg-(image:--town) bg-size-[100%_100%] holiday:block" />
-        <svg viewBox="0 0 1440 210" className="absolute inset-0">
+        <svg viewBox="0 0 1440 210" className="absolute inset-0 size-full">
           {/* Snow on the roofs, once the houses below it make room. */}
           <path className="hidden fill-white xmas:block" d={NEAR_HOUSES} />
           <path
