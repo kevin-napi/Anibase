@@ -49,7 +49,7 @@ export function MediaTrain({ kind, row, media }: Props) {
                   rank={row.isRanked ? index + 1 : undefined}
                 />
               ))
-            : Array.from({ length: 12 }, (_, i) => (
+            : Array.from({ length: 14 }, (_, i) => (
                 <li key={i} aria-hidden className={WINDOW}>
                   <span className={GLASS} />
                   <span className={LABEL} />

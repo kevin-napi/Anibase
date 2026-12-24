@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry, profile, review, user, moderator } from "@/db/schema";
-import { keepReview } from "./kept-data";
+import { keepEditedReview, keepReview } from "./kept-data";
 import type { ListEntry } from "./list";
 import { parsePicture, type Picture } from "./profile";
 import type { ReviewInput } from "./review";
@@ -129,16 +129,19 @@ export async function saveReview(
   mediaId: number,
   input: ReviewInput,
 ): Promise<boolean> {
-  const rows = await requireDb()
-    .insert(review)
-    .values({ userId, kind, mediaId, ...input })
-    .onConflictDoUpdate({
-      target: [review.userId, review.mediaId],
-      set: { ...input, updatedAt: new Date() },
-      setWhere: isNull(review.removedAt),
-    })
-    .returning({ mediaId: review.mediaId });
-  return rows.length > 0;
+  return requireDb().transaction(async (tx) => {
+    await keepEditedReview(tx, userId, mediaId);
+    const rows = await tx
+      .insert(review)
+      .values({ userId, kind, mediaId, ...input })
+      .onConflictDoUpdate({
+        target: [review.userId, review.mediaId],
+        set: { ...input, updatedAt: new Date() },
+        setWhere: isNull(review.removedAt),
+      })
+      .returning({ mediaId: review.mediaId });
+    return rows.length > 0;
+  });
 }
 
 /** Leaves removed reviews, or their writers could post them again. */

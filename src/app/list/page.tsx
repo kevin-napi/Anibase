@@ -334,7 +334,9 @@ function Row({
     isOngoing && score && `rated ${score}`,
     unreleased
       ? premiereDate(anime)
-      : progressLabel(kind, progress, length ?? null),
+      : // Without a known length, completing it doesn't fill this in.
+        (status !== "completed" || progress > 0) &&
+        progressLabel(kind, progress, length ?? null),
   ]
     .filter(Boolean)
     .join(", ");

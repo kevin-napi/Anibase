@@ -26,7 +26,6 @@ import {
   episodeRating,
   episodeTopic,
   image,
-  messageReport,
   moderator,
   notification,
   notificationSettings,
@@ -36,8 +35,8 @@ import {
   post,
   postLog,
   postReport,
+  reportLog,
   profile,
-  reviewReport,
   topic,
   user,
 } from "@/db/schema";
@@ -49,7 +48,7 @@ import {
   type PostInput,
 } from "./forum";
 import { episodeTitle } from "./episodes";
-import { keepPost } from "./kept-data";
+import { keepEditedPost, keepPost } from "./kept-data";
 import { quoteHeading } from "./post-text";
 import { parsePicture, type Picture } from "./profile";
 import { REPORTS_PER_DAY, type ReportReason } from "./review";
@@ -810,6 +809,19 @@ const isEditable = (userId: string, postId: number) =>
     ),
   );
 
+/**
+ * Moderators' decisions and reports wait until the transaction is done. Those
+ * decisions lock the post before the topic too.
+ */
+async function lockEditable(tx: Tx, userId: string, postId: number) {
+  const [row] = await tx
+    .select({ topicId: post.topicId, isOpening: post.isOpening })
+    .from(post)
+    .where(isEditable(userId, postId))
+    .for("update");
+  return row;
+}
+
 const NOT_EDITABLE = "This post can't be changed any more.";
 
 export async function updatePost(
@@ -818,12 +830,14 @@ export async function updatePost(
   { body, images }: PostInput,
 ) {
   await requireDb().transaction(async (tx) => {
-    const updated = await tx
+    if (!(await lockEditable(tx, userId, postId))) {
+      throw new PostError(NOT_EDITABLE);
+    }
+    await keepEditedPost(tx, userId, postId);
+    await tx
       .update(post)
       .set({ body, editedAt: new Date() })
-      .where(isEditable(userId, postId))
-      .returning({ id: post.id });
-    if (updated.length === 0) throw new PostError(NOT_EDITABLE);
+      .where(eq(post.id, postId));
     await attachImages(tx, userId, postId, images);
   });
 }
@@ -837,10 +851,7 @@ export async function deletePost(
   postId: number,
 ): Promise<boolean> {
   return requireDb().transaction(async (tx) => {
-    const [target] = await tx
-      .select({ topicId: post.topicId, isOpening: post.isOpening })
-      .from(post)
-      .where(isEditable(userId, postId));
+    const target = await lockEditable(tx, userId, postId);
     if (!target) throw new PostError(NOT_EDITABLE);
     if (!target.isOpening) {
       await keepPost(tx, userId, postId);
@@ -988,11 +999,12 @@ export async function renameTopic(
 ) {
   await requireDb().transaction(async (tx) => {
     // First, because moderators' decisions lock the post before the topic.
-    await tx
+    const [opening] = await tx
       .select({ id: post.id })
       .from(post)
       .where(and(eq(post.topicId, topicId), eq(post.isOpening, true)))
       .for("update");
+    if (opening && !isStaff) await keepEditedPost(tx, userId, opening.id);
     const renamed = await tx
       .update(topic)
       .set({ title })
@@ -1041,38 +1053,27 @@ export async function setPollClosed(
 
 /**
  * Keeps one person from flooding the moderators. Reports of posts and reviews
- * count together, also once they're settled.
+ * count together, also once they're settled or gone.
  */
 export async function checkReportPace(tx: Tx, reporterId: string) {
   await lockUser(tx, reporterId);
   const dayAgo = new Date(Date.now() - 24 * 60 * 60_000);
-  const posts = await tx.$count(
-    postReport,
-    and(
-      eq(postReport.reporterId, reporterId),
-      gt(postReport.createdAt, dayAgo),
-    ),
-  );
-  const reviews = await tx.$count(
-    reviewReport,
-    and(
-      eq(reviewReport.reporterId, reporterId),
-      gt(reviewReport.createdAt, dayAgo),
-    ),
-  );
-  const messages = await tx.$count(
-    messageReport,
-    and(
-      eq(messageReport.reporterId, reporterId),
-      gt(messageReport.createdAt, dayAgo),
-    ),
-  );
-  if (posts + reviews + messages >= REPORTS_PER_DAY) {
+  await tx
+    .delete(reportLog)
+    .where(
+      and(eq(reportLog.userId, reporterId), lt(reportLog.createdAt, dayAgo)),
+    );
+  const sent = await tx.$count(reportLog, eq(reportLog.userId, reporterId));
+  if (sent >= REPORTS_PER_DAY) {
     throw new PostError(
       `You can send ${REPORTS_PER_DAY} reports a day. Try again tomorrow.`,
     );
   }
 }
+
+/** Counts a report towards the limit. */
+export const logReport = (tx: Tx, reporterId: string) =>
+  tx.insert(reportLog).values({ userId: reporterId });
 
 /** Does nothing if the post is gone or is the reporter's own. */
 export async function reportPost(
@@ -1080,32 +1081,35 @@ export async function reportPost(
   postId: number,
   reason: ReportReason,
 ) {
-  const db = requireDb();
-  const [target] = await db
-    .select({ createdAt: post.createdAt, editedAt: post.editedAt })
-    .from(post)
-    .where(
-      and(
-        eq(post.id, postId),
-        isNull(post.removedAt),
-        ne(post.userId, reporterId),
-      ),
-    );
-  if (!target) return;
-  await db.transaction(async (tx) => {
+  await requireDb().transaction(async (tx) => {
+    // Its writer can't change or delete it until this is done.
+    const [target] = await tx
+      .select({ createdAt: post.createdAt, editedAt: post.editedAt })
+      .from(post)
+      .where(
+        and(
+          eq(post.id, postId),
+          isNull(post.removedAt),
+          ne(post.userId, reporterId),
+        ),
+      )
+      .for("key share");
+    if (!target) return;
     await checkReportPace(tx, reporterId);
-    await tx
+    const saved = await tx
       .insert(postReport)
-      .values({ reporterId, postId, reason })
+      .values({ reporterId, postId, reason, createdAt: new Date() })
       .onConflictDoUpdate({
         target: [postReport.postId, postReport.reporterId],
         set: { reason, createdAt: new Date(), resolvedAt: null },
-        // Once a moderator has decided, only an edited post can come back.
+        // Only once more for each version of the post.
         setWhere: lt(
-          postReport.resolvedAt,
+          sql`coalesce(${postReport.resolvedAt}, ${postReport.createdAt})`,
           target.editedAt ?? target.createdAt,
         ),
-      });
+      })
+      .returning({ postId: postReport.postId });
+    if (saved.length > 0) await logReport(tx, reporterId);
   });
 }
 

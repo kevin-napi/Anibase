@@ -194,9 +194,10 @@ run `npm run db:migrate` against both, `development` first.
 
 ### Moderators
 
-Whoever deletes a reported post or review, or their account, doesn't get out of the
-report: `kept_post` has a copy for moderators, with its pictures in `kept_image`,
-until they're done with it (see `src/lib/kept-data.ts`).
+Whoever changes or deletes a reported post or review, or deletes their account,
+doesn't get out of the report: `kept_post` has a copy for moderators, with its
+pictures in `kept_image`, until they're done with it. These pictures have 150 MB
+of their own, 30 MB for each writer (see `src/lib/kept-data.ts`).
 
 Moderators settle reported reviews, posts and messages at `/moderation`, can pin
 and close forum topics, and can ban people from posting for a while or for good.

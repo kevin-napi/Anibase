@@ -31,11 +31,12 @@ import {
   user,
 } from "@/db/schema";
 import { banMessage, type Ban } from "./ban";
-import { banLeaver, getBan, getLogins, getLoginsBan } from "./ban-data";
+import { banLeaver, getBan, getEveryLogin, getLoginsBan } from "./ban-data";
 import { NO_PROFILE } from "./forum";
 import {
   AUTHOR_FIELDS,
   checkReportPace,
+  logReport,
   lockUser,
   PostError,
   toAuthor,
@@ -445,10 +446,12 @@ export async function reportMessage(
   if (!target) return;
   await db.transaction(async (tx) => {
     await checkReportPace(tx, reporterId);
-    await tx
+    const saved = await tx
       .insert(messageReport)
       .values({ reporterId, messageId, reason })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ messageId: messageReport.messageId });
+    if (saved.length > 0) await logReport(tx, reporterId);
   });
 }
 
@@ -545,7 +548,7 @@ export async function getModeratedMessages(
  */
 export async function keepReportedMessages(userId: string) {
   await requireDb().transaction(async (tx) => {
-    const logins = await getLogins(tx, userId);
+    const logins = await getEveryLogin(tx, userId);
     const rows = await tx
       .select({
         messageId: message.id,

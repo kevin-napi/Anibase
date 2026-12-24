@@ -190,12 +190,12 @@ async function Moderation() {
       {keptPosts.length > 0 && (
         <section className="mt-14">
           <h2 className="font-display text-2xl font-bold">
-            Reported, then deleted
+            Reported, then changed or deleted
           </h2>
           <p className="mt-2 text-muted">
-            People deleted these themselves while a report was open, or along
-            with their account. Only moderators see the copies, which are
-            deleted once you&apos;re done with them.
+            People changed or deleted these while a report was open, or deleted
+            their account. Only moderators see the copies, which are deleted
+            once you&apos;re done with them.
           </p>
           <ul className="mt-5 space-y-5">
             {keptPosts.map((post) => (
@@ -411,7 +411,8 @@ function KeptPostCase({
   post: KeptPost & { images: KeptImage[] };
   title: string;
 }) {
-  const { id, userId, name, kind, body, images, reasons } = post;
+  const { id, userId, isEdit, name, kind, body, images, reasons } = post;
+  const [question, ...options] = post.poll;
   const counts = [...Map.groupBy(reasons, (reason) => reason)].map(
     ([reason, all]) => ({ reason, count: all.length }),
   );
@@ -427,9 +428,27 @@ function KeptPostCase({
       ) : (
         <PostText body={body} />
       )}
+      {question && (
+        <div className="mt-3 wrap-anywhere">
+          <p>
+            <b>Poll:</b> {question}
+          </p>
+          <ul className="list-disc pl-6">
+            {options.map((option, i) => (
+              <li key={i}>{option}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <PostImages images={images} by={name ?? undefined} />
       <p className="mt-3 text-sm text-muted">
-        {userId ? "They deleted this." : "They deleted their account."}
+        {!userId
+          ? "They deleted their account."
+          : isEdit
+            ? "This is from before they changed it."
+            : "They deleted this."}
+        {post.pictures > images.length &&
+          " There wasn't room to keep its pictures."}
       </p>
       <div className="mt-5">
         <DecisionButtons

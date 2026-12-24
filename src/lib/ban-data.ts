@@ -14,7 +14,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { getDb } from "@/db";
-import { account, ban, moderator, profile, user } from "@/db/schema";
+import { account, ban, moderator, pastLogin, profile, user } from "@/db/schema";
 import type { Ban } from "./ban";
 
 function requireDb() {
@@ -70,6 +70,31 @@ export async function getLogins(
     .from(account)
     .where(eq(account.userId, userId));
   return accounts.map((row) => loginKey(row.providerId, row.accountId));
+}
+
+/** The same, with the ones they took off their account. */
+export async function getEveryLogin(
+  db: Db | Tx,
+  userId: string,
+): Promise<string[]> {
+  const past = await db
+    .select({ login: pastLogin.login })
+    .from(pastLogin)
+    .where(eq(pastLogin.userId, userId));
+  const current = await getLogins(db, userId);
+  return [...new Set([...current, ...past.map(({ login }) => login)])];
+}
+
+/** Before a login is taken off someone's account. */
+export async function rememberLogin(
+  userId: string,
+  providerId: string,
+  accountId: string,
+) {
+  await requireDb()
+    .insert(pastLogin)
+    .values({ userId, login: loginKey(providerId, accountId) })
+    .onConflictDoNothing();
 }
 
 /** One change to bans at a time, so none works from what's out of date. */

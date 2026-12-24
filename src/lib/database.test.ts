@@ -688,14 +688,15 @@ describe("with a database", NEEDS_DATABASE, () => {
     await forum.reportPost("cat", ids[1], "spam");
     assert.equal(await reports(), "22");
 
-    // Yesterday's don't count, of either kind.
+    // Yesterday's don't count.
     await pool.query(
-      "update review_report set created_at = now() - interval '25 hours'",
+      `update report_log set created_at = now() - interval '25 hours'
+       where ctid = (select min(ctid) from report_log where user_id = 'bob')`,
     );
     await reviews.reportReview("bob", "ann", 2, "spam");
     await assert.rejects(reviews.reportReview("bob", "ann", 3, "spam"));
     await pool.query(
-      "update post_report set created_at = now() - interval '25 hours'",
+      "update report_log set created_at = now() - interval '25 hours'",
     );
     await reviews.reportReview("bob", "ann", 3, "spam");
     assert.equal(await reports(), "24");
@@ -855,8 +856,11 @@ describe("with a database", NEEDS_DATABASE, () => {
           userId: null,
           handle: null,
           name: "bob",
+          isEdit: false,
           topicTitle: "Hello",
           isOpening: false,
+          poll: [],
+          pictures: 1,
           kind: null,
           mediaId: null,
           body: "Rude",
@@ -989,24 +993,175 @@ describe("with a database", NEEDS_DATABASE, () => {
       assert.equal((await all()).length, 1);
     });
 
-    test("kept pictures still count towards the room someone has", async () => {
-      const MB = 1024 * 1024;
-      const image = await picture("bob", 30 * MB);
+    test("what was reported stays when it's edited first", async () => {
+      const [image, other] = [await picture("bob"), await picture("bob")];
       const id = await forum.insertReply(
         "bob",
         topic,
-        { body: "x", images: [image] },
+        { body: "Version 1", images: [image] },
         [],
       );
-      await forum.reportPost("ann", id, "spam");
-      await forum.deletePost("bob", id);
-      const full = await images.saveImage(
-        "bob",
-        { type: "image/gif", width: 1, height: 1 },
-        Buffer.alloc(30 * MB),
+      const edit = (body: string, pictures: string[] = []) =>
+        forum.updatePost("bob", id, { body, images: pictures });
+      // Nobody reported it yet.
+      await edit("Version 2", [image]);
+      assert.deepEqual(await all(), []);
+      await forum.reportPost("ann", id, "abuse");
+      await edit("Nice", [other]);
+      await edit("Nicer");
+      // The same person sees it's still bad.
+      await edit("Bad again");
+      await forum.reportPost("ann", id, "abuse");
+      await edit("Nicest");
+      const kept1 = await all();
+      assert.deepEqual(
+        kept1.map((item) => [item.body, item.isEdit, item.images.length]),
+        [
+          ["Version 2", true, 1],
+          ["Bad again", true, 0],
+        ],
       );
-      assert.ok("error" in full && /50 MB/.test(full.error));
-      await picture("ann", 30 * MB);
+      assert.ok(await kept.getKeptImage(image));
+      await forum.deletePost("bob", id);
+      const bodies = (await all()).map((item) => [item.body, item.isEdit]);
+      assert.deepEqual(bodies.at(-1), ["Nicest", false]);
+      assert.equal(bodies.length, 3);
+    });
+
+    test("a review and a title stay too", async () => {
+      const save = (body: string) =>
+        reviewData.saveReview("bob", "anime", 1, { body, hasSpoilers: false });
+      await save("Fine");
+      await save("Rude");
+      assert.deepEqual(await all(), []);
+      await reviews.reportReview("ann", "bob", 1, "abuse");
+      await save("Nice");
+      await save("Nicer");
+      const own = await forum.insertTopic(
+        "bob",
+        "anime",
+        "Rude title",
+        post("x"),
+        null,
+      );
+      const [{ id }] = await forum.getPosts(own, 1);
+      await forum.reportPost("ann", id, "abuse");
+      // Not when it's a moderator who changes it.
+      await forum.renameTopic("cat", own, "Rude title?", true);
+      await forum.renameTopic("bob", own, "Nice title", false);
+      const seen = (await all()).map((item) => [item.body, item.topicTitle]);
+      assert.deepEqual(seen, [
+        ["Rude", null],
+        ["x", "Rude title?"],
+      ]);
+    });
+
+    test("a poll is kept with its topic", async () => {
+      const own = await forum.insertTopic("bob", "anime", "T", post("Vote"), {
+        question: "Who's worst?",
+        options: ["Ann", "Cat"],
+      });
+      const [{ id }] = await forum.getPosts(own, 1);
+      await forum.reportPost("ann", id, "abuse");
+      await forum.deletePost("bob", id);
+      assert.deepEqual((await all())[0].poll, ["Who's worst?", "Ann", "Cat"]);
+    });
+
+    test("a login that was taken off first is banned as well", async () => {
+      await rude();
+      await pool.query(
+        "insert into account (id, user_id, provider_id, account_id) values ('spare', 'bob', 'google', 'spare')",
+      );
+      await bans.rememberLogin("bob", "discord", "discord-bob");
+      await pool.query(
+        "delete from account where user_id = 'bob' and provider_id = 'discord'",
+      );
+      await leave("bob");
+      const [{ id }] = await all();
+      await kept.banPostWriter(id, forGood);
+      await signUp("bob2", "discord-bob");
+      assert.equal(await reason("bob2"), "For good");
+    });
+
+    test("deleting what was reported doesn't allow more reports", async () => {
+      const report = async () => {
+        await review("bob");
+        await reviews.reportReview("ann", "bob", 1, "spam");
+        await reviewData.deleteReview("bob", 1);
+      };
+      for (let i = 0; i < 20; i++) await report();
+      await assert.rejects(report(), /20 reports a day/);
+      assert.equal(await kept.countKeptPosts(), 20);
+      await pool.query(
+        "update report_log set created_at = now() - interval '25 hours'",
+      );
+      await reviews.reportReview("ann", "bob", 1, "spam");
+      const { rows } = await pool.query("select 1 from report_log");
+      assert.equal(rows.length, 1);
+    });
+
+    test("a report that changes nothing doesn't count", async () => {
+      const id = await rude();
+      for (let i = 0; i < 25; i++) await forum.reportPost("ann", id, "spam");
+      const { rows } = await pool.query("select 1 from report_log");
+      assert.equal(rows.length, 1);
+    });
+
+    test("kept pictures can't use up the room, also with new accounts", async () => {
+      const MB = 1024 * 1024;
+      const removed = async (name: string, bytes: number) => {
+        const image = await picture(name, bytes);
+        const id = await forum.insertReply(
+          name,
+          topic,
+          { body: "x", images: [image] },
+          [],
+        );
+        await forum.reportPost("cat", id, "spam");
+        await forum.deletePost(name, id);
+      };
+      const shown = async () =>
+        (await all()).map((item) => [item.pictures, item.images.length]);
+      await removed("bob", 20 * MB);
+      await leave("bob");
+      await signUp("bob2", "discord-bob");
+      await removed("bob2", 11 * MB);
+      assert.deepEqual(await shown(), [
+        [1, 1],
+        [1, 0],
+      ]);
+      // Someone else still has their own room, until it's all full.
+      await removed("ann", 11 * MB);
+      assert.deepEqual((await shown()).at(-1), [1, 1]);
+      await pool.query("update kept_image set size = $1", [70 * MB]);
+      await signUp("dan", "discord-dan");
+      await removed("dan", 11 * MB);
+      assert.deepEqual((await shown()).at(-1), [1, 0]);
+      // None of that is in the way of new pictures.
+      await picture("bob2", 40 * MB);
+    });
+
+    test("deleting waits for someone who reports it again", async () => {
+      const id = await rude();
+      await forum.decidePost(id, "keep");
+      const reporter = await pool.connect();
+      try {
+        await reporter.query("begin");
+        await reporter.query("select 1 from post where id = $1 for key share", [
+          id,
+        ]);
+        const deleting = forum.deletePost("bob", id);
+        await setTimeout(200);
+        await reporter.query(
+          "update post_report set resolved_at = null where post_id = $1",
+          [id],
+        );
+        await reporter.query("commit");
+        await deleting;
+      } finally {
+        reporter.release();
+      }
+      assert.equal((await all()).length, 1);
     });
 
     test("moderators see how many wait", async () => {

@@ -196,8 +196,9 @@ export default function PrivacyPage() {
           <li>
             Messages, reviews and forum posts with an open report. A copy is
             kept until a moderator has looked at it, with its pictures, its
-            writer&apos;s name and a scrambled code of their logins. That&apos;s
-            also the case when you delete a single post or review.
+            writer&apos;s name and a scrambled code of their logins, also of
+            ones they took off their account before. We also keep a copy when
+            you change or delete a single post or review with an open report.
           </li>
           <li>
             If you&apos;re banned, the reason and a scrambled code of your

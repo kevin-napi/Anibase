@@ -7,7 +7,7 @@ import { headers } from "next/headers";
 import { cache } from "react";
 import { getDb } from "@/db";
 import * as schema from "@/db/schema";
-import { followBan } from "./ban-data";
+import { followBan, rememberLogin } from "./ban-data";
 import { keepReportedPosts } from "./kept-data";
 import { keepReportedMessages } from "./message-data";
 import { PROVIDERS, type Provider } from "./providers";
@@ -88,8 +88,13 @@ function createAuth(db: Database, secret: string, baseURL: string) {
           after: ({ userId }) => followBan(userId),
         },
         update: { before: withoutTokens },
-        // So that a ban on this login goes on for the rest of the account.
-        delete: { before: ({ userId }) => followBan(userId) },
+        delete: {
+          before: async ({ userId, providerId, accountId }) => {
+            // So that a ban on this login goes on for the rest of the account.
+            await followBan(userId);
+            await rememberLogin(userId, providerId, accountId);
+          },
+        },
       },
     },
     plugins: [nextCookies()], // Must stay last.

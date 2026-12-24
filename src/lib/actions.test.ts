@@ -114,7 +114,7 @@ describe("server actions", NEEDS_DATABASE, () => {
 
   test("only moderators ban, and never each other", async () => {
     const { rows } = await database.pool.query(
-      "insert into kept_post (body, logins, reasons, reported_at) values ('x', '{l}', '{spam}', now()) returning id",
+      "insert into kept_post (body, is_edit, logins, reasons, reported_at) values ('x', false, '{l}', '{spam}', now()) returning id",
     );
     for (const id of [null, "ann"]) {
       as(id);
@@ -300,6 +300,10 @@ describe("server actions", NEEDS_DATABASE, () => {
     });
     const [{ logins }] = await query("select logins from ban");
     assert.equal(logins.length, 2);
+    // Taking one off is remembered, for when they leave.
+    await internalAdapter.deleteAccount("bob");
+    assert.equal(await count("past_login"), 1);
+    assert.equal(await count("account where user_id = 'bob'"), 1);
   });
 
   /** Answers like AniList. Returns how often it was asked. */

@@ -20,7 +20,7 @@ import {
   review,
   reviewReport,
 } from "@/db/schema";
-import { checkReportPace, countReportedPosts } from "./forum-data";
+import { checkReportPace, logReport, countReportedPosts } from "./forum-data";
 import { countKeptPosts } from "./kept-data";
 import { countReportedMessages } from "./message-data";
 import type { ReportReason } from "./review";
@@ -47,25 +47,32 @@ export async function reportReview(
   mediaId: number,
   reason: ReportReason,
 ) {
-  const db = requireDb();
-  const [target] = await db
-    .select({ userId: review.userId, updatedAt: review.updatedAt })
-    .from(review)
-    .innerJoin(profile, eq(profile.userId, review.userId))
-    .where(
-      and(
-        eq(profile.handle, handle),
-        eq(review.mediaId, mediaId),
-        isNull(review.removedAt),
-        ne(review.userId, reporterId),
-      ),
-    );
-  if (!target) return;
-  await db.transaction(async (tx) => {
+  await requireDb().transaction(async (tx) => {
+    // Its writer can't delete it until this is done.
+    const [target] = await tx
+      .select({ userId: review.userId, updatedAt: review.updatedAt })
+      .from(review)
+      .innerJoin(profile, eq(profile.userId, review.userId))
+      .where(
+        and(
+          eq(profile.handle, handle),
+          eq(review.mediaId, mediaId),
+          isNull(review.removedAt),
+          ne(review.userId, reporterId),
+        ),
+      )
+      .for("key share", { of: review });
+    if (!target) return;
     await checkReportPace(tx, reporterId);
-    await tx
+    const saved = await tx
       .insert(reviewReport)
-      .values({ reporterId, userId: target.userId, mediaId, reason })
+      .values({
+        reporterId,
+        userId: target.userId,
+        mediaId,
+        reason,
+        createdAt: new Date(),
+      })
       .onConflictDoUpdate({
         target: [
           reviewReport.userId,
@@ -73,9 +80,14 @@ export async function reportReview(
           reviewReport.reporterId,
         ],
         set: { reason, createdAt: new Date(), resolvedAt: null },
-        // Once a moderator has decided, only an edited review can come back.
-        setWhere: lt(reviewReport.resolvedAt, target.updatedAt),
-      });
+        // Only once more for each version of the review.
+        setWhere: lt(
+          sql`coalesce(${reviewReport.resolvedAt}, ${reviewReport.createdAt})`,
+          target.updatedAt,
+        ),
+      })
+      .returning({ mediaId: reviewReport.mediaId });
+    if (saved.length > 0) await logReport(tx, reporterId);
   });
 }
 

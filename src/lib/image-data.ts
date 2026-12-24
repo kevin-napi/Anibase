@@ -1,9 +1,8 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, isNull, lt, sql, sum } from "drizzle-orm";
-import { unionAll } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
-import { image, keptImage, keptPost, post, topic } from "@/db/schema";
+import { image, post, topic } from "@/db/schema";
 import type { ImageInfo } from "./image-file";
 
 function requireDb() {
@@ -36,34 +35,15 @@ export async function saveImage(
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`,
     );
-    // Kept copies take up space too, so deleting a reported post doesn't make
-    // room for more.
-    const every = unionAll(
-      tx
-        .select({
-          userId: sql<string | null>`${image.userId}`.as("user_id"),
-          size: image.size,
-          createdAt: image.createdAt,
-        })
-        .from(image),
-      tx
-        .select({
-          userId: sql<string | null>`${keptPost.userId}`.as("user_id"),
-          size: keptImage.size,
-          createdAt: keptImage.createdAt,
-        })
-        .from(keptImage)
-        .innerJoin(keptPost, eq(keptPost.id, keptImage.keptPostId)),
-    ).as("every");
-    const size = sum(every.size).mapWith(Number);
-    const [total] = await tx.select({ size }).from(every);
+    const size = sum(image.size).mapWith(Number);
+    const [total] = await tx.select({ size }).from(image);
     const [own] = await tx
       .select({
         size,
-        recent: count(sql`case when ${gt(every.createdAt, dayAgo)} then 1 end`),
+        recent: count(sql`case when ${gt(image.createdAt, dayAgo)} then 1 end`),
       })
-      .from(every)
-      .where(eq(every.userId, userId));
+      .from(image)
+      .where(eq(image.userId, userId));
     if ((total.size ?? 0) + data.length > MAX_TOTAL_BYTES) {
       console.error("Pictures have used up their space");
       return { error: "Anistub has no room for more images right now." };

@@ -1,5 +1,5 @@
 {
-  "id": "6a82122b-395a-4bfc-a43c-01b6ac23e587",
+  "id": "d7903925-2e6a-4c23-81cd-4be109700701",
   "prevId": "fc4a5058-6f16-49ad-b6a8-8996b375eed7",
   "version": "7",
   "dialect": "postgresql",
@@ -1154,7 +1154,7 @@
         "id": {
           "name": "id",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "kept_post_id": {
@@ -1207,11 +1207,11 @@
         }
       },
       "indexes": {
-        "kept_image_post_idx": {
-          "name": "kept_image_post_idx",
+        "kept_image_id_idx": {
+          "name": "kept_image_id_idx",
           "columns": [
             {
-              "expression": "kept_post_id",
+              "expression": "id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1238,7 +1238,15 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "kept_image_kept_post_id_id_pk": {
+          "name": "kept_image_kept_post_id_id_pk",
+          "columns": [
+            "kept_post_id",
+            "id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -1377,6 +1385,12 @@
           "notNull": true,
           "default": "'{}'"
         },
+        "is_edit": {
+          "name": "is_edit",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
         "topic_title": {
           "name": "topic_title",
           "type": "text",
@@ -1389,6 +1403,20 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "poll": {
+          "name": "poll",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "pictures": {
+          "name": "pictures",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "kind": {
           "name": "kind",
@@ -2187,6 +2215,53 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.past_login": {
+      "name": "past_login",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "login": {
+          "name": "login",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "past_login_user_id_user_id_fk": {
+          "name": "past_login_user_id_user_id_fk",
+          "tableFrom": "past_login",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "past_login_user_id_login_pk": {
+          "name": "past_login_user_id_login_pk",
+          "columns": [
+            "user_id",
+            "login"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.poll": {
       "name": "poll",
       "schema": "",
@@ -2764,6 +2839,68 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.report_log": {
+      "name": "report_log",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "report_log_user_idx": {
+          "name": "report_log_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "report_log_user_id_user_id_fk": {
+          "name": "report_log_user_id_user_id_fk",
+          "tableFrom": "report_log",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

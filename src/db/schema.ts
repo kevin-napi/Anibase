@@ -79,6 +79,22 @@ export const account = pgTable(
   ],
 );
 
+/**
+ * Logins someone took off their account, scrambled: see loginKey in
+ * lib/ban-data.ts. Only for what's kept when a reported person leaves, so that
+ * taking off a login first doesn't get them out of a ban.
+ */
+export const pastLogin = pgTable(
+  "past_login",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    login: text("login").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.login] })],
+);
+
 /** Short-lived OAuth state. */
 export const verification = pgTable(
   "verification",
@@ -535,6 +551,21 @@ export const postLog = pgTable(
   (table) => [index("post_log_user_idx").on(table.userId, table.createdAt)],
 );
 
+/**
+ * When someone reported something, for the limit on that. What they reported
+ * can be deleted, along with the report. Rows only stay for a day.
+ */
+export const reportLog = pgTable(
+  "report_log",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("report_log_user_idx").on(table.userId, table.createdAt)],
+);
+
 export const postReport = pgTable(
   "post_report",
   {
@@ -690,8 +721,8 @@ export const image = pgTable(
 );
 
 /**
- * A forum post or a review that was deleted while a report was open, along with
- * its writer's account or not. Kept until a moderator is done with it.
+ * A forum post or a review as it was before its writer changed or deleted it
+ * while a report was open. Kept until a moderator is done with it.
  */
 export const keptPost = pgTable(
   "kept_post",
@@ -703,9 +734,15 @@ export const keptPost = pgTable(
     name: text("name"),
     /** Set when the account goes, for a ban: see loginKey in lib/ban-data.ts. */
     logins: text("logins").array().notNull().default([]),
+    /** Made before an edit, so the post itself may still be there. */
+    isEdit: boolean("is_edit").notNull(),
     /** For a forum post. */
     topicTitle: text("topic_title"),
     isOpening: boolean("is_opening").notNull().default(false),
+    /** The question of an opening post's poll, then its options. */
+    poll: text("poll").array().notNull().default([]),
+    /** How many it had. There may not have been room to keep them. */
+    pictures: smallint("pictures").notNull().default(0),
     /** For a review. */
     kind: mediaKind("kind"),
     mediaId: integer("media_id"),
@@ -717,11 +754,14 @@ export const keptPost = pgTable(
   (table) => [index("kept_post_user_idx").on(table.userId)],
 );
 
-/** The pictures of a kept post, with the ids they had in "image". */
+/**
+ * The pictures of a kept post, with the ids they had in "image". The same one
+ * can be in two copies of a post.
+ */
 export const keptImage = pgTable(
   "kept_image",
   {
-    id: text("id").primaryKey(),
+    id: text("id").notNull(),
     keptPostId: integer("kept_post_id")
       .notNull()
       .references(() => keptPost.id, { onDelete: "cascade" }),
@@ -733,7 +773,10 @@ export const keptImage = pgTable(
     data: bytea("data").notNull(),
     createdAt: timestamptz("created_at").notNull(),
   },
-  (table) => [index("kept_image_post_idx").on(table.keptPostId)],
+  (table) => [
+    primaryKey({ columns: [table.keptPostId, table.id] }),
+    index("kept_image_id_idx").on(table.id),
+  ],
 );
 
 /** Where Shasho announces new episodes: one channel in each Discord server. */
