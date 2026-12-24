@@ -88,8 +88,8 @@ export default function PrivacyPage() {
         <List>
           <li>
             <b>Everyone:</b> your public profile, reviews and forum posts. Your
-            list and characters are on your profile too, unless you turn that
-            off when you{" "}
+            whole list, with ratings and progress, and your characters are there
+            too, unless you turn that off when you{" "}
             <Link href="/account/profile" className={LINK}>
               edit your profile
             </Link>
@@ -143,9 +143,11 @@ export default function PrivacyPage() {
         <p>
           We use cookies for signing in, and one with your account&apos;s id
           that remembers that you hid the welcome on the home page. They last up
-          to 30 days, and the second one stays when you sign out. Your browser
-          also remembers whether you picked light or dark mode, the id of the
-          last Anistub account that was open in it, so that two open tabs
+          to 30 days, and the second one stays when you sign out. Another one
+          remembers for a year whether you like to see other people&apos;s lists
+          as covers or as a table, and doesn&apos;t say who you are. Your
+          browser also remembers whether you picked light or dark mode, the id
+          of the last Anistub account that was open in it, so that two open tabs
           don&apos;t mix up accounts, and a message you haven&apos;t sent yet,
           until you send it, sign out or close the tab.
         </p>

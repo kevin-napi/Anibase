@@ -33,19 +33,23 @@ export function Passport({
 export function PassportPhoto({
   name,
   image,
+  isSmall = false,
 }: {
   name: string;
   image: string | null;
+  isSmall?: boolean;
 }) {
   return (
-    <div className="h-fit w-26 shrink-0 border border-muted bg-panel p-1 sm:w-36 sm:p-1.5">
+    <div
+      className={`h-fit shrink-0 border border-muted bg-panel p-1 ${isSmall ? "w-15" : "w-26 sm:w-36 sm:p-1.5"}`}
+    >
       <div className="relative grid aspect-[3/4] place-items-center overflow-hidden bg-sky">
         {image ? (
           <Image
             src={image}
             alt=""
             fill
-            sizes="(min-width: 640px) 144px, 104px"
+            sizes={isSmall ? "60px" : "(min-width: 640px) 144px, 104px"}
             preload
             referrerPolicy="no-referrer"
             className="object-cover"
@@ -53,7 +57,7 @@ export function PassportPhoto({
         ) : (
           <span
             aria-hidden
-            className="font-display text-6xl font-extrabold sm:text-7xl"
+            className={`font-display font-extrabold ${isSmall ? "text-2xl" : "text-6xl sm:text-7xl"}`}
           >
             {[...name][0]?.toUpperCase()}
           </span>

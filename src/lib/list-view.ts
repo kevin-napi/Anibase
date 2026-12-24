@@ -18,6 +18,23 @@ export const SORT_LABELS: Record<ListSort, string> = {
   newest: "Newest releases",
 };
 
+/** On someone else's list. */
+export const THEIR_SORT_LABELS: Record<ListSort, string> = {
+  ...SORT_LABELS,
+  highest: "Their rating, highest first",
+  lowest: "Their rating, lowest first",
+};
+
+export const LIST_LOOKS = ["covers", "table"] as const;
+/** How someone likes to see other people's lists. */
+export type ListLook = (typeof LIST_LOOKS)[number];
+
+/** Remembers that in their browser. */
+export const LOOK_COOKIE = "list-look";
+
+export const parseLook = (value: unknown): ListLook =>
+  LIST_LOOKS.find((look) => look === value) ?? "covers";
+
 /** What part of a list to show, as kept in the address of the page. */
 export type ListView = {
   kind: MediaKind;
@@ -57,21 +74,27 @@ export const firstSection = (
   counts: Partial<Record<ListStatus, number>>,
 ): ListStatus => LIST_STATUSES.find((status) => counts[status]) ?? "watching";
 
-/** Without a status, the page picks a section itself. */
-export function listHref({
-  kind,
-  status,
-  sort,
-  q,
-  page,
-}: Omit<ListView, "status"> & Partial<Pick<ListView, "status">>): string {
+/**
+ * Without a status, the page picks a section itself. `base` is the address of
+ * the list, for someone else's.
+ */
+export function listHref(
+  {
+    kind,
+    status,
+    sort,
+    q,
+    page,
+  }: Omit<ListView, "status"> & Partial<Pick<ListView, "status">>,
+  base = "/list",
+): string {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
   if (kind === "manga") params.set("kind", kind);
   if (sort !== "updated") params.set("sort", sort);
   if (q) params.set("q", q);
   if (page > 1) params.set("page", String(page));
-  return params.size > 0 ? `/list?${params}` : "/list";
+  return params.size > 0 ? `${base}?${params}` : base;
 }
 
 /** The first and last page and those around the current one: 1, 4, 5, 6, 9. */

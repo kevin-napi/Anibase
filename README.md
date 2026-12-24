@@ -42,8 +42,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 6. **Seasonal calendar:** what airs on which day, and what's coming in the next
    four seasons (done)
 7. **Public profiles:** a passport with your picture, description and stamps,
-   your top 5 favorite anime, manga, characters and voice actors, your list and
-   your character collection (done)
+   your top 5 favorite anime, manga, characters and voice actors, your whole
+   list as covers or a table, and your character collection (done)
 8. **Reviews:** one per person for each anime or manga, signed with their
    public profile; others can report them to moderators (done)
 9. **Friends:** add each other from profiles or by username, with a similarity

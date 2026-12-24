@@ -15,6 +15,7 @@ import {
 import { BlockButton, FriendButtons } from "@/components/friend-buttons";
 import { ModeratorBadge } from "@/components/moderator-badge";
 import { MachineZone, Passport, PassportPhoto } from "@/components/passport";
+import QuietLink from "@/components/quiet-link";
 import { ReportButton } from "@/components/report-button";
 import { ReviewTicket } from "@/components/review-ticket";
 import { SimilarityBar } from "@/components/similarity-bar";
@@ -212,6 +213,11 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                   </div>
                 </div>
                 {facts.list && <Numbers stats={facts.list} />}
+                {showList && recent.length > 0 && (
+                  <p className="mt-4">
+                    <FullListLink handle={profile.handle} />
+                  </p>
+                )}
                 {bio && (
                   <p className="mt-5 max-w-prose whitespace-pre-line wrap-anywhere">
                     {bio}
@@ -337,9 +343,12 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
 
         {media && recent.length > 0 && (
           <section className="mt-14">
-            <h2 className="mb-5 font-display text-2xl font-bold">
-              Recently updated
-            </h2>
+            <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 className="font-display text-2xl font-bold">
+                Recently updated
+              </h2>
+              <FullListLink handle={profile.handle} />
+            </div>
             <div className={CARD_GRID}>
               {recent.flatMap(({ kind, mediaId, status, score }) => {
                 const item = media.get(mediaId);
@@ -428,6 +437,15 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
     </article>
   );
 }
+
+const FullListLink = ({ handle }: { handle: string }) => (
+  <QuietLink
+    href={`/u/${handle}/list`}
+    className="font-semibold underline hover:text-accent-ink"
+  >
+    See full list
+  </QuietLink>
+);
 
 function Numbers({ stats }: { stats: ListStats }) {
   const numbers = [

@@ -6,7 +6,8 @@ import type { ListEntry, ListStatus } from "./list";
 import type { ListSort, ListView } from "./list-view";
 import type { MediaKind } from "./types";
 
-// Callers must pass the id of the signed-in user, never one from the browser.
+// Callers must pass the id of the signed-in user, never one from the browser. The
+// one exception is reading the list of someone whose profile shows it.
 
 function requireDb() {
   const db = getDb();

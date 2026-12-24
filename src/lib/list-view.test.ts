@@ -5,6 +5,7 @@ import {
   listHref,
   pageNumbers,
   parseListView,
+  parseLook,
 } from "./list-view.ts";
 
 test("a list opens on what's being watched, a search on everything", () => {
@@ -57,6 +58,28 @@ test("an address leads back to the same view", () => {
   const url = new URL(listHref(view), "http://localhost");
   assert.deepEqual(parseListView(Object.fromEntries(url.searchParams)), view);
   assert.equal(listHref(parseListView({})), "/list?status=watching");
+});
+
+test("someone else's list keeps its own address", () => {
+  const view = parseListView({ status: "all", sort: "highest" });
+  assert.equal(
+    listHref(view, "/u/ann/list"),
+    "/u/ann/list?status=all&sort=highest",
+  );
+  assert.equal(
+    listHref(
+      { ...parseListView({}), kind: "manga", status: undefined },
+      "/u/ann/list",
+    ),
+    "/u/ann/list?kind=manga",
+  );
+});
+
+test("a list shows covers unless someone chose the table", () => {
+  assert.equal(parseLook("table"), "table");
+  for (const value of [undefined, "", "x", ["table"]]) {
+    assert.equal(parseLook(value), "covers");
+  }
 });
 
 test("page numbers skip the far ones", () => {
