@@ -146,10 +146,14 @@ export function TheirTable({ kind, items, showStatus, isCompared }: Props) {
           return (
             <tr
               key={mediaId}
-              className="group relative border-t border-line"
+              className="group border-t border-line"
               style={accentStyle(media.coverImage.color)}
             >
-              <th scope="row" className="py-1.5 pr-4 text-left font-semibold">
+              {/* Not the row: some versions of Safari don't place links in one. */}
+              <th
+                scope="row"
+                className="relative py-1.5 pr-4 text-left font-semibold"
+              >
                 <div className="flex items-center gap-3">
                   <div
                     className="relative h-13 w-9 shrink-0 overflow-hidden rounded-sm bg-panel"

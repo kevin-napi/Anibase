@@ -6,7 +6,6 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { KindTabs, SectionTabs } from "@/components/list-tabs";
-import { LoadError } from "@/components/load-error";
 import { PageLinks } from "@/components/page-links";
 import { PassportPhoto } from "@/components/passport";
 import { SimilarityBar } from "@/components/similarity-bar";
@@ -31,7 +30,7 @@ import {
   type ListLook,
 } from "@/lib/list-view";
 import { parseHandle } from "@/lib/profile";
-import { getProfileByHandle, pictureUrl } from "@/lib/profile-data";
+import { getListOwner, pictureUrl } from "@/lib/profile-data";
 
 type Props = PageProps<"/u/[handle]/list">;
 
@@ -39,8 +38,7 @@ type Props = PageProps<"/u/[handle]/list">;
 const loadOwner = cache(async (param: string) => {
   const handle = parseHandle(param);
   await connection();
-  const profile = handle && (await getProfileByHandle(handle));
-  return profile && profile.showList ? profile : null;
+  return handle && getListOwner(handle);
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -177,15 +175,21 @@ async function TheirList({ params, searchParams }: Props) {
       <SectionTabs view={view} base={base} counts={counts} />
 
       {!anime ? (
-        <LoadError />
+        <p role="alert" className="mt-8">
+          Titles and covers aren&apos;t loading right now. Try again in a
+          minute.
+        </p>
       ) : countSection(counts, view.status) === 0 ? (
         <p className="mt-8 text-muted">Nothing here yet.</p>
+      ) : items.length === 0 ? (
+        <p className="mt-8 text-muted">There&apos;s nothing to show here.</p>
       ) : look === "table" ? (
         <TheirTable {...shown} />
       ) : (
         <TheirCovers {...shown} />
       )}
-      {anime && missing > 0 && (
+      {/* Others don't need to know: it's mostly adult titles. */}
+      {isOwn && anime && missing > 0 && (
         <p className="mt-6 text-sm text-muted">
           {missing} {missing === 1 ? "title" : "titles"} on this page can&apos;t
           be shown.

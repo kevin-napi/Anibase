@@ -79,6 +79,14 @@ export async function getProfileByHandle(
   return { ...found, loginImage };
 }
 
+/** Whose list everyone may see. Null for people who hide theirs. */
+export async function getListOwner(
+  handle: string,
+): Promise<PublicProfile | null> {
+  const owner = await getProfileByHandle(handle);
+  return owner?.showList ? owner : null;
+}
+
 /** The address of a profile picture; null means show an initial. */
 export async function pictureUrl(
   picture: Picture,

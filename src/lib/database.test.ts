@@ -1967,6 +1967,18 @@ describe("with a database", NEEDS_DATABASE, () => {
     assert.match(scripts.build, /^node scripts\/check-database\.mjs && /);
   });
 
+  test("nobody sees the list of someone who hides it", async () => {
+    const { getListOwner } = await import("./profile-data");
+    await signUp("ann");
+    assert.equal(await getListOwner("ann"), null);
+    await pool.query(
+      "insert into profile (user_id, handle, name) values ('ann', 'ann', 'Ann')",
+    );
+    assert.equal((await getListOwner("ann"))?.userId, "ann");
+    await pool.query("update profile set show_list = false");
+    assert.equal(await getListOwner("ann"), null);
+  });
+
   test("new people are shown around until they've done everything", async () => {
     const { getWelcome } = await import("./welcome-data");
     const getStops = async (id: string, at: Date) =>
