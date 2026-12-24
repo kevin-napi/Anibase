@@ -8,6 +8,7 @@ import { cache } from "react";
 import { getDb } from "@/db";
 import * as schema from "@/db/schema";
 import { followBan } from "./ban-data";
+import { keepReportedPosts } from "./kept-data";
 import { keepReportedMessages } from "./message-data";
 import { PROVIDERS, type Provider } from "./providers";
 
@@ -63,7 +64,10 @@ function createAuth(db: Database, secret: string, baseURL: string) {
       deleteUser: {
         enabled: true,
         // If this fails, the account stays.
-        beforeDelete: ({ id }) => keepReportedMessages(id),
+        beforeDelete: async ({ id }) => {
+          await keepReportedMessages(id);
+          await keepReportedPosts(id);
+        },
       },
     },
     databaseHooks: {

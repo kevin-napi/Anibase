@@ -17,7 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { LIST_STATUSES } from "../lib/list";
 import { RARITIES } from "../lib/loot";
-import { REPORT_REASONS } from "../lib/review";
+import { REPORT_REASONS, type ReportReason } from "../lib/review";
 import { MEDIA_KINDS } from "../lib/types";
 
 // The first four tables follow Better Auth's core schema. Property names must match its
@@ -687,6 +687,53 @@ export const image = pgTable(
     index("image_post_idx").on(table.postId),
     index("image_user_idx").on(table.userId, table.createdAt),
   ],
+);
+
+/**
+ * A forum post or a review that was deleted while a report was open, along with
+ * its writer's account or not. Kept until a moderator is done with it.
+ */
+export const keptPost = pgTable(
+  "kept_post",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    /** Null once the writer deleted their account. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    /** Their name when the account went. Null without a public profile. */
+    name: text("name"),
+    /** Set when the account goes, for a ban: see loginKey in lib/ban-data.ts. */
+    logins: text("logins").array().notNull().default([]),
+    /** For a forum post. */
+    topicTitle: text("topic_title"),
+    isOpening: boolean("is_opening").notNull().default(false),
+    /** For a review. */
+    kind: mediaKind("kind"),
+    mediaId: integer("media_id"),
+    body: text("body").notNull(),
+    /** One for each open report. */
+    reasons: text("reasons").array().$type<ReportReason[]>().notNull(),
+    reportedAt: timestamptz("reported_at").notNull(),
+  },
+  (table) => [index("kept_post_user_idx").on(table.userId)],
+);
+
+/** The pictures of a kept post, with the ids they had in "image". */
+export const keptImage = pgTable(
+  "kept_image",
+  {
+    id: text("id").primaryKey(),
+    keptPostId: integer("kept_post_id")
+      .notNull()
+      .references(() => keptPost.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    type: text("type").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: timestamptz("created_at").notNull(),
+  },
+  (table) => [index("kept_image_post_idx").on(table.keptPostId)],
 );
 
 /** Where Shasho announces new episodes: one channel in each Discord server. */

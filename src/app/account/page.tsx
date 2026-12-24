@@ -173,9 +173,10 @@ async function Account({
           This permanently deletes your Anistub account and everything saved to
           it, including your forum posts. Topics you started stay up for the
           replies, without your name. Your conversations with friends are
-          deleted for them too. If a message was reported, we keep a copy with
-          its writer&apos;s name and a scrambled code of their logins until a
-          moderator has looked at it. It can&apos;t be undone.
+          deleted for them too. If a message, forum post or review was reported,
+          we keep a copy with its writer&apos;s name and a scrambled code of
+          their logins until a moderator has looked at it. It can&apos;t be
+          undone.
           {ban &&
             " Until your ban ends, we keep a scrambled code of your logins, so that a new account is banned too."}
         </p>

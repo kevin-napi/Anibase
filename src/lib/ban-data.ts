@@ -192,7 +192,7 @@ export async function getLoginsBan(logins: string[]): Promise<Ban | null> {
 }
 
 /** Whether a moderator signs in with one of these. */
-export async function areModeratorLogins(logins: string[]): Promise<boolean> {
+async function areModeratorLogins(logins: string[]): Promise<boolean> {
   const db = requireDb();
   const moderators = await db.select().from(moderator);
   const theirs = await Promise.all(
@@ -206,12 +206,31 @@ export async function areModeratorLogins(logins: string[]): Promise<boolean> {
  * they already have a new one, it's banned too. Replaces their bans, like
  * saveBan. Callers check for a moderator first.
  */
-export async function banLogins(logins: string[], { reason, until }: Ban) {
+async function banLogins(logins: string[], { reason, until }: Ban) {
   await changeBans(async (tx) => {
     const bans = await selectBans(tx, arrayOverlaps(ban.logins, logins));
     const userId = bans.find((row) => row.userId)?.userId ?? null;
     await replaceBans(tx, bans, { userId, reason, until, logins });
   });
+}
+
+/**
+ * Bans someone who deleted their account, by the logins it had. Returns what's
+ * wrong, if anything. Callers check for a moderator first.
+ */
+export async function banLeaver(
+  logins: string[],
+  ban: Ban,
+): Promise<string | null> {
+  // Only if the account wasn't deleted by the site.
+  if (logins.length === 0) {
+    return "We don't know their logins, so they can't be banned.";
+  }
+  if (await areModeratorLogins(logins)) {
+    return "They have a new account that is a moderator's. Moderators can't be banned.";
+  }
+  await banLogins(logins, ban);
+  return null;
 }
 
 async function replaceBans(

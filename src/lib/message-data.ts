@@ -31,13 +31,7 @@ import {
   user,
 } from "@/db/schema";
 import { banMessage, type Ban } from "./ban";
-import {
-  areModeratorLogins,
-  banLogins,
-  getBan,
-  getLogins,
-  getLoginsBan,
-} from "./ban-data";
+import { banLeaver, getBan, getLogins, getLoginsBan } from "./ban-data";
 import { NO_PROFILE } from "./forum";
 import {
   AUTHOR_FIELDS,
@@ -659,16 +653,8 @@ export async function getWriterBan(id: number): Promise<Ban | null> {
 export async function banWriter(id: number, ban: Ban) {
   const logins = await getWriterLogins(id);
   if (!logins) throw new PostError("That message isn't here anymore.");
-  // Only if the account wasn't deleted by the site.
-  if (logins.length === 0) {
-    throw new PostError("We don't know their logins, so they can't be banned.");
-  }
-  if (await areModeratorLogins(logins)) {
-    throw new PostError(
-      "They have a new account that is a moderator's. Moderators can't be banned.",
-    );
-  }
-  await banLogins(logins, ban);
+  const error = await banLeaver(logins, ban);
+  if (error) throw new PostError(error);
 }
 
 /**

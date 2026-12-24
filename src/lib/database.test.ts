@@ -2,21 +2,18 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
 import { after, before, beforeEach, describe, mock, test } from "node:test";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import pg from "pg";
+import type pg from "pg";
+import { createTestDatabase, NEEDS_DATABASE } from "../../test/database";
 import type { ListEntry } from "./list";
 import type { BadgeFacts } from "./badges";
 import type { FavoriteKind, ProfileInput } from "./profile";
 import { COMMANDS } from "./shasho";
 import type { Airing } from "./types";
 
-const SERVER = process.env.TEST_DATABASE_URL;
-const NAME = `anistub_test_${randomBytes(6).toString("hex")}`;
 const DAY = 24 * 60 * 60 * 1000;
 
-describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
-  let admin: pg.Client;
+describe("with a database", NEEDS_DATABASE, () => {
+  let database: Awaited<ReturnType<typeof createTestDatabase>>;
   let pool: pg.Pool;
   let bans: typeof import("./ban-data");
   let friends: typeof import("./friend-data");
@@ -29,20 +26,15 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
   let reviews: typeof import("./report-data");
   let messages: typeof import("./message-data");
   let passports: typeof import("./passport-data");
+  let kept: typeof import("./kept-data");
+  let images: typeof import("./image-data");
+  let reviewData: typeof import("./review-data");
+  let profiles: typeof import("./profile-data");
 
   before(async () => {
-    admin = new pg.Client(SERVER);
-    await admin.connect();
-    await admin.query(`create database ${NAME}`);
-    const url = new URL(SERVER!);
-    url.pathname = `/${NAME}`;
-    process.env.DATABASE_URL = url.href;
+    database = await createTestDatabase();
+    pool = database.pool;
     process.env.BETTER_AUTH_SECRET = "only for tests";
-    pool = new pg.Pool({
-      connectionString: url.href,
-      application_name: "test",
-    });
-    await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
     bans = await import("./ban-data");
     friends = await import("./friend-data");
     forum = await import("./forum-data");
@@ -54,19 +46,17 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     reviews = await import("./report-data");
     messages = await import("./message-data");
     passports = await import("./passport-data");
+    kept = await import("./kept-data");
+    images = await import("./image-data");
+    reviewData = await import("./review-data");
+    profiles = await import("./profile-data");
   });
 
-  after(async () => {
-    const { getDb } = await import("../db/index");
-    await (getDb()?.$client as pg.Pool | undefined)?.end();
-    await pool?.end();
-    await admin.query(`drop database if exists ${NAME}`);
-    await admin.end();
-  });
+  after(() => database.drop());
 
   beforeEach(() =>
     pool.query(
-      'truncate "user", ban, kept_message, topic, episode_channel cascade',
+      'truncate "user", ban, kept_message, kept_post, topic, episode_channel cascade',
     ),
   );
 
@@ -709,6 +699,413 @@ describe("with a database", { skip: !SERVER && "no TEST_DATABASE_URL" }, () => {
     );
     await reviews.reportReview("bob", "ann", 3, "spam");
     assert.equal(await reports(), "24");
+  });
+
+  describe("what people may do in the forum", () => {
+    const pollInput = { question: "Best?", options: ["A", "B"] };
+    let topic: number;
+    beforeEach(async () => {
+      await signUp("ann", "discord-1");
+      await signUp("bob", "discord-2");
+      topic = await forum.insertTopic(
+        "ann",
+        "anime",
+        "T",
+        post("Hi"),
+        pollInput,
+      );
+    });
+    const opening = async () => {
+      const [first] = await forum.getPosts(topic, 1);
+      return first.id;
+    };
+
+    test("a removed post can't be changed or deleted, and isn't sent", async () => {
+      const id = await forum.insertReply("bob", topic, post("Rude"), []);
+      await forum.decidePost(id, "remove");
+      await assert.rejects(forum.updatePost("bob", id, post("x")), /changed/);
+      await assert.rejects(forum.deletePost("bob", id), /changed/);
+      const [, reply] = await forum.getPosts(topic, 1);
+      assert.deepEqual([reply.body, reply.isRemoved], ["", true]);
+    });
+
+    test("posts are only changed or deleted by their writer", async () => {
+      const id = await opening();
+      await assert.rejects(forum.updatePost("bob", id, post("x")), /changed/);
+      await assert.rejects(forum.deletePost("bob", id), /changed/);
+      assert.equal((await forum.getPosts(topic, 1))[0].body, "Hi");
+    });
+
+    test("a closed topic takes no replies", async () => {
+      await forum.setTopicFlags(topic, { isLocked: true });
+      await assert.rejects(forum.insertReply("bob", topic, post("x"), []));
+      assert.equal((await forum.getPosts(topic, 1)).length, 1);
+    });
+
+    test("a topic with replies stays", async () => {
+      await forum.insertReply("bob", topic, post("x"), []);
+      await assert.rejects(
+        forum.deletePost("ann", await opening()),
+        /People have replied/,
+      );
+    });
+
+    test("nobody can post too fast, also after deleting", async () => {
+      for (let i = 0; i < 15; i++) {
+        const id = await forum.insertReply("bob", topic, post("x"), []);
+        await forum.deletePost("bob", id);
+      }
+      await assert.rejects(
+        forum.insertReply("bob", topic, post("x"), []),
+        /very fast/,
+      );
+      for (let i = 0; i < 4; i++) {
+        await forum.insertTopic("ann", "anime", "T", post("x"), null);
+      }
+      await assert.rejects(
+        forum.insertTopic("ann", "anime", "T", post("x"), null),
+        /5 topics an hour/,
+      );
+    });
+
+    test("someone else's picture can't be used", async () => {
+      const id = await picture("ann");
+      await assert.rejects(
+        forum.insertReply("bob", topic, { body: "x", images: [id] }, []),
+      );
+      assert.equal(await images.getImage(id), null);
+    });
+
+    test("only whoever started a poll closes it", async () => {
+      const isClosed = async () =>
+        (await forum.getPoll(topic, undefined))?.isClosed;
+      await forum.setPollClosed("bob", topic, true);
+      assert.equal(await isClosed(), false);
+      await forum.setPollClosed("ann", topic, true);
+      assert.equal(await isClosed(), true);
+    });
+  });
+
+  /** Uploads a picture. */
+  async function picture(userId: string, bytes = 3): Promise<string> {
+    const saved = await images.saveImage(
+      userId,
+      { type: "image/gif", width: 1, height: 1 },
+      Buffer.alloc(bytes, 1),
+    );
+    assert.ok("id" in saved);
+    return saved.id;
+  }
+
+  describe("deleting what was reported", () => {
+    let topic: number;
+    beforeEach(async () => {
+      for (const id of ["ann", "bob", "cat"]) {
+        await signUp(id, `discord-${id}`);
+        await pool.query(
+          "insert into profile (user_id, handle, name) values ($1, $1, $1)",
+          [id],
+        );
+      }
+      topic = await forum.insertTopic(
+        "ann",
+        "anime",
+        "Hello",
+        post("Hi"),
+        null,
+      );
+    });
+    /** As the site does it. */
+    const leave = async (id: string) => {
+      await kept.keepReportedPosts(id);
+      await deleteAccount(id);
+    };
+    const all = () => kept.getKeptPosts(10);
+    const rude = async () => {
+      const id = await forum.insertReply("bob", topic, post("Rude"), []);
+      await forum.reportPost("ann", id, "abuse");
+      return id;
+    };
+    const review = (id: string, mediaId = 1) =>
+      pool.query(
+        "insert into review (user_id, media_id, kind, body) values ($1, $2, 'anime', 'Bad')",
+        [id, mediaId],
+      );
+
+    test("a post outlasts its writer's account, with its pictures", async () => {
+      const image = await picture("bob");
+      const id = await forum.insertReply(
+        "bob",
+        topic,
+        { body: "Rude", images: [image] },
+        [],
+      );
+      await forum.insertReply("bob", topic, post("Fine"), []);
+      await forum.reportPost("ann", id, "spam");
+      await forum.reportPost("cat", id, "abuse");
+      await leave("bob");
+      assert.equal((await forum.getPosts(topic, 1)).length, 1);
+      assert.equal(await forum.countReportedPosts(), 0);
+      assert.equal(await kept.countKeptPosts(), 1);
+      const [item] = await all();
+      assert.deepEqual(
+        { ...item, id: 0 },
+        {
+          id: 0,
+          userId: null,
+          handle: null,
+          name: "bob",
+          topicTitle: "Hello",
+          isOpening: false,
+          kind: null,
+          mediaId: null,
+          body: "Rude",
+          reasons: ["abuse", "spam"],
+          images: [{ keptPostId: item.id, id: image, width: 1, height: 1 }],
+        },
+      );
+      assert.equal(await images.getImage(image), null);
+      assert.equal((await kept.getKeptImage(image))?.data.length, 3);
+
+      // A ban finds them again under a new account, and nobody else.
+      assert.equal(await kept.banPostWriter(item.id, forGood), null);
+      assert.deepEqual(await kept.getPostWriterBan(item.id), forGood);
+      await signUp("bob2", "discord-bob");
+      assert.equal(await reason("bob2"), "For good");
+      assert.equal(await reason("ann"), undefined);
+
+      await kept.forgetKeptPost(item.id);
+      assert.deepEqual(await all(), []);
+      assert.equal(await kept.getKeptImage(image), null);
+      assert.match((await kept.banPostWriter(item.id, forGood))!, /isn't here/);
+    });
+
+    test("so does a review", async () => {
+      await review("bob", 1);
+      await review("bob", 2);
+      await review("cat", 1);
+      await reviews.reportReview("ann", "bob", 1, "abuse");
+      await leave("bob");
+      const [item, ...rest] = await all();
+      assert.deepEqual(rest, []);
+      assert.deepEqual(
+        [item.kind, item.mediaId, item.body, item.reasons, item.topicTitle],
+        ["anime", 1, "Bad", ["abuse"], null],
+      );
+      const { rows } = await pool.query("select user_id from review");
+      assert.deepEqual(rows, [{ user_id: "cat" }]);
+    });
+
+    test("nothing is kept without an open report", async () => {
+      const settled = await rude();
+      await forum.decidePost(settled, "keep");
+      const removed = await rude();
+      await forum.decidePost(removed, "remove");
+      await review("bob");
+      await reviews.reportReview("ann", "bob", 1, "spam");
+      await reviews.decide("bob", 1, "keep");
+      // Someone else's.
+      await review("cat");
+      await reviews.reportReview("ann", "cat", 1, "spam");
+      await leave("bob");
+      assert.deepEqual(await all(), []);
+      assert.equal((await reviews.getReportedReviews(10)).length, 1);
+    });
+
+    test("deleting only the post keeps a copy too, then the account", async () => {
+      await forum.deletePost("bob", await rude());
+      await review("bob");
+      await reviews.reportReview("ann", "bob", 1, "spam");
+      await reviewData.deleteReview("bob", 1);
+      const writers = async () =>
+        (await all()).map(({ userId, handle, name }) => [userId, handle, name]);
+      assert.deepEqual(await writers(), [
+        ["bob", "bob", "bob"],
+        ["bob", "bob", "bob"],
+      ]);
+      const [{ id }] = await all();
+      // With an account, they're banned the usual way.
+      assert.match((await kept.banPostWriter(id, forGood))!, /isn't here/);
+      assert.equal(await reason("bob"), undefined);
+      await leave("bob");
+      assert.deepEqual(await writers(), [
+        [null, null, "bob"],
+        [null, null, "bob"],
+      ]);
+      assert.equal(await kept.banPostWriter(id, forGood), null);
+      await signUp("bob2", "discord-bob");
+      assert.equal(await reason("bob2"), "For good");
+    });
+
+    test("a topic that's deleted leaves its opening post", async () => {
+      const own = await forum.insertTopic(
+        "bob",
+        "anime",
+        "Buy this",
+        post("Ad"),
+        null,
+      );
+      const [{ id }] = await forum.getPosts(own, 1);
+      await forum.reportPost("ann", id, "spam");
+      await forum.deletePost("bob", id);
+      const [item] = await all();
+      assert.deepEqual([item.topicTitle, item.isOpening], ["Buy this", true]);
+    });
+
+    test("an account that couldn't be deleted shows nothing twice", async () => {
+      await rude();
+      await kept.keepReportedPosts("bob");
+      assert.equal(await forum.countReportedPosts(), 0);
+      await kept.keepReportedPosts("bob");
+      assert.equal((await all()).length, 1);
+    });
+
+    test("a moderator can't be banned by an old post", async () => {
+      await rude();
+      await leave("bob");
+      const [{ id }] = await all();
+      await signUp("bob2", "discord-bob");
+      await pool.query("insert into moderator values ('bob2')");
+      assert.match((await kept.banPostWriter(id, forGood))!, /Moderators/);
+      assert.equal(await reason("bob2"), undefined);
+    });
+
+    test("a report that comes in while a post is deleted isn't lost", async () => {
+      const id = await forum.insertReply("bob", topic, post("Rude"), []);
+      const reporter = await pool.connect();
+      try {
+        await reporter.query("begin");
+        await reporter.query(
+          "insert into post_report (post_id, reporter_id, reason) values ($1, 'ann', 'abuse')",
+          [id],
+        );
+        const deleting = forum.deletePost("bob", id);
+        await setTimeout(200);
+        await reporter.query("commit");
+        await deleting;
+      } finally {
+        reporter.release();
+      }
+      assert.equal((await all()).length, 1);
+    });
+
+    test("kept pictures still count towards the room someone has", async () => {
+      const MB = 1024 * 1024;
+      const image = await picture("bob", 30 * MB);
+      const id = await forum.insertReply(
+        "bob",
+        topic,
+        { body: "x", images: [image] },
+        [],
+      );
+      await forum.reportPost("ann", id, "spam");
+      await forum.deletePost("bob", id);
+      const full = await images.saveImage(
+        "bob",
+        { type: "image/gif", width: 1, height: 1 },
+        Buffer.alloc(30 * MB),
+      );
+      assert.ok("error" in full && /50 MB/.test(full.error));
+      await picture("ann", 30 * MB);
+    });
+
+    test("moderators see how many wait", async () => {
+      await pool.query("insert into moderator values ('cat')");
+      await rude();
+      assert.equal(await reviews.countOpenReports("cat"), 1);
+      await leave("bob");
+      assert.equal(await reviews.countOpenReports("cat"), 1);
+      assert.equal(await reviews.countOpenReports("ann"), null);
+    });
+  });
+
+  describe("keeping a list", () => {
+    const entry = { status: "watching", score: null, progress: 1 } as const;
+    beforeEach(async () => {
+      await signUp("ann", "discord-1");
+      await signUp("bob", "discord-2");
+    });
+
+    test("deleting an entry leaves everyone else's", async () => {
+      await lists.saveEntry("ann", "anime", 1, entry);
+      await lists.saveEntry("ann", "anime", 2, entry);
+      await lists.saveEntry("bob", "anime", 1, entry);
+      await lists.deleteEntry("ann", 1);
+      assert.equal(await lists.getEntry("ann", 1), null);
+      assert.deepEqual(await lists.getEntry("ann", 2), entry);
+      assert.deepEqual(await lists.getEntry("bob", 1), entry);
+    });
+
+    test("the last episode completes it, and there's none after", async () => {
+      await lists.saveEntry("ann", "anime", 1, entry);
+      const all = await Promise.all(
+        [1, 2, 3, 4].map(() => lists.addProgress("ann", 1, 3)),
+      );
+      assert.equal(all.filter(Boolean).length, 2);
+      const done = { status: "completed", score: null, progress: 3 };
+      assert.deepEqual(await lists.getEntry("ann", 1), done);
+    });
+
+    test("an undo doesn't touch what changed since", async () => {
+      await lists.saveEntry("ann", "anime", 1, entry);
+      await lists.addProgress("ann", 1, null);
+      await lists.addProgress("ann", 1, null);
+      assert.equal(await lists.undoProgress("ann", 1, 2), false);
+      assert.equal((await lists.getEntry("ann", 1))?.progress, 3);
+      assert.equal(await lists.undoProgress("ann", 1, 3), true);
+      assert.equal((await lists.getEntry("ann", 1))?.progress, 2);
+    });
+
+    test("a long import arrives whole", async () => {
+      const rows = Array.from({ length: 2500 }, (_, i) => ({
+        mediaId: i + 1,
+        entry,
+        updatedAt: new Date(0),
+      }));
+      assert.deepEqual(await lists.saveImported("ann", "anime", rows, false), {
+        added: 2500,
+        updated: 0,
+        kept: 0,
+      });
+      const { watching } = await lists.getListCounts("ann", "anime");
+      assert.equal(watching, 2500);
+    });
+  });
+
+  test("nobody accepts their own friend request", async () => {
+    await signUp("ann", "discord-1");
+    await signUp("bob", "discord-2");
+    await friends.requestFriend("ann", "bob");
+    await friends.acceptFriend("ann", "bob");
+    assert.equal(await friends.getFriendship("ann", "bob"), "sent");
+  });
+
+  test("lists are only compared with who was asked for", async () => {
+    for (const id of ["ann", "bob", "cat"]) {
+      await addUser(id);
+      await lists.saveEntry(id, "anime", 1, {
+        status: "completed",
+        score: 8,
+        progress: 12,
+      });
+    }
+    const overlaps = await friends.getOverlaps("ann", ["bob"]);
+    assert.deepEqual([...overlaps.keys()], ["bob"]);
+  });
+
+  test("a login picture is only sent when it's in use", async () => {
+    await addUser("ann");
+    await pool.query("update \"user\" set image = 'https://x.test/1.png'");
+    const shown = async (from: string) => {
+      await pool.query(
+        `insert into profile (user_id, handle, name, picture) values ('ann', 'ann', 'Ann', $1)
+         on conflict (user_id) do update set picture = $1`,
+        [from],
+      );
+      return (await profiles.getProfileByHandle("ann"))?.loginImage;
+    };
+    assert.equal(await shown("initial"), null);
+    assert.equal(await shown("login"), "https://x.test/1.png");
   });
 
   describe("passports", () => {

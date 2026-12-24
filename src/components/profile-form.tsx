@@ -177,7 +177,8 @@ export function ProfileForm({
         <p role="alert">{state.error}</p>
       </div>
       <p className="text-sm text-muted">
-        Anyone can see your profile. Your email and login are never shown.
+        Anyone can see your profile. We never show your email. If you use your
+        Discord picture, its web address has your Discord ID in it.
       </p>
     </form>
   );

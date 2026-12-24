@@ -39,6 +39,18 @@ test("a MyAnimeList export is read", () => {
   ]);
 });
 
+test("the best and the missing rating are read", () => {
+  const rated = (score: number) =>
+    parseMalExport(
+      file(
+        anime(5, "Completed").replace(">8</my_score>", `>${score}</my_score>`),
+      ),
+    )?.entries[0].score;
+  assert.equal(rated(10), 10);
+  assert.equal(rated(0), null);
+  assert.equal(rated(11), null);
+});
+
 test("so is a manga one", () => {
   const xml = file(`<manga>
     <manga_mangadb_id>13</manga_mangadb_id>

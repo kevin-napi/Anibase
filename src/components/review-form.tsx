@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { MAX_REVIEW, MIN_REVIEW, type ReviewInput } from "@/lib/review";
 import {
   postReview,
@@ -20,17 +20,32 @@ type Props = {
   canOnlyDelete?: boolean;
 };
 
+const EMPTY: ReviewInput = { body: "", hasSpoilers: false };
+
 export function ReviewForm({
   kind,
   mediaId,
   saved,
   canOnlyDelete = false,
 }: Props) {
+  const start = saved ?? EMPTY;
   const [isOpen, setIsOpen] = useState(false);
-  const [body, setBody] = useState(saved?.body ?? "");
-  const [hasSpoilers, setHasSpoilers] = useState(saved?.hasSpoilers ?? false);
+  const [body, setBody] = useState(start.body);
+  const [hasSpoilers, setHasSpoilers] = useState(start.hasSpoilers);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
+
+  // A moderator may mark it as spoilers, or its writer change it in another
+  // tab. That must show here, or saving would undo it.
+  const [seen, setSeen] = useState(start);
+  if (seen.body !== start.body || seen.hasSpoilers !== start.hasSpoilers) {
+    setSeen(start);
+    if (body === seen.body) setBody(start.body);
+    if (hasSpoilers === seen.hasSpoilers) setHasSpoilers(start.hasSpoilers);
+  }
+
+  // Next.js keeps the page around after leaving it.
+  useEffect(() => () => setMessage(""), []);
 
   function run(action: () => Promise<ReviewResult>, onDone: () => void) {
     startTransition(async () => {
@@ -58,11 +73,7 @@ export function ReviewForm({
     if (!window.confirm("Delete your review? This can't be undone.")) return;
     run(
       () => removeReview(mediaId),
-      () => {
-        setBody("");
-        setHasSpoilers(false);
-        setMessage("Your review is deleted.");
-      },
+      () => setMessage("Your review is deleted."),
     );
   }
 
@@ -82,6 +93,7 @@ export function ReviewForm({
               minLength={MIN_REVIEW}
               maxLength={MAX_REVIEW}
               value={body}
+              readOnly={isPending}
               onChange={(event) => setBody(event.target.value)}
               className="mt-2 block w-full rounded-md border border-line bg-page px-3 py-2 font-normal"
             />
@@ -93,6 +105,7 @@ export function ReviewForm({
             <input
               type="checkbox"
               checked={hasSpoilers}
+              disabled={isPending}
               onChange={(event) => setHasSpoilers(event.target.checked)}
               className="size-5 accent-accent"
             />
@@ -136,6 +149,8 @@ export function ReviewForm({
       ) : (
         <button
           onClick={() => {
+            setBody(start.body);
+            setHasSpoilers(start.hasSpoilers);
             setIsOpen(true);
             setMessage("");
           }}

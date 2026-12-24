@@ -6,6 +6,7 @@ import {
   detailStub,
   favouritesStub,
   premiereStub,
+  seasonStub,
   sourceCredit,
 } from "./ticket.ts";
 import type { MediaDetail, AnimePreview } from "./types";
@@ -19,6 +20,20 @@ const anime = (values: Partial<AnimePreview>) =>
     seasonYear: 2027,
     ...values,
   }) as AnimePreview;
+
+test("a season's anime show their premiere until they start", () => {
+  const show = {
+    nextAiringEpisode: { episode: 1, airingAt: 27 * 3600 },
+    startDate: { year: 2027, month: 1, day: 10 },
+  };
+  const stub = (status: string) => seasonStub(anime({ ...show, status }), 0);
+  assert.deepEqual(stub("NOT_YET_RELEASED"), {
+    top: "January",
+    main: "10",
+    bottom: "2027",
+  });
+  assert.equal(stub("RELEASING").bottom, "in 1d 3h");
+});
 
 test("airing stubs show the next episode and countdown", () => {
   const next = { episode: 5, airingAt: 27 * 3600 };

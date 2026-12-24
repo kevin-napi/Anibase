@@ -11,7 +11,8 @@ type Props = {
 
 /**
  * The heading of a row, and the row that slides under it. It scrolls like
- * anything else by touch, trackpad and Tab; the arrows are for a mouse.
+ * anything else by touch, trackpad and Tab; the arrows at its ends are for a
+ * mouse.
  */
 export function TrainSlider({ title, link, children }: Props) {
   const track = useRef<HTMLDivElement>(null);
@@ -56,7 +57,8 @@ export function TrainSlider({ title, link, children }: Props) {
     if (!element) return;
     const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     element.scrollBy({
-      left: direction * element.clientWidth * 0.75,
+      // It stops at the nearest carriage: the next one out of view.
+      left: direction * element.clientWidth,
       behavior: isCalm ? "auto" : "smooth",
     });
   }
@@ -68,26 +70,30 @@ export function TrainSlider({ title, link, children }: Props) {
           {title}
         </h2>
         {link}
-        <div className="flex gap-2 max-sm:hidden">
+      </div>
+      <div className="mx-auto mt-4 max-w-7xl sm:px-6">
+        <div className="train-page relative">
+          <div
+            ref={track}
+            className="train relative flex snap-x overflow-x-auto overscroll-x-contain pb-3 sm:snap-mandatory"
+          >
+            {children}
+          </div>
           <Arrow
             label={`Back in ${title}`}
             isDone={atStart}
             onClick={() => slide(-1)}
+            className="left-0 -translate-x-1/2"
             path="M10 3L5 8l5 5"
           />
           <Arrow
             label={`Further in ${title}`}
             isDone={atEnd}
             onClick={() => slide(1)}
+            className="right-0 translate-x-1/2"
             path="M6 3l5 5-5 5"
           />
         </div>
-      </div>
-      <div
-        ref={track}
-        className="train relative mt-4 flex snap-x overflow-x-auto overscroll-x-contain pb-3"
-      >
-        {children}
       </div>
     </>
   );
@@ -98,23 +104,25 @@ type ArrowProps = {
   /** There's nothing more that way. */
   isDone: boolean;
   onClick: () => void;
+  className: string;
   path: string;
 };
 
-function Arrow({ label, isDone, onClick, path }: ArrowProps) {
+function Arrow({ label, isDone, onClick, className, path }: ArrowProps) {
   return (
     <button
       type="button"
       aria-label={label}
-      // Not `disabled`, or the last click would lose the keyboard's place.
+      // Not `disabled` or gone, or the last click would lose the keyboard's
+      // place, and one more would open the cover behind it.
       aria-disabled={isDone}
       onClick={onClick}
-      className="grid size-10 cursor-pointer place-items-center rounded-full bg-panel shadow-[0_3px_0_var(--color-line)] hover:bg-accent hover:text-ink aria-disabled:cursor-default aria-disabled:bg-panel aria-disabled:text-muted aria-disabled:opacity-50 aria-disabled:shadow-none"
+      className={`train-arrow absolute grid size-12 cursor-pointer place-items-center rounded-full border-2 border-page bg-accent text-ink hover:bg-sun aria-disabled:cursor-default aria-disabled:bg-panel aria-disabled:text-muted max-sm:hidden ${className}`}
     >
       <svg
         aria-hidden
         viewBox="0 0 16 16"
-        className="size-4 fill-none stroke-current stroke-2"
+        className="size-5 fill-none stroke-current stroke-2"
       >
         <path d={path} />
       </svg>

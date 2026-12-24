@@ -1,5 +1,6 @@
 # Lets people know about anime that are about to start, and makes Shasho, the
-# Discord bot, announce new episodes. See README.md.
+# Discord bot, announce new episodes. Only a backup: GitHub skips most of these
+# runs, so a job on cron-job.org does the same every 30 minutes. See README.md.
 name: Timetable
 on:
   schedule:

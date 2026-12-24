@@ -6,7 +6,7 @@ import { DecisionButtons } from "@/components/decision-buttons";
 import { PostImages } from "@/components/post-images";
 import { PostText } from "@/components/post-text";
 import { ReviewTicket } from "@/components/review-ticket";
-import { getMediaByIds } from "@/lib/anilist";
+import { getMediaByIds, MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
 import { UnbanButton } from "@/components/unban-button";
 import {
@@ -23,6 +23,7 @@ import { banLength } from "@/lib/ban";
 import { getBannedPeople } from "@/lib/ban-data";
 import { NO_PROFILE } from "@/lib/forum";
 import { displayTitle, humanize } from "@/lib/format";
+import { getKeptPosts, type KeptImage, type KeptPost } from "@/lib/kept-data";
 import { decideOnMessage, type MessageDecision } from "@/lib/message-actions";
 import {
   getKeptMessages,
@@ -31,7 +32,7 @@ import {
   type ModeratedMessage,
 } from "@/lib/message-data";
 import { mediaLength } from "@/lib/list";
-import { decideOnReview } from "@/lib/report-actions";
+import { decideOnReview, finishKeptPost } from "@/lib/report-actions";
 import {
   getRemovedReviews,
   getReportedReviews,
@@ -40,14 +41,13 @@ import {
   type ModeratedReview,
 } from "@/lib/report-data";
 import { REASON_LABELS, type ReportReason } from "@/lib/review";
-import type { AnimeSummary } from "@/lib/types";
+import type { AnimeSummary, MediaKind } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Moderation",
   robots: { index: false },
 };
 
-// Together no more than getMediaByIds takes.
 const REPORTED = 30;
 const REMOVED = 20;
 const BANNED = 100;
@@ -81,6 +81,7 @@ async function Moderation() {
     messages,
     removedMessages,
     keptMessages,
+    keptPosts,
     banned,
   ] = await Promise.all([
     getReportedReviews(REPORTED),
@@ -91,15 +92,25 @@ async function Moderation() {
     getModeratedMessages("reported", REPORTED),
     getModeratedMessages("removed", REMOVED),
     getKeptMessages(REPORTED),
+    getKeptPosts(REPORTED),
     getBannedPeople(BANNED),
   ]);
-  const ids = [...reported, ...removed].map((review) => review.mediaId);
+  const ids = [...reported, ...removed, ...keptPosts].flatMap(
+    ({ mediaId }) => mediaId ?? [],
+  );
   // Reports still work without AniList, just with no titles.
-  const media = await getMediaByIds([...new Set(ids)]).catch((error) => {
-    unstable_rethrow(error); // Next.js signals prerendering with errors.
-    console.error(error);
-    return null;
-  });
+  const media = await getMediaByIds([...new Set(ids)].slice(0, MAX_IDS)).catch(
+    (error) => {
+      unstable_rethrow(error); // Next.js signals prerendering with errors.
+      console.error(error);
+      return null;
+    },
+  );
+
+  const titleOf = (kind: MediaKind, id: number) => {
+    const found = media?.get(id);
+    return found ? displayTitle(found.title) : `${humanize(kind)} ${id}`;
+  };
 
   return (
     <div className="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
@@ -174,6 +185,32 @@ async function Moderation() {
             <KeptCase key={message.id} message={message} />
           ))}
         </ul>
+      )}
+
+      {keptPosts.length > 0 && (
+        <section className="mt-14">
+          <h2 className="font-display text-2xl font-bold">
+            Reported, then deleted
+          </h2>
+          <p className="mt-2 text-muted">
+            People deleted these themselves while a report was open, or along
+            with their account. Only moderators see the copies, which are
+            deleted once you&apos;re done with them.
+          </p>
+          <ul className="mt-5 space-y-5">
+            {keptPosts.map((post) => (
+              <KeptPostCase
+                key={post.id}
+                post={post}
+                title={
+                  post.kind && post.mediaId
+                    ? `Review of ${titleOf(post.kind, post.mediaId)}`
+                    : `${post.isOpening ? "" : "Reply in "}${post.topicTitle}`
+                }
+              />
+            ))}
+          </ul>
+        </section>
       )}
 
       {banned.length > 0 && (
@@ -334,46 +371,85 @@ function MessageCase({
   );
 }
 
-/** A message whose conversation was deleted along with an account. */
-function KeptCase({
-  message: { id, userId, handle, name, body, reason },
+/** Who wrote something that was kept, maybe from a deleted account. */
+function KeptWriter({
+  writer: { userId, handle, name },
+  banHref,
 }: {
-  message: KeptMessage;
+  writer: Pick<KeptMessage, "userId" | "handle" | "name">;
+  /** Where to ban them if their account is gone. */
+  banHref: string;
 }) {
+  return (
+    <p className="mb-3 wrap-anywhere">
+      By{" "}
+      {handle ? (
+        <Link href={`/u/${handle}`} className="underline hover:text-accent-ink">
+          {name}
+        </Link>
+      ) : (
+        (name ?? "someone without a profile")
+      )}{" "}
+      (
+      {userId ? (
+        <BanLink userId={userId} />
+      ) : (
+        <Link href={banHref} className="underline hover:text-accent-ink">
+          ban
+        </Link>
+      )}
+      )
+    </p>
+  );
+}
+
+/** A forum post or review that its writer deleted while it was reported. */
+function KeptPostCase({
+  post,
+  title,
+}: {
+  post: KeptPost & { images: KeptImage[] };
+  title: string;
+}) {
+  const { id, userId, name, kind, body, images, reasons } = post;
+  const counts = [...Map.groupBy(reasons, (reason) => reason)].map(
+    ([reason, all]) => ({ reason, count: all.length }),
+  );
+  return (
+    <li className="rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)]">
+      <p className="mb-3 font-semibold">{listReasons(counts)}</p>
+      <h3 className="mb-1 font-display text-lg leading-tight font-bold wrap-anywhere">
+        {title}
+      </h3>
+      <KeptWriter writer={post} banHref={`/moderation/ban/post/${id}`} />
+      {kind ? (
+        <p className="whitespace-pre-line wrap-anywhere">{body}</p>
+      ) : (
+        <PostText body={body} />
+      )}
+      <PostImages images={images} by={name ?? undefined} />
+      <p className="mt-3 text-sm text-muted">
+        {userId ? "They deleted this." : "They deleted their account."}
+      </p>
+      <div className="mt-5">
+        <DecisionButtons
+          decide={finishKeptPost.bind(null, id)}
+          choices={[{ decision: "keep", label: "Done with it" }]}
+        />
+      </div>
+    </li>
+  );
+}
+
+/** A message whose conversation was deleted along with an account. */
+function KeptCase({ message }: { message: KeptMessage }) {
+  const { id, userId, body, reason } = message;
   return (
     <li className="rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)]">
       <p className="mb-3 font-semibold">
         {listReasons([{ reason, count: 1 }])}
       </p>
-      <p className="mb-3">
-        By{" "}
-        {handle ? (
-          <Link
-            href={`/u/${handle}`}
-            className="underline hover:text-accent-ink"
-          >
-            {name}
-          </Link>
-        ) : (
-          (name ?? "someone without a profile")
-        )}{" "}
-        {userId ? (
-          <>
-            (<BanLink userId={userId} />)
-          </>
-        ) : (
-          <>
-            (
-            <Link
-              href={`/moderation/ban/message/${id}`}
-              className="underline hover:text-accent-ink"
-            >
-              ban
-            </Link>
-            )
-          </>
-        )}
-      </p>
+      <KeptWriter writer={message} banHref={`/moderation/ban/message/${id}`} />
       <p className="whitespace-pre-line wrap-anywhere">{body}</p>
       <p className="mt-3 text-sm text-muted">
         {userId

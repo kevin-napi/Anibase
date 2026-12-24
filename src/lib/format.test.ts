@@ -4,6 +4,7 @@ import {
   currentSeason,
   displayTitle,
   humanize,
+  initial,
   nextSeason,
   plainDescription,
   timeUntil,
@@ -51,4 +52,10 @@ test("descriptions lose Markdown and spoilers", () => {
     ),
     "Height: 176cm\n\nKnown for Bebop.",
   );
+});
+
+test("initials keep emoji whole", () => {
+  assert.equal(initial("ann"), "A");
+  assert.equal(initial("🍜 Ramen"), "🍜");
+  assert.equal(initial(""), "");
 });

@@ -52,6 +52,7 @@ const SUMMARY_FIELDS = `
   bannerImage
   description(asHtml: false)
   format
+  status
   episodes
   chapters
   season
@@ -62,13 +63,15 @@ const SUMMARY_FIELDS = `
 `;
 
 export class AniListError extends Error {
-  constructor(
-    readonly status: number,
-    /** In seconds. */
-    readonly retryAfter: number,
-    reason: string,
-  ) {
+  readonly status: number;
+  /** In seconds. */
+  readonly retryAfter: number;
+
+  // Written out, as Node.js can't run the shorthand in tests.
+  constructor(status: number, retryAfter: number, reason: string) {
     super(`AniList responded with ${status}: ${reason}`);
+    this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -100,7 +103,8 @@ async function query<T>(
 
 export type HomeData = {
   trending: AnimeSummary[];
-  airing: AnimePreview[];
+  /** On air, or about to be: in a season's first weeks few have started. */
+  season: AnimePreview[];
   upcoming: AnimePreview[];
   spotlight: Spotlight | null;
 };
@@ -117,7 +121,7 @@ export async function getHomeData(): Promise<HomeData> {
 
   const data = await query<{
     trending: Page<AnimeSummary>;
-    airing: Page<AnimePreview>;
+    season: Page<AnimePreview>;
     upcoming: Page<AnimePreview>;
     spotlight: Page<SpotlightShow>;
   }>(
@@ -125,14 +129,14 @@ export async function getHomeData(): Promise<HomeData> {
       trending: Page(perPage: 17) {
         media(type: ANIME, isAdult: false, sort: TRENDING_DESC) { ...summary }
       }
-      airing: Page(perPage: 12) {
-        media(type: ANIME, isAdult: false, status: RELEASING, season: $season, seasonYear: $year, sort: POPULARITY_DESC) { ...preview }
+      season: Page(perPage: 12) {
+        media(type: ANIME, isAdult: false, status_in: [RELEASING, NOT_YET_RELEASED], season: $season, seasonYear: $year, sort: POPULARITY_DESC) { ...preview }
       }
       upcoming: Page(perPage: 12) {
         media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { ...preview }
       }
       spotlight: Page(perPage: 5) {
-        media(type: ANIME, isAdult: false, genre_not_in: ["Ecchi"], status: RELEASING, season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
+        media(type: ANIME, isAdult: false, genre_not_in: ["Ecchi"], status_in: [RELEASING, NOT_YET_RELEASED], season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
           id
           title { romaji english }
           characters(role: MAIN, sort: FAVOURITES_DESC, perPage: 1) {
@@ -158,7 +162,7 @@ export async function getHomeData(): Promise<HomeData> {
   if (!data) throw new Error("AniList returned no lists");
   return {
     trending: data.trending.media,
-    airing: data.airing.media,
+    season: data.season.media,
     upcoming: data.upcoming.media,
     spotlight: pickSpotlight(data.spotlight.media, now),
   };
@@ -521,7 +525,8 @@ const CARD_FIELDS = `
   genres
 `;
 
-const ROW_LENGTH = 12;
+/** With the nose and the tail of the train that's four carriages of four. */
+const ROW_LENGTH = 14;
 
 /**
  * The rows of a browse page, in the same order. It's a single request, but

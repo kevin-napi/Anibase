@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { initial } from "@/lib/format";
 
 type Props = { name: string; image: string | null; size: number };
 
@@ -10,7 +11,7 @@ export function Avatar({ name, image, size }: Props) {
         className="grid place-items-center rounded-full border border-line bg-panel font-semibold"
         style={{ width: size, height: size }}
       >
-        {name.charAt(0).toUpperCase()}
+        {initial(name)}
       </span>
     );
   }

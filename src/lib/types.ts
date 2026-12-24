@@ -14,6 +14,7 @@ export type AnimeSummary = {
   bannerImage: string | null;
   description: string | null;
   format: string | null;
+  status: string | null;
   episodes: number | null;
   chapters: number | null;
   season: Season | null;
@@ -33,7 +34,6 @@ export type MediaDetail = AnimeSummary & {
   title: Title & { native: string | null };
   volumes: number | null;
   staff: { edges: { role: string; node: { name: { full: string } } }[] };
-  status: string | null;
   duration: number | null;
   popularity: number | null;
   source: string | null;

@@ -116,7 +116,7 @@ export function RowTicket({
   return (
     <article
       style={accentStyle(coverImage.color)}
-      className="ticket-wide paper-shadow group relative flex h-21"
+      className="ticket-wide group relative flex h-21"
     >
       <div className="ticket-body flex min-w-0 flex-1 overflow-hidden rounded-l-lg bg-panel">
         <CutImage

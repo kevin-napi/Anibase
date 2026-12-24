@@ -113,9 +113,10 @@ export function browseRows(kind: MediaKind, date: Date): BrowseRow[] {
       ? [
           {
             id: "season",
-            title: "Airing this season",
+            title: "This season",
             tint: "sci-fi",
-            filters: { ...currentSeason(date), status: "RELEASING" },
+            // Also what's still to start, or January would begin empty.
+            filters: currentSeason(date),
           },
         ]
       : [

@@ -83,10 +83,13 @@ she says is in `src/lib/shasho.ts`.
    manage the server see that command.
 
 `/episodes start` makes her announce new episodes in that channel, for the same
-anime that get episode topics, and `/episodes stop` ends it. For that,
-`.github/workflows/timetable.yml` calls `/api/discord/timetable` every 10 minutes;
-GitHub turns it off after 60 days without a commit. To notify the "New episodes"
-role, she needs "Mention @everyone, @here, and All Roles" in that channel.
+anime that get episode topics, and `/episodes stop` ends it. For that, something
+has to POST to `/api/discord/timetable`, without a password. A job on cron-job.org
+does so every 30 minutes; more often would keep the database awake all month. As a
+backup there's `.github/workflows/timetable.yml`, but GitHub only runs that a few
+times a day, and turns it off after 60 days without a commit. Episodes that aired
+over 12 hours ago aren't announced any more. To notify the "New episodes" role, she
+needs "Mention @everyone, @here, and All Roles" in that channel.
 `/episodes test` posts the latest one as an example, without notifying anyone.
 
 The first `/post` makes the roles she hands out (`ROLE_NAMES`). She uses roles
@@ -148,7 +151,7 @@ show the averages.
 
 The bell tells people about new forum topics, replies, friend requests, messages
 from friends, and planned anime whose first episode airs within a day. The anime
-come from the timetable: the workflow that wakes Shasho makes those
+come from the timetable: the job that wakes Shasho makes those
 notifications too, also without a Discord bot (see `src/lib/airing-notices.ts`).
 Anime that AniList has no airing times for don't get any. Topics on the Episodes
 board, which the site starts itself, don't notify anyone. Notifications about
@@ -191,6 +194,10 @@ run `npm run db:migrate` against both, `development` first.
 
 ### Moderators
 
+Whoever deletes a reported post or review, or their account, doesn't get out of the
+report: `kept_post` has a copy for moderators, with its pictures in `kept_image`,
+until they're done with it (see `src/lib/kept-data.ts`).
+
 Moderators settle reported reviews, posts and messages at `/moderation`, can pin
 and close forum topics, and can ban people from posting for a while or for good.
 To make someone one, add their user id to the `moderator` table of that database. One
@@ -209,6 +216,10 @@ they make their own and delete it again:
 ```bash
 TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres npm test
 ```
+
+`.github/workflows/tests.yml` runs them on every push, with a database, along with
+ESLint and the type check. It doesn't keep Vercel from publishing: for that, have
+Vercel wait for it (Settings, Deployment Checks), or protect `main` on GitHub.
 
 ### Going live
 

@@ -61,7 +61,7 @@ export function WeekCalendar({ airings, now }: Props) {
                 <li
                   key={`${airing.id} ${airing.episode}`}
                   style={accentStyle(airing.coverImage.color)}
-                  className="ticket-wide paper-shadow group relative flex h-28"
+                  className="ticket-wide group relative flex h-28"
                 >
                   <div className="ticket-body flex min-w-0 flex-1 overflow-hidden rounded-l-lg bg-panel">
                     <CutImage

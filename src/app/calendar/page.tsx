@@ -48,10 +48,7 @@ async function Week() {
 
   return (
     <>
-      <Link
-        href="/upcoming"
-        className="ticket-wide paper-shadow group mt-6 flex max-w-xl"
-      >
+      <Link href="/upcoming" className="ticket-wide group mt-6 flex max-w-xl">
         <span className="ticket-body flex-1 rounded-l-lg bg-panel px-5 py-3">
           <span className="block font-display text-lg font-bold group-hover:text-accent-ink">
             {upcomingTitle(comingSeasons(now))}

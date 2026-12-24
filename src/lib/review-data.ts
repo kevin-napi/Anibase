@@ -2,6 +2,7 @@ import "server-only";
 import { and, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry, profile, review, user, moderator } from "@/db/schema";
+import { keepReview } from "./kept-data";
 import type { ListEntry } from "./list";
 import { parsePicture, type Picture } from "./profile";
 import type { ReviewInput } from "./review";
@@ -142,7 +143,10 @@ export async function saveReview(
 
 /** Leaves removed reviews, or their writers could post them again. */
 export async function deleteReview(userId: string, mediaId: number) {
-  await requireDb()
-    .delete(review)
-    .where(and(isReview(userId, mediaId), isNull(review.removedAt)));
+  await requireDb().transaction(async (tx) => {
+    await keepReview(tx, userId, mediaId);
+    await tx
+      .delete(review)
+      .where(and(isReview(userId, mediaId), isNull(review.removedAt)));
+  });
 }

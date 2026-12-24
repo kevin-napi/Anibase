@@ -194,37 +194,64 @@ body {
 }
 
 /*
- * A train of covers: runs from one edge of the screen to the other, but starts
- * where the rest of the page does.
+ * A train of covers. On a phone it runs from one edge of the screen to the
+ * other; elsewhere it stays as wide as the rest of the page. There the windows
+ * are sized so that one carriage fits exactly, or two on a wide screen, and
+ * the row stops at carriages: no cover is cut off.
  */
-.train {
-  --edge: 1rem;
+.train-page {
   --window: 7.5rem;
-  padding-inline: var(--edge);
-  scroll-padding-inline: var(--edge);
+}
+.train {
+  padding-inline: 1rem;
+  scroll-padding-inline: 1rem;
 }
 @media (width >= 40rem) {
+  .train-page {
+    container-type: inline-size;
+    /* Of the train, not of what's around it: it's worked out where it's used. */
+    --window: calc((100cqi - 4rem) / 4);
+  }
   .train {
-    --edge: max(1.5rem, calc(50% - 38.5rem));
-    --window: 9rem;
+    padding-inline: 0;
+    scroll-padding-inline: 0;
+    border-radius: 0.375rem;
   }
 }
-/* Four windows to a carriage. */
+@media (width >= 64rem) {
+  .train-page {
+    --window: calc((100cqi - 8.375rem) / 8);
+  }
+}
+/* Four windows to a carriage. The nose takes the place of the first one. */
 .train-window {
   width: calc(var(--window) + 0.75rem);
   padding: 0.875rem 0.375rem 0;
 }
-.train-window:nth-child(4n + 1) {
+.train-window:nth-child(4n) {
   width: calc(var(--window) + 1.25rem);
   margin-left: 0.375rem;
   padding-left: 0.875rem;
   border-radius: 0.375rem 0 0 0.375rem;
 }
-.train-window:nth-child(4n),
-.train-window:last-child {
+.train-window:nth-child(4n + 3) {
   width: calc(var(--window) + 1.25rem);
   padding-right: 0.875rem;
   border-radius: 0 0.375rem 0.375rem 0;
+}
+@media (width >= 40rem) {
+  .train-nose,
+  .train-tail {
+    width: calc(var(--window) + 1.25rem);
+  }
+  .train-nose,
+  .train-window:nth-child(4n) {
+    scroll-snap-align: start;
+  }
+}
+/* An arrow at either end of the row, halfway up the covers. */
+.train-arrow {
+  top: calc(0.875rem + var(--window) * 0.75 - 1.5rem);
 }
 /* The stripe along the train, right below the windows. */
 .train-stripe::before {
@@ -354,7 +381,14 @@ body {
   --notch-b: 100% 0;
 }
 
-/* A small ticket keeps its stub on the right on every screen. */
+/*
+ * A small ticket keeps its stub on the right on every screen. Its shadow is part
+ * of it, as a separate one would show through the lower notch.
+ */
+.ticket-wide > .ticket-body,
+.ticket-wide > .ticket-stub {
+  border-bottom: 3px solid var(--color-line);
+}
 .ticket-wide > .ticket-body {
   --notch-a: 100% 0;
   --notch-b: 100% 100%;

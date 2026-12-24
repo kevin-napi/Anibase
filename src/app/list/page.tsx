@@ -14,8 +14,10 @@ import { getCurrentUser } from "@/lib/auth";
 import { browseHref } from "@/lib/browse";
 import { displayTitle, humanize } from "@/lib/format";
 import {
+  isUnreleased,
   LIST_STATUSES,
   mediaLength,
+  progressLabel,
   STATUS_LABELS,
   UNITS,
   type ListStatus,
@@ -302,6 +304,9 @@ function Empty({ view }: { view: ListView }) {
   );
 }
 
+const premiereDate = ({ season, seasonYear }: AnimeSummary) =>
+  season && seasonYear ? `${humanize(season)} ${seasonYear}` : "no date yet";
+
 function Row({
   kind,
   row: { mediaId, status, score, progress },
@@ -320,14 +325,28 @@ function Row({
   const title = anime
     ? displayTitle(anime.title)
     : `${humanize(kind)} ${mediaId}`;
-  const isOngoing = status === "watching" && progress < (length ?? Infinity);
+  const unreleased = anime !== undefined && isUnreleased(anime);
+  const isOngoing =
+    !unreleased && status === "watching" && progress < (length ?? Infinity);
+  const details = [
+    showStatus && STATUS_LABELS[kind][status],
+    // Otherwise it's on the stub.
+    isOngoing && score && `rated ${score}`,
+    unreleased
+      ? premiereDate(anime)
+      : progressLabel(kind, progress, length ?? null),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   let stub = (
     <div className={`${ROW_STUB} pointer-events-none`}>
-      {score ? (
+      {unreleased ? (
+        "Not out yet"
+      ) : score ? (
         <>
-          <span className="sr-only">You rated it</span>
-          <span className="font-display text-2xl leading-none font-extrabold">
+          Rated
+          <span className="font-display text-xl leading-none font-extrabold">
             {score}
           </span>
         </>
@@ -367,7 +386,7 @@ function Row({
 
   return (
     <li
-      className="ticket-wide paper-shadow group relative flex h-16"
+      className="ticket-wide group relative flex h-17"
       style={accentStyle(anime?.coverImage.color ?? null)}
     >
       <div className="ticket-body relative flex min-w-0 flex-1 overflow-hidden rounded-l-lg bg-panel">
@@ -390,16 +409,10 @@ function Row({
             </Link>
           )}
           <p className="truncate text-sm text-muted">
-            {showStatus && `${STATUS_LABELS[kind][status]}, `}
-            {isOngoing &&
-              score &&
-              `${showStatus ? "rated" : "Rated"} ${score}, `}
-            {progress}
-            {length ? ` of ${length}` : ""} {unit}
-            {(length ?? progress) === 1 ? "" : "s"}
+            {details.charAt(0).toUpperCase() + details.slice(1)}
           </p>
         </div>
-        {length && progress > 0 && progress < length && (
+        {!unreleased && length && progress > 0 && progress < length && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-line">
             <div
               className="h-full bg-accent transition-[width] duration-300"

@@ -18,7 +18,7 @@ import {
   scoreSummary,
 } from "@/lib/format";
 import { searchHref } from "@/lib/search";
-import { airingStub, premiereStub } from "@/lib/ticket";
+import { premiereStub, seasonStub } from "@/lib/ticket";
 import type { AnimeSummary } from "@/lib/types";
 
 const TICKET_GRID = "grid grid-cols-1 gap-6 lg:grid-cols-2";
@@ -74,17 +74,17 @@ async function Home() {
           </div>
         </Section>
         <Section
-          title="Airing this season"
+          title="This season"
           href={searchHref(current)}
-          isEmpty={!data.airing.length}
+          isEmpty={!data.season.length}
         >
           <Seasons current={current} />
           <div className={TICKET_GRID}>
-            {data.airing.map((anime) => (
+            {data.season.map((anime) => (
               <AnimeTicket
                 key={anime.id}
                 anime={anime}
-                stub={airingStub(anime)}
+                stub={seasonStub(anime)}
               />
             ))}
           </div>

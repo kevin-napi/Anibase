@@ -1,0 +1,305 @@
+import "server-only";
+import {
+  and,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  min,
+  sql,
+} from "drizzle-orm";
+import { getDb } from "@/db";
+import {
+  image,
+  keptImage,
+  keptPost,
+  post,
+  postReport,
+  profile,
+  review,
+  reviewReport,
+  topic,
+} from "@/db/schema";
+import type { Ban } from "./ban";
+import { banLeaver, getLogins, getLoginsBan } from "./ban-data";
+import type { ReportReason } from "./review";
+import type { MediaKind } from "./types";
+
+// Copies of forum posts and reviews that their writer deleted while a report was
+// open, so that nobody gets out of a report that way. For messages, see
+// keepReportedMessages in message-data.ts.
+
+type Db = NonNullable<ReturnType<typeof getDb>>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+function requireDb() {
+  const db = getDb();
+  if (!db) throw new Error("DATABASE_URL is not set");
+  return db;
+}
+
+/** Every reason someone gave, so the same one can be in there several times. */
+const reasonsOf = (
+  column: typeof postReport.reason | typeof reviewReport.reason,
+) => sql<ReportReason[]>`array_agg(${column}::text order by ${column})`;
+
+/**
+ * Copies someone's posts that have an open report, with their pictures: all of
+ * them or only one. Returns their ids. The posts must be locked, so that no
+ * report comes in before they're deleted.
+ */
+async function copyPosts(
+  tx: Tx,
+  userId: string,
+  only?: number,
+): Promise<number[]> {
+  const rows = await tx
+    .select({
+      id: post.id,
+      topicTitle: topic.title,
+      isOpening: post.isOpening,
+      body: post.body,
+      reasons: reasonsOf(postReport.reason),
+      reportedAt: min(postReport.createdAt),
+    })
+    .from(postReport)
+    .innerJoin(post, eq(post.id, postReport.postId))
+    .innerJoin(topic, eq(topic.id, post.topicId))
+    .where(
+      and(
+        eq(post.userId, userId),
+        only === undefined ? undefined : eq(post.id, only),
+        isNull(post.removedAt),
+        isNull(postReport.resolvedAt),
+      ),
+    )
+    .groupBy(post.id, topic.title);
+  for (const { id, reportedAt, ...row } of rows) {
+    const [kept] = await tx
+      .insert(keptPost)
+      .values({ ...row, userId, reportedAt: reportedAt! })
+      .returning({ id: keptPost.id });
+    await tx.execute(sql`
+      insert into ${keptImage}
+        (id, kept_post_id, position, type, width, height, size, data, created_at)
+      select id, ${kept.id}, position, type, width, height, size, data, created_at
+      from ${image} where ${image.postId} = ${id}`);
+  }
+  return rows.map(({ id }) => id);
+}
+
+/** The same for reviews. Returns what they were about. */
+async function copyReviews(
+  tx: Tx,
+  userId: string,
+  only?: number,
+): Promise<number[]> {
+  const rows = await tx
+    .select({
+      mediaId: review.mediaId,
+      kind: review.kind,
+      body: review.body,
+      reasons: reasonsOf(reviewReport.reason),
+      reportedAt: min(reviewReport.createdAt),
+    })
+    .from(reviewReport)
+    .innerJoin(
+      review,
+      and(
+        eq(review.userId, reviewReport.userId),
+        eq(review.mediaId, reviewReport.mediaId),
+      ),
+    )
+    .where(
+      and(
+        eq(review.userId, userId),
+        only === undefined ? undefined : eq(review.mediaId, only),
+        isNull(review.removedAt),
+        isNull(reviewReport.resolvedAt),
+      ),
+    )
+    .groupBy(review.userId, review.mediaId);
+  if (rows.length > 0) {
+    await tx
+      .insert(keptPost)
+      .values(
+        rows.map((row) => ({ ...row, userId, reportedAt: row.reportedAt! })),
+      );
+  }
+  return rows.map(({ mediaId }) => mediaId);
+}
+
+/** Before someone deletes a post of theirs, in the same transaction. */
+export async function keepPost(tx: Tx, userId: string, postId: number) {
+  await tx
+    .select({ id: post.id })
+    .from(post)
+    .where(and(eq(post.id, postId), eq(post.userId, userId)))
+    .for("update");
+  await copyPosts(tx, userId, postId);
+}
+
+/** Before someone deletes a review of theirs, in the same transaction. */
+export async function keepReview(tx: Tx, userId: string, mediaId: number) {
+  await tx
+    .select({ mediaId: review.mediaId })
+    .from(review)
+    .where(and(eq(review.userId, userId), eq(review.mediaId, mediaId)))
+    .for("update");
+  await copyReviews(tx, userId, mediaId);
+}
+
+/**
+ * Before someone's account is deleted. Reported posts and reviews go right
+ * away: should deleting the account fail after all, they aren't there twice.
+ */
+export async function keepReportedPosts(userId: string) {
+  await requireDb().transaction(async (tx) => {
+    const logins = await getLogins(tx, userId);
+    await tx
+      .select({ id: post.id })
+      .from(post)
+      .where(eq(post.userId, userId))
+      .for("update");
+    await tx
+      .select({ mediaId: review.mediaId })
+      .from(review)
+      .where(eq(review.userId, userId))
+      .for("update");
+    const posts = await copyPosts(tx, userId);
+    const reviews = await copyReviews(tx, userId);
+    if (posts.length > 0) {
+      await tx.delete(post).where(inArray(post.id, posts));
+    }
+    if (reviews.length > 0) {
+      await tx
+        .delete(review)
+        .where(
+          and(eq(review.userId, userId), inArray(review.mediaId, reviews)),
+        );
+    }
+    // Also for what was kept earlier, when they deleted a single post.
+    const [own] = await tx
+      .select({ name: profile.name })
+      .from(profile)
+      .where(eq(profile.userId, userId));
+    await tx
+      .update(keptPost)
+      .set({ logins, name: own?.name ?? null })
+      .where(eq(keptPost.userId, userId));
+  });
+}
+
+export type KeptPost = {
+  id: number;
+  /** Who wrote it. Null once they deleted their account. */
+  userId: string | null;
+  handle: string | null;
+  name: string | null;
+  /** The topic a forum post was in. */
+  topicTitle: string | null;
+  isOpening: boolean;
+  /** What a review was about. */
+  kind: MediaKind | null;
+  mediaId: number | null;
+  body: string;
+  reasons: ReportReason[];
+};
+
+const { logins, reportedAt, ...columns } = getTableColumns(keptPost);
+const KEPT_FIELDS = {
+  ...columns,
+  handle: profile.handle,
+  name: sql<
+    string | null
+  >`case when ${keptPost.userId} is null then ${keptPost.name} else ${profile.name} end`,
+};
+
+export type KeptImage = { id: string; width: number; height: number };
+
+/** Longest waiting first. Callers check for a moderator first. */
+export async function getKeptPosts(
+  limit: number,
+): Promise<(KeptPost & { images: KeptImage[] })[]> {
+  const db = requireDb();
+  const rows = await db
+    .select(KEPT_FIELDS)
+    .from(keptPost)
+    .leftJoin(profile, eq(profile.userId, keptPost.userId))
+    .orderBy(reportedAt, keptPost.id)
+    .limit(limit);
+  if (rows.length === 0) return [];
+  const images = await db
+    .select({
+      keptPostId: keptImage.keptPostId,
+      id: keptImage.id,
+      width: keptImage.width,
+      height: keptImage.height,
+    })
+    .from(keptImage)
+    .where(
+      inArray(
+        keptImage.keptPostId,
+        rows.map(({ id }) => id),
+      ),
+    )
+    .orderBy(keptImage.position);
+  return rows.map((row) => ({
+    ...row,
+    images: images.filter(({ keptPostId }) => keptPostId === row.id),
+  }));
+}
+
+export const countKeptPosts = (): Promise<number> =>
+  requireDb().$count(keptPost);
+
+/** Callers check for a moderator first. */
+export async function getKeptPost(id: number): Promise<KeptPost | null> {
+  const [row] = await requireDb()
+    .select(KEPT_FIELDS)
+    .from(keptPost)
+    .leftJoin(profile, eq(profile.userId, keptPost.userId))
+    .where(eq(keptPost.id, id));
+  return row ?? null;
+}
+
+/** A picture of a kept post. Only moderators may see these. */
+export async function getKeptImage(id: string) {
+  const [row] = await requireDb()
+    .select({ type: keptImage.type, data: keptImage.data })
+    .from(keptImage)
+    .where(eq(keptImage.id, id));
+  return row ?? null;
+}
+
+/** Null if the post isn't there, or its writer still has their account. */
+async function getWriterLogins(id: number): Promise<string[] | null> {
+  const [row] = await requireDb()
+    .select({ logins })
+    .from(keptPost)
+    .where(and(eq(keptPost.id, id), isNull(keptPost.userId)));
+  return row?.logins ?? null;
+}
+
+/** The ban on whoever wrote a kept post and deleted their account. */
+export async function getPostWriterBan(id: number): Promise<Ban | null> {
+  return getLoginsBan((await getWriterLogins(id)) ?? []);
+}
+
+/**
+ * Bans whoever wrote a kept post and deleted their account. Returns what's
+ * wrong, if anything. Callers check for a moderator first.
+ */
+export async function banPostWriter(
+  id: number,
+  ban: Ban,
+): Promise<string | null> {
+  const known = await getWriterLogins(id);
+  if (!known) return "That post isn't here anymore.";
+  return banLeaver(known, ban);
+}
+
+/** Once a moderator is done with it. Callers check for one first. */
+export async function forgetKeptPost(id: number) {
+  await requireDb().delete(keptPost).where(eq(keptPost.id, id));
+}

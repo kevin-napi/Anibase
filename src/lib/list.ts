@@ -29,6 +29,18 @@ export const UNITS: Record<MediaKind, { unit: string; done: string }> = {
   manga: { unit: "chapter", done: "read" },
 };
 
+/** "3 of 12 episodes", "3 episodes" without a known length, or "not started". */
+export function progressLabel(
+  kind: MediaKind,
+  progress: number,
+  length: number | null,
+): string {
+  const { unit } = UNITS[kind];
+  if (progress === 0) return "not started";
+  const total = length ? `${progress} of ${length}` : String(progress);
+  return `${total} ${unit}${(length ?? progress) === 1 ? "" : "s"}`;
+}
+
 export function isMediaKind(value: unknown): value is MediaKind {
   return MEDIA_KINDS.some((kind) => kind === value);
 }

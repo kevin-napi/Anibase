@@ -24,6 +24,10 @@ export function displayTitle(title: Title): string {
   return title.english || title.romaji || "Untitled";
 }
 
+/** The first letter of a name. Emoji count as one, though they're stored as two. */
+export const initial = (name: string): string =>
+  ([...name][0] ?? "").toUpperCase();
+
 /** NOT_YET_RELEASED -> "Not yet released", TV_SHORT -> "TV short" */
 export function humanize(value: string): string {
   const words = value

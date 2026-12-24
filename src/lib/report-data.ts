@@ -21,6 +21,7 @@ import {
   reviewReport,
 } from "@/db/schema";
 import { checkReportPace, countReportedPosts } from "./forum-data";
+import { countKeptPosts } from "./kept-data";
 import { countReportedMessages } from "./message-data";
 import type { ReportReason } from "./review";
 import { isReview, ownEntry, REVIEW_FIELDS, type Review } from "./review-data";
@@ -95,11 +96,12 @@ export async function countOpenReports(userId: string): Promise<number | null> {
     .from(reviewReport)
     .innerJoin(review, ofReview)
     .where(and(isNull(reviewReport.resolvedAt), isNull(review.removedAt)));
-  const [posts, messages] = await Promise.all([
+  const [posts, messages, kept] = await Promise.all([
     countReportedPosts(),
     countReportedMessages(),
+    countKeptPosts(),
   ]);
-  return row.count + posts + messages;
+  return row.count + posts + messages + kept;
 }
 
 export type ModeratedReview = Review & {

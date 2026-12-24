@@ -49,6 +49,7 @@ import {
   type PostInput,
 } from "./forum";
 import { episodeTitle } from "./episodes";
+import { keepPost } from "./kept-data";
 import { quoteHeading } from "./post-text";
 import { parsePicture, type Picture } from "./profile";
 import { REPORTS_PER_DAY, type ReportReason } from "./review";
@@ -842,6 +843,7 @@ export async function deletePost(
       .where(isEditable(userId, postId));
     if (!target) throw new PostError(NOT_EDITABLE);
     if (!target.isOpening) {
+      await keepPost(tx, userId, postId);
       await tx.delete(post).where(eq(post.id, postId));
       await refreshLastPost(tx, target.topicId);
       return false;
@@ -860,6 +862,7 @@ export async function deletePost(
     if (replies.length > 0) {
       throw new PostError("People have replied, so this topic has to stay.");
     }
+    await keepPost(tx, userId, postId);
     await tx.delete(topic).where(eq(topic.id, target.topicId));
     return true;
   });

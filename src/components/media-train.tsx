@@ -14,7 +14,7 @@ type Props = {
 };
 
 const WINDOW =
-  "train-window train-stripe relative flex shrink-0 snap-start flex-col bg-panel";
+  "train-window train-stripe relative flex shrink-0 flex-col max-sm:snap-start bg-panel";
 const GLASS =
   "relative block aspect-[2/3] w-(--window) shrink-0 overflow-hidden rounded-xl bg-line";
 /** Holds two lines of title and one below, so all carriages are as tall. */
@@ -89,7 +89,7 @@ function Window({
               src={coverImage.extraLarge}
               alt=""
               fill
-              sizes="(min-width: 640px) 144px, 120px"
+              sizes="(min-width: 1024px) 140px, (min-width: 640px) 25vw, 120px"
               className="object-cover transition-transform duration-300 group-hover:scale-105"
             />
           )}
@@ -118,7 +118,7 @@ function Nose() {
   return (
     <div
       aria-hidden
-      className="train-stripe relative w-16 snap-start shrink-0 overflow-hidden rounded-[4rem_0_0_1rem/12rem_0_0_1rem] bg-panel sm:w-24 sm:rounded-[6rem_0.375rem_0.375rem_1.5rem/14rem_0.375rem_0.375rem_1.5rem]"
+      className="train-nose train-stripe relative w-16 shrink-0 overflow-hidden rounded-[4rem_0_0_1rem/12rem_0_0_1rem] bg-panel max-sm:snap-start sm:rounded-[7rem_0_0_1.5rem/14rem_0_0_1.5rem]"
     >
       <span className="absolute top-20 right-2.5 h-11 w-7 rounded-[2rem_0.25rem_0.25rem_0.5rem] bg-ink dark:bg-page sm:top-22 sm:right-4 sm:w-11 sm:rounded-[2.5rem_0.25rem_0.25rem_0.5rem]" />
       <span className="absolute bottom-7 left-3 size-3 rounded-full bg-sun sm:left-4" />
@@ -131,7 +131,7 @@ function Tail({ href, title }: { href: string; title: string }) {
   return (
     <Link
       href={href}
-      className="train-stripe relative ml-1.5 flex w-28 shrink-0 snap-end flex-col items-center overflow-hidden rounded-[0.375rem_4rem_1rem_0.375rem/0.375rem_12rem_1rem_0.375rem] bg-panel pt-24 text-center font-display text-lg font-bold focus-visible:-outline-offset-4! hover:text-accent-ink"
+      className="train-tail train-stripe relative flex w-28 shrink-0 snap-end flex-col items-center overflow-hidden rounded-[0_4rem_1rem_0/0_12rem_1rem_0] bg-panel pt-24 text-center font-display text-lg font-bold focus-visible:-outline-offset-4! hover:text-accent-ink"
     >
       See all
       <span className="sr-only"> of {title}</span>
@@ -144,7 +144,7 @@ function Rails() {
   return (
     <div
       aria-hidden
-      className="h-2.5 border-t-3 border-muted bg-[repeating-linear-gradient(90deg,var(--color-line)_0_0.75rem,#0000_0.75rem_1.75rem)]"
+      className="h-2.5 border-t-3 sm:mx-auto sm:w-[min(100%-3rem,77rem)] border-muted bg-[repeating-linear-gradient(90deg,var(--color-line)_0_0.75rem,#0000_0.75rem_1.75rem)]"
     />
   );
 }

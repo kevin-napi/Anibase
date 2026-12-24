@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /** Change this along with the text. */
-const UPDATED = "December 23, 2026";
+const UPDATED = "December 24, 2026";
 
 const LINK = "underline hover:text-accent-ink";
 
@@ -85,7 +85,9 @@ export default function PrivacyPage() {
               edit your profile
             </Link>
             . Your reviews show your rating and progress for that title either
-            way.
+            way. If you use your Discord picture on your profile, its web
+            address has your Discord ID in it, so people can look up that
+            account. Your initial or a character doesn&apos;t.
           </li>
           <li>
             <b>Also everyone:</b> the month you joined, and the stamps on your
@@ -192,9 +194,10 @@ export default function PrivacyPage() {
             stay there. That&apos;s also the case when you delete a single post.
           </li>
           <li>
-            A message with an open report. It&apos;s kept until a moderator has
-            looked at it, with its writer&apos;s name and a scrambled code of
-            their logins.
+            Messages, reviews and forum posts with an open report. A copy is
+            kept until a moderator has looked at it, with its pictures, its
+            writer&apos;s name and a scrambled code of their logins. That&apos;s
+            also the case when you delete a single post or review.
           </li>
           <li>
             If you&apos;re banned, the reason and a scrambled code of your

@@ -6,6 +6,7 @@ import {
   isUnreleased,
   mergeEntry,
   normalizeEntry,
+  progressLabel,
   type ListEntry,
 } from "./list.ts";
 
@@ -86,4 +87,12 @@ test("entries are the same when all of their fields are", () => {
   assert.ok(!isSameEntry(entry, { ...entry, status: "paused" }));
   assert.ok(!isSameEntry(entry, { ...entry, score: null }));
   assert.ok(!isSameEntry(entry, { ...entry, progress: 4 }));
+});
+
+test("progress reads well at every length", () => {
+  assert.equal(progressLabel("anime", 3, 12), "3 of 12 episodes");
+  assert.equal(progressLabel("anime", 1, 1), "1 of 1 episode");
+  assert.equal(progressLabel("manga", 1, null), "1 chapter");
+  assert.equal(progressLabel("manga", 2, null), "2 chapters");
+  assert.equal(progressLabel("anime", 0, 12), "not started");
 });
