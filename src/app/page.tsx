@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
@@ -7,6 +6,7 @@ import { AnimeTicket } from "@/components/anime-ticket";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
+import Link from "@/components/quiet-link";
 import { accentStyle } from "@/lib/accent";
 import { getHomeData, type HomeData } from "@/lib/anilist";
 import {
@@ -19,6 +19,7 @@ import {
 } from "@/lib/format";
 import { searchHref } from "@/lib/search";
 import { premiereStub, seasonStub } from "@/lib/ticket";
+import { smallCover } from "@/lib/image-sizes";
 import type { AnimeSummary } from "@/lib/types";
 
 const TICKET_GRID = "grid grid-cols-1 gap-6 lg:grid-cols-2";
@@ -172,7 +173,7 @@ function Chart({ anime }: { anime: AnimeSummary[] }) {
           <CutImage
             src={item.coverImage.extraLarge}
             color={item.coverImage.color}
-            sizes="96px"
+            sizes={smallCover("96px")}
             className="h-full w-24"
           />
           <div className="min-w-0 flex-1">

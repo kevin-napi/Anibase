@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import { accentStyle } from "@/lib/accent";
 import { displayTitle, humanize } from "@/lib/format";
 import type { ListStatus } from "@/lib/list";
@@ -8,6 +7,7 @@ import { countdown, dateStub, type UpcomingAnime } from "@/lib/upcoming";
 import { PLAN_LOOK } from "./plan-look";
 import { PlanButton } from "./plan-button";
 import { CutImage } from "./ticket";
+import Link from "./quiet-link";
 
 const credits = ({ studio, format }: UpcomingAnime) =>
   [studio, format && humanize(format)].filter(Boolean).join(", ");

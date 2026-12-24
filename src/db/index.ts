@@ -6,6 +6,8 @@ import * as schema from "./schema";
 function connect(connectionString: string) {
   const pool = new Pool({
     connectionString,
+    // Each server has its own, and the database only takes about 100.
+    max: 5,
     // Rather than leaving pages waiting while the database is away.
     connectionTimeoutMillis: 10_000,
     // Notices connections that went silent without closing.

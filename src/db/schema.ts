@@ -333,6 +333,21 @@ export const friendship = pgTable(
 );
 
 /**
+ * When people sent friend requests, for the limit on that. Taking one back or
+ * declining it deletes the request itself. Rows only stay for a day or so.
+ */
+export const requestLog = pgTable(
+  "request_log",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("request_log_user_idx").on(table.userId, table.createdAt)],
+);
+
+/**
  * The private messages between two people, one row per pair. Deleting either
  * account deletes all of it: see "Messages" in README.md.
  */
@@ -473,6 +488,7 @@ export const topic = pgTable(
   (table) => [
     index("topic_board_idx").on(table.board, table.lastPostAt),
     index("topic_last_post_idx").on(table.lastPostAt),
+    index("topic_title_idx").using("gin", table.title.op("gin_trgm_ops")),
   ],
 );
 
@@ -531,6 +547,11 @@ export const post = pgTable(
   },
   (table) => [
     index("post_topic_idx").on(table.topicId, table.id),
+    index("post_opening_idx")
+      .on(table.createdAt)
+      .where(sql`${table.isOpening}`),
+    // For the search. Needs the pg_trgm extension.
+    index("post_body_idx").using("gin", table.body.op("gin_trgm_ops")),
     index("post_user_idx").on(table.userId, table.createdAt),
   ],
 );
@@ -553,7 +574,7 @@ export const postLog = pgTable(
 
 /**
  * When someone reported something, for the limit on that. What they reported
- * can be deleted, along with the report. Old rows go with someone's next report.
+ * can be deleted, along with the report. Rows only stay for a day or so.
  */
 export const reportLog = pgTable(
   "report_log",
@@ -583,14 +604,17 @@ export const postReport = pgTable(
   (table) => [primaryKey({ columns: [table.postId, table.reporterId] })],
 );
 
-/** Tells someone about a reply: to their topic, or quoting them. */
+/**
+ * Tells someone about a reply: to their topic, or quoting them. New topics are
+ * for everyone, so those only get a row once someone has read them.
+ */
 export const notification = pgTable(
   "notification",
   {
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** The reply, or the opening post of a new topic. */
+    /** The reply, or the opening post of a topic they read. */
     postId: integer("post_id")
       .notNull()
       .references(() => post.id, { onDelete: "cascade" }),
@@ -647,6 +671,8 @@ export const notificationSettings = pgTable("notification_settings", {
   upcoming: boolean("upcoming").notNull().default(true),
   replies: boolean("replies").notNull().default(true),
   topics: boolean("topics").notNull().default(true),
+  /** They've seen every new topic up to this opening post. */
+  topicsSeenId: integer("topics_seen_id").notNull().default(0),
   friends: boolean("friends").notNull().default(true),
   messages: boolean("messages").notNull().default(true),
 });

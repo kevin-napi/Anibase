@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -23,6 +22,7 @@ import {
 import { isUnreleased } from "@/lib/list";
 import { detailStub, scoreStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
+import Link from "./quiet-link";
 
 type MetadataProps = { kind: MediaKind; params: Promise<{ id: string }> };
 type Props = MetadataProps & {

@@ -1,0 +1,19 @@
+import "server-only";
+import { lt } from "drizzle-orm";
+import { getDb } from "@/db";
+import { reportLog, requestLog, session } from "@/db/schema";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Deletes what has no use any more: expired sign-ins, with the IP address and
+ * browser in them, and when people reported things or sent friend requests.
+ */
+export async function cleanUp(now = new Date()): Promise<void> {
+  const db = getDb();
+  if (!db) throw new Error("DATABASE_URL is not set");
+  const dayAgo = new Date(now.getTime() - DAY);
+  await db.delete(session).where(lt(session.expiresAt, now));
+  await db.delete(reportLog).where(lt(reportLog.createdAt, dayAgo));
+  await db.delete(requestLog).where(lt(requestLog.createdAt, dayAgo));
+}

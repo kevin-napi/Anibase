@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { GENRES, searchHref } from "@/lib/search";
 import type { MediaKind } from "@/lib/types";
+import Link from "./quiet-link";
 
 type Props = { genres: string[]; kind?: MediaKind; limit?: number };
 

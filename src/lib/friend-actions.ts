@@ -7,6 +7,7 @@ import { getBan } from "./ban-data";
 import {
   acceptFriend,
   blockPerson,
+  FriendError,
   removeFriend,
   requestFriend,
   unblockPerson,
@@ -59,6 +60,7 @@ export async function changeFriend(
     refresh();
     return {};
   } catch (error) {
+    if (error instanceof FriendError) return { error: error.message };
     console.error("Could not change a friendship", error);
     return { error: "That didn't save. Please try again." };
   }

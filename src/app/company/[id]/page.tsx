@@ -12,9 +12,19 @@ import type { CompanyDetail } from "@/lib/types";
 
 type Props = PageProps<"/company/[id]">;
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+async function readPage(searchParams: Props["searchParams"]) {
+  const requested = Math.trunc(Number((await searchParams).page)) || 1;
+  return Math.min(Math.max(requested, 1), MAX_PEOPLE_PAGE);
+}
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: Props): Promise<Metadata> {
   const id = parseId((await params).id);
-  const company = id && (await getCompany(id, 1).catch(() => null));
+  // The same page as below, so that it's one request for both.
+  const page = await readPage(searchParams);
+  const company = id && (await getCompany(id, page).catch(() => null));
   return {
     title: company ? company.name : "Company",
     // Crawling every page would use up AniList's request limit.
@@ -42,8 +52,7 @@ export default function CompanyPage(props: Props) {
 async function Company({ params, searchParams }: Props) {
   const id = parseId((await params).id);
   if (!id) notFound();
-  const requested = Math.trunc(Number((await searchParams).page)) || 1;
-  const page = Math.min(Math.max(requested, 1), MAX_PEOPLE_PAGE);
+  const page = await readPage(searchParams);
 
   let company: CompanyDetail | null;
   try {

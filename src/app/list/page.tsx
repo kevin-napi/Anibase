@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Form from "next/form";
-import Link from "next/link";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { PageLinks } from "@/components/page-links";
@@ -8,6 +7,7 @@ import { StubButton } from "@/components/stub-button";
 import { SubmitSelect } from "@/components/submit-select";
 import { CutImage, ROW_STUB } from "@/components/ticket";
 import { UndoTear } from "@/components/undo-tear";
+import Link from "@/components/quiet-link";
 import { accentStyle } from "@/lib/accent";
 import { findAmong, getMediaByIds, MAX_IDS } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";

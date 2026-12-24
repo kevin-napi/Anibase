@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db";
@@ -6,6 +5,7 @@ import { accentStyle } from "@/lib/accent";
 import { faceOf } from "@/lib/episodes";
 import { getEpisodeTopics } from "@/lib/forum-data";
 import { Emote } from "./emote";
+import Link from "./quiet-link";
 
 const SHOWN = 12;
 

@@ -1,7 +1,7 @@
-import Link from "next/link";
 import type { FoundProfile } from "@/lib/friend-data";
 import { pictureUrls } from "@/lib/profile-data";
 import { Avatar } from "./avatar";
+import Link from "./quiet-link";
 
 /** People's public profiles, as links with their pictures. */
 export async function UserTiles({ people }: { people: FoundProfile[] }) {

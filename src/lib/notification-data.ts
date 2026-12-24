@@ -7,6 +7,7 @@ import {
   gt,
   inArray,
   isNull,
+  ne,
   notExists,
   or,
   sql,
@@ -21,6 +22,7 @@ import {
   post,
   profile,
   topic,
+  user,
 } from "@/db/schema";
 import { POSTS_BEFORE } from "./forum-data";
 import { otherOf } from "./friend-data";
@@ -51,22 +53,57 @@ function requireDb() {
 }
 
 /** Leaves out what a moderator removed or someone this person blocked wrote. */
-const isVisible = and(
-  isNull(post.removedAt),
-  isNull(topic.removedAt),
-  notExists(
-    sql`(select 1 from ${block} where ${block.userId} = ${notification.userId} and ${block.blockedId} = ${post.userId})`,
-  ),
-);
+const isVisible = (userId: string) =>
+  and(
+    isNull(post.removedAt),
+    isNull(topic.removedAt),
+    notExists(
+      sql`(select 1 from ${block} where ${block.userId} = ${userId} and ${block.blockedId} = ${post.userId})`,
+    ),
+  );
+
+/** How long people hear about a new topic, in days. */
+export const NEW_TOPIC_DAYS = 30;
+
+/**
+ * Opening posts of others' topics that are news to this person. They come from
+ * the posts themselves: a row for everyone for each topic would soon fill the
+ * database.
+ */
+const isTopicNews = (userId: string) =>
+  and(
+    // Written like its index.
+    sql`${post.isOpening}`,
+    gt(post.createdAt, sql`now() - make_interval(days => ${NEW_TOPIC_DAYS})`),
+    gt(
+      post.createdAt,
+      sql`(select ${user.createdAt} from ${user} where ${user.id} = ${userId})`,
+    ),
+    ne(post.userId, userId),
+    isVisible(userId),
+    notExists(
+      sql`(select 1 from ${notificationSettings} where ${notificationSettings.userId} = ${userId} and not ${notificationSettings.topics})`,
+    ),
+  );
+
+/** Whether they haven't read it, nor marked everything as read since. */
+const isUnreadTopic = (userId: string) => sql`(
+  ${post.id} > coalesce((select ${notificationSettings.topicsSeenId} from ${notificationSettings} where ${notificationSettings.userId} = ${userId}), 0)
+  and not exists (select 1 from ${notification} where ${notification.userId} = ${userId} and ${notification.postId} = ${post.id} and ${notification.readAt} is not null)
+)`;
+
+/** The newest opening post, for topicsSeenId. */
+const newestTopic = sql`coalesce((select max(newest.id) from post newest where newest.is_opening), 0)`;
 
 export async function countUnread(userId: string): Promise<number> {
-  const [replies, airings, friends, messages] = await Promise.all([
+  const [replies, topics, airings, friends, messages] = await Promise.all([
     countUnreadReplies(userId),
+    countUnreadTopics(userId),
     countUnreadAirings(userId),
     countUnreadFriends(userId),
     countMessageNotices(userId),
   ]);
-  return replies + airings + friends + messages;
+  return replies + topics + airings + friends + messages;
 }
 
 async function countUnreadAirings(userId: string): Promise<number> {
@@ -87,20 +124,52 @@ async function countUnreadReplies(userId: string): Promise<number> {
       and(
         eq(notification.userId, userId),
         isNull(notification.readAt),
-        isVisible,
+        eq(post.isOpening, false),
+        isVisible(userId),
       ),
     );
   return row.count;
 }
 
-/**
- * Replies and topics this person was told about: unread ones first, then
- * newest first.
- */
-export async function getReplies(
-  userId: string,
-  limit: number,
-): Promise<Reply[]> {
+async function countUnreadTopics(userId: string): Promise<number> {
+  const [row] = await requireDb()
+    .select({ count: count() })
+    .from(post)
+    .innerJoin(topic, eq(topic.id, post.topicId))
+    .where(and(isTopicNews(userId), isUnreadTopic(userId)));
+  return row.count;
+}
+
+/** Topics others started lately, in the order of getReplies. */
+async function getNewTopics(userId: string, limit: number): Promise<Reply[]> {
+  const isUnread = isUnreadTopic(userId);
+  const rows = await requireDb()
+    .select({
+      postId: post.id,
+      topicId: post.topicId,
+      title: topic.title,
+      board: topic.board,
+      authorId: post.userId,
+      authorName: profile.name,
+      createdAt: post.createdAt,
+      isUnread: isUnread.mapWith(Boolean),
+    })
+    .from(post)
+    .innerJoin(topic, eq(topic.id, post.topicId))
+    .leftJoin(profile, eq(profile.userId, post.userId))
+    .where(isTopicNews(userId))
+    .orderBy(desc(isUnread), desc(post.id))
+    .limit(limit);
+  return rows.map((row) => ({
+    ...row,
+    before: 0,
+    isQuote: false,
+    isOpening: true,
+  }));
+}
+
+/** Replies this person was told about: unread ones first, then newest first. */
+async function getReplies(userId: string, limit: number): Promise<Reply[]> {
   const rows = await requireDb()
     .select({
       postId: post.id,
@@ -119,7 +188,13 @@ export async function getReplies(
     .innerJoin(post, eq(post.id, notification.postId))
     .innerJoin(topic, eq(topic.id, post.topicId))
     .leftJoin(profile, eq(profile.userId, post.userId))
-    .where(and(eq(notification.userId, userId), isVisible))
+    .where(
+      and(
+        eq(notification.userId, userId),
+        eq(post.isOpening, false),
+        isVisible(userId),
+      ),
+    )
     .orderBy(sql`${notification.readAt} is not null`, desc(post.id))
     .limit(limit);
   return rows.map(({ readAt, ...row }) => ({ ...row, isUnread: !readAt }));
@@ -222,14 +297,15 @@ export async function getNotices(
   limit: number,
   now: Date,
 ): Promise<Notice[]> {
-  const [replies, airings, friends, messages] = await Promise.all([
+  const [replies, topics, airings, friends, messages] = await Promise.all([
     getReplies(userId, limit),
+    getNewTopics(userId, limit),
     getAirings(userId, limit),
     getFriendNews(userId, limit),
     getMessageNotices(userId, limit),
   ]);
   return sortNotices(
-    groupReplies(replies),
+    groupReplies([...replies, ...topics]),
     airings.map((airing) => airingNotice(airing, now)),
     friends.map(friendNotice),
     messages,
@@ -249,21 +325,65 @@ export async function getUnseen(
   userId: string,
   postIds: number[],
 ): Promise<number[]> {
-  const rows = await requireDb()
-    .select({ postId: notification.postId })
-    .from(notification)
+  const [replies, topics] = await Promise.all([
+    requireDb()
+      .select({ postId: notification.postId })
+      .from(notification)
+      .innerJoin(post, eq(post.id, notification.postId))
+      .where(
+        and(
+          eq(notification.userId, userId),
+          isNull(notification.readAt),
+          eq(post.isOpening, false),
+          inArray(notification.postId, postIds),
+        ),
+      ),
+    findUnreadTopics(userId, postIds),
+  ]);
+  return [...replies, ...topics].map(({ postId }) => postId);
+}
+
+const findUnreadTopics = (userId: string, postIds: number[]) =>
+  requireDb()
+    .select({ postId: post.id })
+    .from(post)
+    .innerJoin(topic, eq(topic.id, post.topicId))
     .where(
       and(
-        eq(notification.userId, userId),
-        isNull(notification.readAt),
-        inArray(notification.postId, postIds),
+        inArray(post.id, postIds),
+        isTopicNews(userId),
+        isUnreadTopic(userId),
       ),
     );
-  return rows.map(({ postId }) => postId);
+
+async function markTopicsRead(userId: string, postIds?: number[]) {
+  if (!postIds) {
+    await requireDb()
+      .insert(notificationSettings)
+      .values({ userId, topicsSeenId: newestTopic })
+      .onConflictDoUpdate({
+        target: notificationSettings.userId,
+        set: { topicsSeenId: newestTopic },
+      });
+    return;
+  }
+  const unread = await findUnreadTopics(userId, postIds);
+  if (unread.length === 0) return;
+  const readAt = new Date();
+  await requireDb()
+    .insert(notification)
+    .values(
+      unread.map(({ postId }) => ({ userId, postId, isQuote: false, readAt })),
+    )
+    .onConflictDoUpdate({
+      target: [notification.userId, notification.postId],
+      set: { readAt },
+    });
 }
 
 /** Marks these posts as read, or all posts without any. */
 export async function markRead(userId: string, postIds?: number[]) {
+  await markTopicsRead(userId, postIds);
   await requireDb()
     .update(notification)
     .set({ readAt: new Date() })
@@ -342,8 +462,19 @@ export async function saveSwitch(
   isOn: boolean,
 ) {
   const change = { [name]: isOn };
+  // Topics from while they were off aren't news any more.
+  const { topics, topicsSeenId } = notificationSettings;
+  const skipped =
+    name === "topics" && isOn
+      ? {
+          topicsSeenId: sql`case when ${topics} then ${topicsSeenId} else ${newestTopic} end`,
+        }
+      : {};
   await requireDb()
     .insert(notificationSettings)
     .values({ userId, ...change })
-    .onConflictDoUpdate({ target: notificationSettings.userId, set: change });
+    .onConflictDoUpdate({
+      target: notificationSettings.userId,
+      set: { ...change, ...skipped },
+    });
 }

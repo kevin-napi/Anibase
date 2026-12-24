@@ -1,12 +1,13 @@
 import Image from "next/image";
-import Link from "next/link";
 import { Suspense } from "react";
 import { GENRE_TICKETS, type GenreTicket } from "@/lib/browse";
 import { searchHref } from "@/lib/search";
+import { smallCover } from "@/lib/image-sizes";
 import type { MediaKind } from "@/lib/types";
 import { GenreScene } from "./genre-scene";
 import { GenreWall } from "./genre-wall";
 import { FAR_HOUSES, NEAR_HOUSES } from "./scenery";
+import Link from "./quiet-link";
 
 const PHONE_TICKETS = 9;
 const HEIGHT = "h-28 sm:h-34";
@@ -90,7 +91,7 @@ async function Portrait({
         src={src}
         alt=""
         fill
-        sizes="110px"
+        sizes={smallCover("110px")}
         className="object-cover object-[50%_15%] transition-transform duration-300 group-hover:scale-105"
       />
     </span>

@@ -1,10 +1,11 @@
-import Link from "next/link";
 import { accentStyle } from "@/lib/accent";
 import { displayTitle, plainDescription } from "@/lib/format";
 import { sourceCredit, type Stub } from "@/lib/ticket";
+import { smallCover } from "@/lib/image-sizes";
 import type { AnimePreview } from "@/lib/types";
 import { GenrePills } from "./genre-pills";
 import { CutImage, TICKET, TicketBody, TicketStub } from "./ticket";
+import Link from "./quiet-link";
 
 type Props = { anime: AnimePreview; stub: Stub };
 
@@ -24,7 +25,7 @@ export function AnimeTicket({ anime, stub }: Props) {
         <CutImage
           src={coverImage.extraLarge}
           color={coverImage.color}
-          sizes="160px"
+          sizes={smallCover("(min-width: 640px) 160px, 112px")}
           className="w-28 sm:w-40"
         />
         <div className="flex min-w-0 flex-1 flex-col py-4 pr-4 pl-2">

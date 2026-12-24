@@ -24,7 +24,9 @@ const nextConfig: NextConfig = {
   images: {
     // AniList's CDN already serves sized images, and re-encoding every poster
     // would burn through a host's image optimization quota.
-    unoptimized: true,
+    loaderFile: "./src/lib/image-loader.ts",
+    imageSizes: [100, 230],
+    deviceSizes: [460],
   },
   turbopack: {
     rules: {

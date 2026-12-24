@@ -1,10 +1,11 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { BrowseRow, MediaCard } from "@/lib/browse";
 import { displayTitle, scoreSummary } from "@/lib/format";
 import { searchHref } from "@/lib/search";
+import { smallCover } from "@/lib/image-sizes";
 import type { MediaKind } from "@/lib/types";
 import { TrainSlider } from "./train-slider";
+import Link from "./quiet-link";
 
 type Props = {
   kind: MediaKind;
@@ -89,7 +90,9 @@ function Window({
               src={coverImage.extraLarge}
               alt=""
               fill
-              sizes="(min-width: 1024px) 140px, (min-width: 640px) 25vw, 120px"
+              sizes={smallCover(
+                "(min-width: 1024px) 140px, (min-width: 640px) 25vw, 120px",
+              )}
               className="object-cover transition-transform duration-300 group-hover:scale-105"
             />
           )}

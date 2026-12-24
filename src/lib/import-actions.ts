@@ -62,6 +62,32 @@ function readUserList(kind: MediaKind, list: UserListEntry[]) {
   return { rows, missing };
 }
 
+/** How long the list someone just looked up can be used to import it. */
+const KEEP_MS = 5 * 60_000;
+const MAX_KEPT = 20;
+const kept = new Map<string, { list: UserListEntry[]; until: number }>();
+
+/**
+ * Looking a list up and then importing it would read it from AniList twice.
+ * On a server that doesn't have it, it's read again.
+ */
+async function loadUserList(
+  kind: MediaKind,
+  name: string,
+): Promise<UserListEntry[] | null> {
+  const now = Date.now();
+  for (const [key, { until }] of kept) if (until <= now) kept.delete(key);
+  const key = `${kind} ${name.toLowerCase()}`;
+  const known = kept.get(key);
+  if (known) return known.list;
+  const list = await getUserList(kind, name);
+  if (!list) return null;
+  const [oldest] = kept.keys();
+  if (kept.size >= MAX_KEPT) kept.delete(oldest);
+  kept.set(key, { list, until: now + KEEP_MS });
+  return list;
+}
+
 export type Found = {
   kind: MediaKind;
   name: string;
@@ -76,7 +102,7 @@ export async function findAniListUser(
   const name = parseAniListName(input);
   if (!name || !isMediaKind(kind)) return NO_LIST;
   try {
-    const list = await getUserList(kind, name);
+    const list = await loadUserList(kind, name);
     if (!list) return NO_LIST;
     const { rows } = readUserList(kind, list);
     if (rows.length === 0) {
@@ -98,7 +124,7 @@ export async function importFromAniList(
   const name = parseAniListName(input);
   if (!name || !isMediaKind(kind)) return NO_LIST;
   try {
-    const list = await getUserList(kind, name);
+    const list = await loadUserList(kind, name);
     if (!list) return NO_LIST;
     const { rows, missing } = readUserList(kind, list);
     return {

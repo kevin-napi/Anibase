@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { Allowance } from "./allowance";
 import {
   startingPoints,
   type BrowseRow,
@@ -75,20 +76,36 @@ export class AniListError extends Error {
   }
 }
 
+// Every server has its own address, which is what AniList counts by.
+const allowance = new Allowance();
+
+type Weight = {
+  /** AniList counts every list in a request. */
+  cost?: number;
+  /** Whether to refuse when it would leave too little for opening pages. */
+  canWait?: boolean;
+};
+
 async function query<T>(
   body: string,
   variables: Record<string, unknown>,
+  { cost = 1, canWait = false }: Weight = {},
 ): Promise<T | null> {
+  const wait = allowance.wait(cost, canWait);
+  if (wait > 0) throw new AniListError(429, wait, "too many requests of ours");
+  allowance.spend(cost);
   const res = await fetch(API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query: body, variables }),
     signal: AbortSignal.timeout(10_000),
   });
+  allowance.update(res.headers);
   if (res.status === 404) return null;
   if (!res.ok) {
     const reason = (await res.text()).slice(0, 300);
     const retryAfter = Number(res.headers.get("retry-after")) || 60;
+    if (res.status === 429) allowance.pause(retryAfter);
     throw new AniListError(res.status, retryAfter, reason);
   }
   const json: { data: T | null; errors?: { message: string }[] } =
@@ -336,6 +353,16 @@ export async function findAmong(
     page,
   }: { q: string; sort: keyof typeof AMONG_SORTS; page: number },
 ): Promise<AnimeSummary[]> {
+  // Titles match case-insensitively, so share cache entries between casings.
+  return cachedAmong(ids, q.toLowerCase(), sort, page);
+}
+
+async function cachedAmong(
+  ids: number[],
+  q: string,
+  sort: keyof typeof AMONG_SORTS,
+  page: number,
+): Promise<AnimeSummary[]> {
   "use cache: remote";
   cacheLife("hours");
 
@@ -382,6 +409,7 @@ export async function getMediaByMalIds(
       }
     }`,
     { ids: malIds, type: kind.toUpperCase(), perPage: MAX_IDS },
+    { canWait: true },
   );
   if (!data) throw new Error("AniList returned no media");
   return new Map(data.Page.media.map((item) => [item.idMal, item]));
@@ -436,6 +464,7 @@ export async function getUserList(
         }
       }`,
       { userName, type: kind.toUpperCase(), chunk, perChunk: LIST_CHUNK },
+      { canWait: true },
     ).catch((error) => {
       if (error instanceof AniListError && /private/i.test(error.message)) {
         return null;
@@ -1053,7 +1082,10 @@ export type Everything = {
   companies: Found<PeopleResults["people"][number]>;
 };
 
-/** Searches everything AniList has in a single request. */
+/**
+ * Searches everything AniList has in a single request. Fails when there's too
+ * little of our allowance left.
+ */
 export async function searchEverything(
   q: string,
   limit: number,
@@ -1064,7 +1096,8 @@ export async function searchEverything(
 
 async function cachedEverything(q: string, limit: number): Promise<Everything> {
   "use cache: remote";
-  cacheLife("hours");
+  // Longer than the rest, because it counts as five requests.
+  cacheLife("days");
 
   const data = await query<{
     anime: PageInfo & { media: AnimeSummary[] };
@@ -1097,6 +1130,7 @@ async function cachedEverything(q: string, limit: number): Promise<Everything> {
       }
     }`,
     { q, limit },
+    { cost: 5, canWait: true },
   );
   if (!data) throw new Error("AniList returned no results");
   const first = <T>(items: T[], { pageInfo }: PageInfo): Found<T> => ({

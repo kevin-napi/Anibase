@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { Logo } from "./logo";
 import { Town } from "./scenery";
+import Link from "./quiet-link";
 
 const GROUPS = [
   {

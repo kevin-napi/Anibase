@@ -670,6 +670,53 @@ describe("server actions", NEEDS_DATABASE, () => {
     ]);
   });
 
+  test("looking up a list and importing it reads it once", async () => {
+    const calls = standInForAniList();
+    as("ann");
+    const found = await imports.findAniListUser("anime", "Twice");
+    assert.ok("counts" in found);
+    const saved = await imports.importFromAniList("anime", "twice", false);
+    assert.ok("added" in saved && saved.added === 2);
+    assert.equal(calls(), 1);
+    // Not for another list.
+    await imports.findAniListUser("manga", "twice");
+    await imports.findAniListUser("anime", "other");
+    assert.equal(calls(), 3);
+  });
+
+  test("nobody asks AniList again until it's ready", async () => {
+    as("ann");
+    let calls = 0;
+    mock.method(globalThis, "fetch", async () => {
+      calls++;
+      return new Response("Too many", {
+        status: 429,
+        headers: { "retry-after": "1" },
+      });
+    });
+    const batch = [
+      {
+        malId: 1,
+        title: "A",
+        status: "watching",
+        score: null,
+        progress: 1,
+        updatedAt: 0,
+      },
+    ];
+    const send = () => imports.importMalBatch("anime", batch, false);
+    assert.deepEqual(await send(), { retryIn: 1 });
+    assert.deepEqual(await send(), { retryIn: 1 });
+    assert.match(
+      errorOf(await imports.findAniListUser("anime", "busy")),
+      /busy/,
+    );
+    assert.equal(calls, 1);
+    await new Promise((resolve) => setTimeout(resolve, 1050));
+    standInForAniList();
+    assert.ok("counts" in (await imports.findAniListUser("anime", "busy")));
+  });
+
   test("what isn't out yet can only be planned", async () => {
     standInForAniList();
     as("ann");

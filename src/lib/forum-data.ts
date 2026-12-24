@@ -20,6 +20,7 @@ import {
   notInArray,
   or,
   sql,
+  type SQL,
 } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
@@ -101,20 +102,17 @@ export const toAuthor = ({
 
 // Topics ------------------------------------------------------------------
 
-const hasPosts = exists(
-  sql`(select 1 from ${post} where ${post.topicId} = ${topic.id})`,
-);
+/**
+ * Whether a topic has a post like that. Not with "exists": next to an "or",
+ * Postgres then reads every post there is instead of looking one up.
+ */
+const hasPost = (condition: SQL = sql`true`) =>
+  sql`(select 1 from ${post} where ${post.topicId} = ${topic.id} and ${condition} limit 1) is not null`;
+
+const isAboutEpisode = sql`(select 1 from ${episodeTopic} where ${episodeTopic.topicId} = ${topic.id}) is not null`;
 
 /** Hides removed topics, and ones whose every writer deleted their account. */
-const isVisible = and(
-  isNull(topic.removedAt),
-  or(
-    hasPosts,
-    exists(
-      sql`(select 1 from ${episodeTopic} where ${episodeTopic.topicId} = ${topic.id})`,
-    ),
-  ),
-);
+const isVisible = and(isNull(topic.removedAt), or(hasPost(), isAboutEpisode));
 
 /** What a topic about an episode shows instead of an opening post. */
 export type TopicEpisode = {
@@ -200,12 +198,7 @@ export async function getLatestTopics(limit: number): Promise<TopicSummary[]> {
     .where(
       and(
         isVisible,
-        or(
-          isNull(episodeTopic.topicId),
-          exists(
-            sql`(select 1 from ${post} where ${post.topicId} = ${topic.id} and ${post.removedAt} is null)`,
-          ),
-        ),
+        or(isNull(episodeTopic.topicId), hasPost(isNull(post.removedAt))),
       ),
     )
     .orderBy(desc(topic.lastPostAt), desc(topic.id))
@@ -227,8 +220,8 @@ let searches = 0;
 /**
  * Topics with a post that has every word in it or in the topic's title. Ones
  * whose title has them all come first, then the latest discussions. Null when
- * it takes too long or too many are running: this reads every post, and the rest of the site has to
- * keep working.
+ * it takes too long or too many are running: common words are in a lot of
+ * posts, and the rest of the site has to keep working.
  */
 export async function searchTopics(
   { words, board }: { words: string[]; board: string | null },
@@ -238,35 +231,31 @@ export async function searchTopics(
 ): Promise<{ topics: FoundTopic[]; total: number } | null> {
   const patterns = words.map(containing);
   const inTitle = and(...patterns.map((text) => ilike(topic.title, text)))!;
-  // Spelled out: Drizzle leaves table names off in here, which would compare
-  // each post with itself.
+  // The indexes find the posts with the longest word, as that's likely the
+  // rarest, and then the others are looked for in those.
+  const [rarest, ...others] = patterns.toSorted((a, b) => b.length - a.length);
   const isBlocked = viewerId
     ? sql`exists (select 1 from "block" b where b.user_id = ${viewerId} and b.blocked_id = p.user_id)`
     : sql`false`;
-  const match = requireDb()
-    .select({
-      postId: sql<number | null>`p.id`.as("match_id"),
-      body: sql<string | null>`p.body`.as("match_body"),
-      before:
-        sql<number>`(select count(*) from "post" e where e.topic_id = p.topic_id and e.id < p.id)`
-          .mapWith(Number)
-          .as("match_before"),
-    })
-    .from(sql`"post" p`)
-    .where(
-      and(
-        sql`p.topic_id = "topic"."id"`,
-        sql`p.removed_at is null`,
-        sql`not ${isBlocked}`,
-        ...patterns.map(
-          (text) =>
-            sql`("topic"."title" ilike ${text} or p.body ilike ${text})`,
-        ),
-      ),
-    )
-    .orderBy(sql`p.id`)
-    .limit(1)
-    .as("match");
+  const isMatch = and(
+    sql`p.removed_at is null`,
+    sql`not ${isBlocked}`,
+    ...others.map(
+      (text) => sql`(t.title ilike ${text} or p.body ilike ${text})`,
+    ),
+  );
+  const from = sql`select p.id, p.topic_id from "post" p join "topic" t on t.id = p.topic_id`;
+  // The first post in each topic that fits.
+  const matches = sql`(
+    select hit.topic_id, min(hit.id) as post_id from (
+      ${from} where p.body ilike ${rarest} and ${isMatch}
+      union all
+      ${from} where t.title ilike ${rarest} and ${isMatch}
+    ) hit group by hit.topic_id
+  ) "match"`;
+  const matchId = sql<number | null>`"match".post_id`;
+  const ofMatch = (what: SQL, condition: SQL) =>
+    sql`(select ${what} from "post" m where ${condition})`;
   if (searches >= MAX_SEARCHES) return null;
   searches++;
   const rows = await requireDb()
@@ -277,9 +266,14 @@ export async function searchTopics(
       return await tx
         .select({
           ...TOPIC_FIELDS,
-          matchId: match.postId,
-          matchBody: match.body,
-          matchBefore: match.before,
+          matchId,
+          matchBody: sql<
+            string | null
+          >`${ofMatch(sql`m.body`, sql`m.id = ${matchId}`)}`,
+          matchBefore: ofMatch(
+            sql`count(*)`,
+            sql`m.topic_id = ${topic.id} and m.id < ${matchId}`,
+          ).mapWith(Number),
           total: sql`count(*) over ()`.mapWith(Number),
         })
         .from(topic)
@@ -287,12 +281,12 @@ export async function searchTopics(
         .leftJoin(poll, eq(poll.topicId, topic.id))
         .leftJoin(profile, eq(profile.userId, topic.userId))
         .leftJoin(user, eq(user.id, topic.userId))
-        .leftJoinLateral(match, sql`true`)
+        .leftJoin(matches, sql`"match".topic_id = ${topic.id}`)
         .where(
           and(
             isVisible,
             board ? eq(topic.board, board) : undefined,
-            or(inTitle, isNotNull(match.postId)),
+            or(inTitle, isNotNull(matchId)),
           ),
         )
         .orderBy(desc(inTitle), desc(topic.lastPostAt), desc(topic.id))
@@ -696,7 +690,7 @@ async function insertPoll(
     .values(options.map((text, position) => ({ topicId, position, text })));
 }
 
-/** Also notifies everyone who wants to hear about new topics. */
+/** People hear about new topics from getNewTopics, so there's nobody to tell. */
 export async function insertTopic(
   userId: string,
   board: string,
@@ -716,13 +710,6 @@ export async function insertTopic(
       .returning({ postId: post.id });
     await attachImages(tx, userId, postId, images);
     if (pollInput) await insertPoll(tx, topicId, pollInput);
-    await tx.execute(sql`
-      insert into notification (user_id, post_id, is_quote)
-      select ${user.id}, ${postId}::int, false from ${user}
-      left join ${notificationSettings}
-        on ${notificationSettings.userId} = ${user.id}
-      where ${user.id} <> ${userId}
-        and coalesce(${notificationSettings.topics}, true)`);
     return topicId;
   });
 }

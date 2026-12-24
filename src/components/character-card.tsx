@@ -1,8 +1,8 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import { displayTitle } from "@/lib/format";
 import { RARITY_INFO, type LootCard, type Rarity } from "@/lib/loot";
+import Link from "./quiet-link";
 
 export const rarityStyle = (rarity: Rarity) =>
   ({ "--color-accent": RARITY_INFO[rarity].color }) as CSSProperties;

@@ -116,7 +116,10 @@ AniList counts every list in a request towards its 30 a minute. The rows of
 `/anime` count as 4 and those of `/manga` as 5, at most about once an hour, and
 the characters as 1 a day for both. "Surprise me" chooses from 100 to 200
 well-rated titles, but only 12 anime and 12 manga within an hour, so that
-clicking on and on can't use up the limit.
+clicking on and on can't use up the limit. A search for everything counts as 5.
+Those and list imports wait when fewer than 10 would be left, so that pages keep
+opening, and once AniList refuses a request, nothing asks again until it's ready
+(see `src/lib/allowance.ts`).
 
 ### Stamps
 
@@ -155,9 +158,10 @@ come from the timetable: the job that wakes Shasho makes those
 notifications too, also without a Discord bot (see `src/lib/airing-notices.ts`).
 Anime that AniList has no airing times for don't get any. Topics on the Episodes
 board, which the site starts itself, don't notify anyone. Notifications about
-anime and new topics are deleted after 30 days. Those about friends and messages
-have no rows of their own: they come from `friendship` and
-`conversation_member`.
+anime are deleted after 30 days, and new topics are only news for as long. Those
+about topics, friends and messages have no rows of their own: they come from
+`post`, `friendship` and `conversation_member`. A row in `notification` for a
+topic's opening post means that someone has read it.
 
 Each kind has a switch in the account settings. For a new one, add a column to
 `notification_settings` and a line to `SWITCHES` in `src/lib/notifications.ts`,

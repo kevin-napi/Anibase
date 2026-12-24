@@ -1,9 +1,9 @@
 import Image from "next/image";
-import Link from "next/link";
 import { accentStyle } from "@/lib/accent";
 import { displayTitle } from "@/lib/format";
 import type { Cover, MediaKind, Title } from "@/lib/types";
 import { GenrePills } from "./genre-pills";
+import Link from "./quiet-link";
 
 type Props = {
   anime: { id: number; title: Title; coverImage: Cover; genres?: string[] };

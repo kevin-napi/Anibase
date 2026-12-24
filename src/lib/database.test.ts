@@ -80,10 +80,11 @@ describe("with a database", NEEDS_DATABASE, () => {
       login,
     ]);
 
+  /** Someone who has been here for a while. */
   const addUser = (id: string) =>
     pool.query(
-      `insert into "user" (id, name, email, email_verified, updated_at)
-       values ($1, $1, $1 || '@test.invalid', true, now())`,
+      `insert into "user" (id, name, email, email_verified, updated_at, created_at)
+       values ($1, $1, $1 || '@test.invalid', true, now(), now() - interval '1 year')`,
       [id],
     );
 
@@ -1810,6 +1811,135 @@ describe("with a database", NEEDS_DATABASE, () => {
     await notices.saveSwitch("ann", "replies", true);
     await forum.insertReply("bob", topic, post("Two"), []);
     assert.equal(await notices.countUnread("ann"), 1);
+  });
+
+  test("new topics are only news from when someone joined", async () => {
+    for (const id of ["ann", "bob", "new"]) await signUp(id);
+    const start = () =>
+      forum.insertTopic("ann", "anime", "T", post("Hi"), null);
+    const first = await start();
+    await pool.query("update \"user\" set created_at = now() where id = 'new'");
+    assert.equal(await notices.countUnread("new"), 0);
+    const second = await start();
+    assert.equal(await notices.countUnread("new"), 1);
+    assert.equal(await notices.countUnread("bob"), 2);
+
+    // Reading one leaves the other, and they both stay in the list.
+    const [{ id: read }] = await forum.getPosts(first, 1);
+    await notices.markRead("bob", [read]);
+    await notices.markRead("bob", [read]);
+    const list = async () =>
+      (await notices.getNotices("bob", 20, new Date())).map((notice) => [
+        notice.kind === "reply" && notice.topicId,
+        notice.isUnread,
+      ]);
+    assert.deepEqual(await list(), [
+      [second, true],
+      [first, false],
+    ]);
+    await notices.markAllRead("bob");
+    assert.equal(await notices.countUnread("bob"), 0);
+    assert.equal(await notices.countUnread("new"), 1);
+    // Marking everything as read doesn't change any switch.
+    assert.equal((await notices.getSwitches("bob")).topics, true);
+
+    // Those from while they were off stay quiet, the next ones don't.
+    await notices.saveSwitch("bob", "topics", false);
+    await start();
+    await notices.saveSwitch("bob", "topics", true);
+    assert.equal(await notices.countUnread("bob"), 0);
+    await start();
+    // Turning them on twice doesn't mark anything as read.
+    await notices.saveSwitch("bob", "topics", true);
+    assert.equal(await notices.countUnread("bob"), 1);
+    // Only what was read has a row.
+    const { rows } = await pool.query(
+      "select user_id, post_id from notification",
+    );
+    assert.deepEqual(rows, [{ user_id: "bob", post_id: read }]);
+  });
+
+  test("one person can only send so many friend requests a day", async () => {
+    await signUp("ann");
+    const people = Array.from({ length: 22 }, (_, i) => `p${i}`);
+    for (const id of people) await signUp(id);
+    // Taking them back doesn't make room.
+    for (const id of people.slice(0, 19)) {
+      await friends.requestFriend("ann", id);
+      await friends.removeFriend("ann", id);
+    }
+    // Neither does sending many at once.
+    const sent = await Promise.allSettled(
+      ["p19", "p20", "p21"].map((id) => friends.requestFriend("ann", id)),
+    );
+    assert.equal(sent.filter(({ status }) => status === "fulfilled").length, 1);
+    const { rows } = await pool.query("select 1 from friendship");
+    assert.equal(rows.length, 1);
+    // Saying yes to someone else's still works, also by asking back.
+    await friends.requestFriend("p0", "ann");
+    assert.equal(await friends.requestFriend("ann", "p0"), true);
+    assert.equal(await friends.getFriendship("ann", "p0"), "friends");
+    // Others have a limit of their own, and it's over after a day.
+    await friends.requestFriend("p1", "p2");
+    await pool.query(
+      "update request_log set created_at = now() - interval '25 hours'",
+    );
+    await friends.requestFriend("ann", "p3");
+  });
+
+  test("expired sign-ins and old counts are deleted", async () => {
+    await signUp("ann");
+    await pool.query(`
+      insert into session (id, user_id, token, expires_at, updated_at) values
+        ('old', 'ann', 'a', now() - interval '1 minute', now()),
+        ('new', 'ann', 'b', now() + interval '1 day', now())`);
+    for (const table of ["report_log", "request_log"]) {
+      await pool.query(
+        `insert into ${table} (user_id, created_at) values
+           ('ann', now() - interval '25 hours'), ('ann', now())`,
+      );
+    }
+    const { cleanUp } = await import("./clean-up");
+    await cleanUp();
+    const left = await pool.query("select id from session");
+    assert.deepEqual(left.rows, [{ id: "new" }]);
+    for (const table of ["report_log", "request_log"]) {
+      const { rows } = await pool.query(`select 1 from ${table}`);
+      assert.equal(rows.length, 1, table);
+    }
+  });
+
+  test("new accounts can't use up the room for pictures", async () => {
+    const MB = 1024 * 1024;
+    const upload = async (id: string, bytes: number) => {
+      const saved = await images.saveImage(
+        id,
+        { type: "image/gif", width: 1, height: 1 },
+        Buffer.alloc(bytes, 1),
+      );
+      return "error" in saved ? saved.error : "ok";
+    };
+    await signUp("old");
+    await signUp("new");
+    const join = () =>
+      pool.query("update \"user\" set created_at = now() where id <> 'old'");
+    await join();
+    assert.equal(await upload("new", 9 * MB), "ok");
+    assert.match(await upload("new", 2 * MB), /10 MB/);
+    assert.equal(await upload("old", 11 * MB), "ok");
+    // All new accounts together have a limit too, which others don't share.
+    await signUp("many");
+    await join();
+    await pool.query("update image set size = $1 where user_id = 'new'", [
+      99 * MB,
+    ]);
+    assert.match(await upload("many", 2 * MB), /no room/);
+    assert.equal(await upload("old", 2 * MB), "ok");
+    // After a week they're like everyone else.
+    await pool.query(
+      "update \"user\" set created_at = now() - interval '8 days'",
+    );
+    assert.equal(await upload("many", 11 * MB), "ok");
   });
 
   test("new topics notify everyone who wants that", async () => {

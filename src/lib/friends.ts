@@ -1,6 +1,9 @@
 /** Below this many watched anime, a percentage says little about anyone. */
 export const MIN_WATCHED = 5;
 
+/** Taking a request back doesn't make room for another. */
+export const REQUESTS_PER_DAY = 20;
+
 /** How two people know each other, as the first one sees it. */
 export type Friendship = "none" | "sent" | "received" | "friends" | "blocked";
 

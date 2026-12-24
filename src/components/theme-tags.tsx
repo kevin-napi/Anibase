@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { featuredThemes, themeHref, themesHref } from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
+import Link from "./quiet-link";
 
 /** A few themes from every line, as small tags in even rows. */
 export function ThemeTags({ kind }: { kind: MediaKind }) {

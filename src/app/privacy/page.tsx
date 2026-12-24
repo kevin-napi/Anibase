@@ -52,8 +52,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>When you sign in:</b> your IP address and which browser you use.
-            We delete those when you sign out. If you don&apos;t, they can stay
-            until you delete your account.
+            We delete those when you sign out, and otherwise soon after your
+            sign-in runs out, which is after 30 days.
           </li>
           <li>
             <b>What you add:</b> your lists, ratings, reviews, profile,

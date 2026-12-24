@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { EpisodeCover, loadCovers } from "@/components/episode-cover";
 import { airedLast } from "@/lib/episodes";
 import { findBoard, timeAgo } from "@/lib/forum";
 import type { TopicSummary } from "@/lib/forum-data";
+import Link from "./quiet-link";
 
 type Props = { topics: TopicSummary[]; now: Date; showBoard?: boolean };
 

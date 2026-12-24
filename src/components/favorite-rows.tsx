@@ -1,9 +1,9 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import type { Voice } from "@/lib/anilist";
 import { displayTitle } from "@/lib/format";
 import type { AnimeSummary, MediaKind, Person } from "@/lib/types";
+import Link from "./quiet-link";
 
 // Up to five things beside each other. On phones they slide sideways, with
 // room for what's tilted and for focus outlines, which the slider cuts off.

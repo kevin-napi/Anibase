@@ -16,8 +16,15 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
-import { block, friendship, listEntry, profile, user } from "@/db/schema";
-import type { Friendship, Overlap } from "./friends";
+import {
+  block,
+  friendship,
+  listEntry,
+  profile,
+  requestLog,
+  user,
+} from "@/db/schema";
+import { REQUESTS_PER_DAY, type Friendship, type Overlap } from "./friends";
 import { parsePicture, type Picture } from "./profile";
 import { containing } from "./text";
 
@@ -68,6 +75,32 @@ export function lockPair(tx: Tx, userId: string, otherId: string) {
   );
 }
 
+/** Thrown to undo a request and show why. */
+export class FriendError extends Error {}
+
+/** Counts a request, and refuses one too many. */
+async function checkRequestPace(tx: Tx, userId: string) {
+  // One at a time per person, so the limit can't be raced past.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`,
+  );
+  const [row] = await tx
+    .select({ count: count() })
+    .from(requestLog)
+    .where(
+      and(
+        eq(requestLog.userId, userId),
+        gt(requestLog.createdAt, sql`now() - interval '1 day'`),
+      ),
+    );
+  if (row.count >= REQUESTS_PER_DAY) {
+    throw new FriendError(
+      `You can send ${REQUESTS_PER_DAY} friend requests a day. Try again tomorrow.`,
+    );
+  }
+  await tx.insert(requestLog).values({ userId });
+}
+
 /**
  * Sends a request, or accepts theirs if they asked first. Returns false when
  * either has blocked the other.
@@ -90,6 +123,8 @@ export async function requestFriend(userId: string, otherId: string) {
         .update(friendship)
         .set({ acceptedAt: new Date(), readAt: null })
         .where(isRequest(otherId, userId));
+    } else {
+      await checkRequestPace(tx, userId);
     }
     return true;
   });

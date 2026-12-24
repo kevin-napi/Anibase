@@ -1,12 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { accentStyle } from "@/lib/accent";
 import { weekOf } from "@/lib/calendar";
 import { displayTitle } from "@/lib/format";
+import { smallCover } from "@/lib/image-sizes";
 import type { Airing } from "@/lib/types";
 import { CutImage } from "./ticket";
+import Link from "./quiet-link";
 
 const noSubscription = () => () => {};
 
@@ -67,7 +68,7 @@ export function WeekCalendar({ airings, now }: Props) {
                     <CutImage
                       src={airing.coverImage.extraLarge}
                       color={airing.coverImage.color}
-                      sizes="80px"
+                      sizes={smallCover("80px")}
                       className="w-20"
                     />
                     <div className="min-w-0 flex-1 self-center py-3 pr-3 pl-2">

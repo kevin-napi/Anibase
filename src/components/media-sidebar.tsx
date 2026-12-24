@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { displayTitle, humanize } from "@/lib/format";
@@ -14,6 +13,7 @@ import {
 import { themeHref, themeOfTag } from "@/lib/themes";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 import { EpisodeCountdown } from "./episode-countdown";
+import Link from "./quiet-link";
 
 const PANEL = "rounded-lg bg-panel p-4 shadow-[0_3px_0_var(--color-line)]";
 const HEADING = "mb-2.5 text-sm font-bold";

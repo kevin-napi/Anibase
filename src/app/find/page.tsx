@@ -128,7 +128,8 @@ async function Results({ q }: { q: string }) {
     <>
       {!found && (
         <p className="mt-10">
-          Search isn&apos;t responding right now. Wait a minute, then try again.
+          Searching everything at once isn&apos;t possible right now. Try again
+          in a minute, or pick one of the places above.
         </p>
       )}
       {found && shown.length === 0 && (

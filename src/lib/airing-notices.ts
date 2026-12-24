@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, gt, inArray, lt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   airingNotification,
@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { scheduleRange } from "./calendar";
 import { displayTitle } from "./format";
+import { NEW_TOPIC_DAYS } from "./notification-data";
 import type { Airing } from "./types";
 
 // In seconds, like AniList's times.
@@ -145,16 +146,25 @@ async function followPostponed(airings: Airing[], from: number, now: Date) {
       )`);
 }
 
-/** Also for new topics, as those go to everyone. Replies stay. */
+/** Also which new topics people read, once those aren't news. Replies stay. */
 async function forgetOld(now: Date) {
-  const monthAgo = new Date(now.getTime() - 30 * 24 * HOUR * 1000);
+  const daysAgo = (days: number) =>
+    new Date(now.getTime() - days * 24 * HOUR * 1000);
+  const monthAgo = daysAgo(30);
   await requireDb()
     .delete(airingNotification)
     .where(lt(airingNotification.createdAt, monthAgo));
   const oldTopics = requireDb()
     .select({ id: post.id })
     .from(post)
-    .where(and(eq(post.isOpening, true), lt(post.createdAt, monthAgo)));
+    .where(
+      and(
+        // Written like its index. Earlier ones went in earlier runs.
+        sql`${post.isOpening}`,
+        lt(post.createdAt, daysAgo(NEW_TOPIC_DAYS)),
+        gt(post.createdAt, daysAgo(NEW_TOPIC_DAYS + 60)),
+      ),
+    );
   await requireDb()
     .delete(notification)
     .where(inArray(notification.postId, oldTopics));

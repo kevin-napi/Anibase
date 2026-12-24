@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, isNull, lt, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db";
-import { image, post, topic } from "@/db/schema";
+import { image, post, topic, user } from "@/db/schema";
 import type { ImageInfo } from "./image-file";
 
 function requireDb() {
@@ -17,6 +17,13 @@ const MAX_PER_DAY = 40;
 const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 /** So that a few people can't use all of it. */
 const MAX_BYTES_EACH = 50 * 1024 * 1024;
+/**
+ * In someone's first week, and for all of those people together, so that a
+ * bunch of new accounts can't use it up either.
+ */
+const NEWCOMER_DAYS = 7;
+const MAX_NEWCOMER_BYTES = 10 * 1024 * 1024;
+const MAX_NEWCOMERS_BYTES = 100 * 1024 * 1024;
 
 /** Keeps an uploaded picture until its post is sent. */
 export async function saveImage(
@@ -44,9 +51,31 @@ export async function saveImage(
       })
       .from(image)
       .where(eq(image.userId, userId));
-    if ((total.size ?? 0) + data.length > MAX_TOTAL_BYTES) {
+    const weekAgo = new Date(Date.now() - NEWCOMER_DAYS * DAY);
+    const isNew = gt(user.createdAt, weekAgo);
+    const [newcomer] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(and(eq(user.id, userId), isNew));
+    const [newcomers] = newcomer
+      ? await tx
+          .select({ size })
+          .from(image)
+          .innerJoin(user, eq(user.id, image.userId))
+          .where(isNew)
+      : [];
+    if (
+      (total.size ?? 0) + data.length > MAX_TOTAL_BYTES ||
+      (newcomers?.size ?? 0) + data.length > MAX_NEWCOMERS_BYTES
+    ) {
       console.error("Pictures have used up their space");
       return { error: "Anistub has no room for more images right now." };
+    }
+    if (newcomer && (own.size ?? 0) + data.length > MAX_NEWCOMER_BYTES) {
+      return {
+        error:
+          "New accounts have 10 MB for images in their first week. Delete an older post with images to make room.",
+      };
     }
     if ((own.size ?? 0) + data.length > MAX_BYTES_EACH) {
       return {
