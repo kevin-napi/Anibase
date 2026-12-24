@@ -34,10 +34,8 @@ export function TradeIn({ available }: Props) {
   const [picked, setPicked] = useState<TradeCard["key"][]>([]);
   const [box, setBox] = useState<LootCard[] | null>(null);
   const [message, setMessage] = useState("");
-  useOnLeave(() => {
-    setBox(null);
-    setMessage("");
-  });
+  // The box stays: people may click away before it's there.
+  useOnLeave(() => setMessage(""));
   const [isPending, startTransition] = useTransition();
   const isFull = picked.length === TRADE_SIZE;
 

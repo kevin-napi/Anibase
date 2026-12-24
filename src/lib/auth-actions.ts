@@ -48,9 +48,11 @@ export async function signOut() {
 /** On every device, such as a lost phone or a computer that isn't theirs. */
 export async function signOutEverywhere() {
   const auth = await requireAuth();
-  await auth.api
-    .revokeSessions({ headers: auth.headers })
-    .catch((error) => failTo("/account", error));
+  await auth.api.revokeSessions({ headers: auth.headers }).catch((error) => {
+    console.error("Could not sign out everywhere", error);
+    // Never to look as if it worked, also when it says that nobody's here.
+    redirect("/account?error=sign_out_failed");
+  });
   await auth.api.signOut({ headers: auth.headers }); // Clears the cookie here.
 }
 

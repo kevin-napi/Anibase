@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { forgetDrafts, setLeaving } from "@/lib/drafts";
+import { forgetAccount } from "./same-account";
 
 type Props = {
   /** Signs out or deletes the account. */
@@ -24,6 +25,7 @@ export function LeaveForm({ action, className, children }: Props) {
       throw error; // Next.js goes to another page with errors too.
     }
     forgetDrafts();
+    forgetAccount();
     window.location.replace("/");
   }
 

@@ -14,13 +14,13 @@ npm run dev
 
 Then open http://localhost:3000.
 
-| Command | What it does |
-| --- | --- |
-| `npm test` | Unit tests |
-| `npm run lint` | ESLint |
-| `npm run build` | Type check and production build |
+| Command               | What it does                                        |
+| --------------------- | --------------------------------------------------- |
+| `npm test`            | Unit tests                                          |
+| `npm run lint`        | ESLint                                              |
+| `npm run build`       | Type check and production build                     |
 | `npm run db:generate` | Create a migration after editing `src/db/schema.ts` |
-| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run db:migrate`  | Apply migrations to `DATABASE_URL`                  |
 
 ### Accounts
 
@@ -53,7 +53,7 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
     someone replies to their topic or quotes them (done)
 11. **Messages:** friends can write to each other in private (done)
 12. **Design:** a paper cut-out sky and town in light blue, with a
-   night version for dark mode; every color lives in `src/app/globals.css` (done)
+    night version for dark mode; every color lives in `src/app/globals.css` (done)
 
 ### Back burner
 
@@ -194,7 +194,13 @@ that.
 
 Neon has two branches: `production` for the live site and `development`, with
 the same tables but none of its data, for `.env.local`. When the tables change,
-run `npm run db:migrate` against both, `development` first.
+run `npm run db:migrate` against both, `development` first. A build for the
+live site stops when `production` is behind, so the old version stays up.
+
+### Logs
+
+On the server, `src/lib/log.ts` leaves the values of queries out of whatever is
+logged, as those can be messages or sign-in codes. Locally they stay in.
 
 ### Moderators
 

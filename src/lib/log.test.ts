@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { inspect } from "node:util";
 import { DrizzleQueryError } from "drizzle-orm/errors";
-import { withoutValues } from "./log.ts";
+import { hideValuesInLogs, withoutValues } from "./log.ts";
 
 test("logs say what went wrong, without what someone was saving", () => {
   const cause = Object.assign(new Error("duplicate key"), {
@@ -33,7 +33,53 @@ test("logs say what went wrong, without what someone was saving", () => {
 test("other things are logged as they are", () => {
   assert.equal(withoutValues("Hi"), "Hi");
   const thing = { a: 1 };
-  assert.equal(withoutValues(thing), thing);
+  assert.deepEqual(withoutValues(thing), thing);
+  const date = new Date();
+  assert.equal(withoutValues(date), date);
   const copy = withoutValues(new TypeError("x is not a function")) as Error;
   assert.match(copy.stack!, /^TypeError: x is not a function\n +at /);
+});
+
+test("values also stay out from inside other things", () => {
+  const error = new DrizzleQueryError("select $1", ["MY SECRET"]);
+  const cause = { error };
+  for (const thrown of [
+    [error],
+    { error },
+    new Error("Oops", { cause }),
+    new AggregateError([error, new Error("Offline")], "All failed"),
+    new Error('invalid input syntax for type uuid: "MY SECRET "really""'),
+  ]) {
+    const logged = inspect(withoutValues(thrown), { depth: 9 });
+    assert.doesNotMatch(logged, /SECRET|really/);
+    assert.match(logged, /select|invalid input syntax for type uuid/);
+  }
+  const loop: { self?: unknown } = {};
+  loop.self = loop;
+  assert.ok(withoutValues(loop));
+});
+
+test("the console itself leaves values out, and never throws", () => {
+  const written: unknown[][] = [];
+  const levels = ["error", "warn", "log"] as const;
+  const mocks = levels.map((level) =>
+    mock.method(console, level, (...values: unknown[]) => {
+      written.push(values);
+    }),
+  );
+  try {
+    hideValuesInLogs();
+    for (const level of levels) {
+      console[level](
+        "Oops",
+        new DrizzleQueryError("select $1", ["MY SECRET"]),
+        Object.assign(new Error("Odd"), { stack: 5 }),
+      );
+    }
+  } finally {
+    for (const { mock } of mocks) mock.restore();
+  }
+  assert.equal(written.length, levels.length);
+  assert.doesNotMatch(inspect(written, { depth: 9 }), /SECRET/);
+  assert.match(inspect(written), /Oops[\s\S]*Failed query: select/);
 });

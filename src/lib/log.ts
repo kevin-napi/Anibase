@@ -7,12 +7,33 @@
 const KEPT = ["code", "digest", "status", "table", "constraint"] as const;
 
 const withoutParams = (text: string) =>
-  text.replace(/(Failed query: [\s\S]*?)\nparams: [\s\S]*/, "$1");
+  text
+    .replace(/(Failed query: [\s\S]*?)\nparams: [\s\S]*/, "$1")
+    // Postgres repeats a value that it can't read.
+    .replace(/(invalid input [^:"]*: )"[\s\S]*"/, "$1…");
+
+const isPlain = (value: object) =>
+  [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+/** Deeper than what the console shows. */
+const MAX_DEPTH = 4;
 
 /** A copy of what's about to be logged, without any values from a query. */
 export function withoutValues(value: unknown, depth = 0): unknown {
   if (typeof value === "string") return withoutParams(value);
-  if (!(value instanceof Error)) return value;
+  if (Array.isArray(value) && depth < MAX_DEPTH) {
+    return value.map((item) => withoutValues(item, depth + 1));
+  }
+  if (!(value instanceof Error)) {
+    if (!value || typeof value !== "object" || depth >= MAX_DEPTH) return value;
+    if (!isPlain(value)) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        withoutValues(item, depth + 1),
+      ]),
+    );
+  }
   const { message, name, stack = "", cause } = value;
   const isQuery = "query" in value && "params" in value;
   const copy = new Error(
@@ -30,8 +51,11 @@ export function withoutValues(value: unknown, depth = 0): unknown {
     const kept = (value as Error & { [K in typeof key]?: unknown })[key];
     if (kept !== undefined) Object.assign(copy, { [key]: kept });
   }
-  if (cause !== undefined && depth < 5) {
-    copy.cause = withoutValues(cause, depth + 1);
+  if (depth < MAX_DEPTH) {
+    if (cause !== undefined) copy.cause = withoutValues(cause, depth + 1);
+    if (value instanceof AggregateError) {
+      Object.assign(copy, { errors: withoutValues(value.errors, depth + 1) });
+    }
   }
   return copy;
 }
@@ -41,6 +65,14 @@ export function hideValuesInLogs() {
   for (const level of ["error", "warn", "log"] as const) {
     const write = console[level].bind(console);
     console[level] = (...values: unknown[]) =>
-      write(...values.map((value) => withoutValues(value)));
+      write(
+        ...values.map((value) => {
+          try {
+            return withoutValues(value);
+          } catch {
+            return "Something that couldn't be logged safely";
+          }
+        }),
+      );
   }
 }

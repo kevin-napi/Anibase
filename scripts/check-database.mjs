@@ -10,9 +10,12 @@ const JOURNAL = new URL("../drizzle/meta/_journal.json", import.meta.url);
 /** The names of the migrations that this database is waiting for. */
 export async function missingMigrations(client) {
   const { entries } = JSON.parse(readFileSync(JOURNAL, "utf8"));
-  const { rows } = await client.query(
-    "select max(created_at) as latest from drizzle.__drizzle_migrations",
-  );
+  const { rows } = await client
+    .query("select max(created_at) as latest from drizzle.__drizzle_migrations")
+    .catch((error) => {
+      if (error.code === "42P01") return { rows: [{ latest: 0 }] }; // No table.
+      throw error;
+    });
   // The way drizzle-kit decides what to run.
   return entries
     .filter(({ when }) => when > Number(rows[0].latest ?? 0))
@@ -23,12 +26,14 @@ async function check() {
   if (existsSync(".env.local")) process.loadEnvFile(".env.local");
   const { DATABASE_URL, VERCEL_ENV } = process.env;
   if (!DATABASE_URL) return;
-  const client = new pg.Client({
-    connectionString: DATABASE_URL,
-    connectionTimeoutMillis: 10_000,
-  });
+  let client;
   let missing;
   try {
+    client = new pg.Client({
+      connectionString: DATABASE_URL,
+      connectionTimeoutMillis: 10_000,
+      query_timeout: 10_000,
+    });
     await client.connect();
     missing = await missingMigrations(client);
   } catch (error) {
@@ -36,7 +41,7 @@ async function check() {
     console.warn(`Could not check the database: ${error.code ?? error.name}`);
     return;
   } finally {
-    await client.end().catch(() => {});
+    await client?.end().catch(() => {});
   }
   if (missing.length === 0) return;
   console.error(`The database still needs: ${missing.join(", ")}`);

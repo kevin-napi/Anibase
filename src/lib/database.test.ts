@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
 import { after, before, beforeEach, describe, mock, test } from "node:test";
@@ -1929,6 +1931,36 @@ describe("with a database", NEEDS_DATABASE, () => {
       await client.query("rollback");
       client.release();
     }
+  });
+
+  test("only a build for the live site stops without its migrations", async () => {
+    const { rows } = await pool.query("select current_database() as name");
+    const own = new URL(process.env.DATABASE_URL!);
+    assert.equal(own.pathname, `/${rows[0].name}`);
+    const empty = new URL(own);
+    empty.pathname = "/postgres"; // Without any of our tables.
+    const build = (url: string, env: string) =>
+      spawnSync(process.execPath, ["scripts/check-database.mjs"], {
+        env: { ...process.env, DATABASE_URL: url, VERCEL_ENV: env },
+        encoding: "utf8",
+        timeout: 30_000,
+      });
+    assert.equal(build(own.href, "production").status, 0);
+    const stopped = build(empty.href, "production");
+    assert.equal(stopped.status, 1);
+    assert.match(stopped.stderr, /still needs: 0000_/);
+    assert.equal(build(empty.href, "preview").status, 0);
+    for (const url of [
+      "postgres://a:MYPASSWORD@localhost:1/x",
+      "postgres://a:MYPASSWORD@[/x",
+    ]) {
+      const offline = build(url, "production");
+      assert.equal(offline.status, 0);
+      assert.match(offline.stderr, /Could not check/);
+      assert.doesNotMatch(offline.stderr, /MYPASSWORD/);
+    }
+    const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+    assert.match(scripts.build, /^node scripts\/check-database\.mjs && /);
   });
 
   test("expired sign-ins and old counts are deleted", async () => {

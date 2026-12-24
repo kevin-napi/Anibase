@@ -285,6 +285,21 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal(await count("session where user_id = 'bob'"), 1);
   });
 
+  test("signing out everywhere never looks like it worked when it didn't", async () => {
+    as("bob");
+    const log = mock.method(console, "error", () => {});
+    await query("alter table session rename to away");
+    try {
+      await assert.rejects(accounts.signOutEverywhere(), {
+        digest: /\/account\?error=sign_out_failed/,
+      });
+    } finally {
+      await query("alter table away rename to session");
+      log.mock.restore();
+    }
+    assert.equal(await count("session where user_id = 'bob'"), 1);
+  });
+
   test("a title is changed by whoever started the topic, or a moderator", async () => {
     as("bob");
     await newTopic();

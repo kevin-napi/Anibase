@@ -72,10 +72,8 @@ export function ImportList({
   const [result, setResult] = useState<ImportResult | null>(null);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
-  useOnLeave(() => {
-    if (result) startOver();
-    else setMessage("");
-  });
+  // The result stays: people may click away before it's there.
+  useOnLeave(() => setMessage(""));
   const total = ready?.counts.reduce((sum, { count }) => sum + count, 0) ?? 0;
 
   function findUser(event: FormEvent<HTMLFormElement>) {

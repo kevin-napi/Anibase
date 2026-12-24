@@ -45,7 +45,11 @@ async function Account({
   const { error } = await searchParams;
   const user = await getCurrentUser();
   const auth = getAuth();
-  if (!user || !auth) redirect("/sign-in");
+  if (!user || !auth) {
+    redirect(
+      error === "sign_out_failed" ? `/sign-in?error=${error}` : "/sign-in",
+    );
+  }
 
   const [profile, reports, requests, ban, switches] = await Promise.all([
     getOwnProfile(user.id),

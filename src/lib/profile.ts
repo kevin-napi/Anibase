@@ -52,18 +52,29 @@ const RESERVED = new Set([
   "mod",
   "moderator",
   "official",
+  "shasho",
   "staff",
   "support",
+  "supportteam",
   "system",
 ]);
 /** These also not as one word of a name. The others can be innocent there. */
-const RESERVED_WORDS =
-  /^(admin|administrator|anibase|anistub|mod|moderator|official)s?$/;
+const RESERVED_WORDS = [
+  "admin",
+  "administrator",
+  "anibase",
+  "anistub",
+  "mod",
+  "moderator",
+  "official",
+  "shasho", // Our Discord bot.
+  "staff",
+];
 
 /** Letters and digits that pass for another letter. */
 const LOOKALIKES: Record<string, string> = Object.fromEntries(
   Object.entries({
-    a: "4@\u0430\u03b1",
+    a: "4@\u0430\u03b1\u0251",
     c: "\u0441",
     d: "\u0501",
     e: "3\u0435",
@@ -82,20 +93,29 @@ const LOOKALIKES: Record<string, string> = Object.fromEntries(
 
 /** How a name reads at a glance: "M0dérator" is "moderator". */
 const readAs = (name: string) =>
-  [...name.normalize("NFKD").toLowerCase()]
+  [...name.toLowerCase()]
     .map((letter) => LOOKALIKES[letter] ?? letter)
-    .join("")
-    .replace(/\p{M}/gu, "");
+    .join("");
 
 const RESERVED_READ = new Set([...RESERVED].map(readAs));
+const RESERVED_WORD = new RegExp(
+  `^(the|site|team)?(${RESERVED_WORDS.map(readAs).join("|")})(s|team)?$|${readAs("anistub")}|${readAs("moderator")}`,
+);
 
 /** Whether a name could make people think that its owner runs the site. */
 export function looksOfficial(name: string): boolean {
-  const words = readAs(name).split(/[^\p{L}\p{N}]+/u);
+  const words = name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .split(/[^\p{L}\p{N}@$!|]+/u);
   return (
-    RESERVED_READ.has(words.join("")) ||
-    words.some((word) => RESERVED_WORDS.test(word)) ||
-    /anistub|moderator/.test(words.join(""))
+    RESERVED_READ.has(readAs(words.join(""))) ||
+    words.some(
+      (word) =>
+        RESERVED_WORD.test(readAs(word)) ||
+        // "Admin1" and "Mod!", where the end isn't a letter in disguise.
+        RESERVED_WORD.test(readAs(word.replace(/[\d@$!|]+$/, ""))),
+    )
   );
 }
 

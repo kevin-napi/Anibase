@@ -143,7 +143,7 @@ export default function PrivacyPage() {
         <p>
           We only use cookies for signing in. The main one keeps you signed in
           for up to 30 days. Your browser also remembers whether you picked
-          light or dark mode, the id of the last Anistub account you used in it,
+          light or dark mode, the id of your Anistub account until you sign out,
           so that two open tabs don&apos;t mix up accounts, and a message you
           haven&apos;t sent yet, until you send it, sign out or close the tab.
         </p>

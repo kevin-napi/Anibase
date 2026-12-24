@@ -124,7 +124,7 @@ export function cleanGif(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
       const label = bytes[at + 1];
       // How long a frame stays, or how often it all repeats.
       isSeen =
-        label === 0xf9 ||
+        (label === 0xf9 && bytes[at + 2] === 4 && end === at + 8) ||
         (label === 0xff &&
           bytes[at + 2] === 11 &&
           bytes[at + 14] === 3 &&

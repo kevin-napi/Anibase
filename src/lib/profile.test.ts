@@ -72,6 +72,15 @@ test("nobody can look like they run the site", () => {
     "The_Admin",
     "Site admin",
     "Official",
+    "Official Ann",
+    "Anime Officials",
+    "Admin1",
+    "Mod!",
+    "TheAdmin",
+    "Shasho Bot",
+    "Staff Member",
+    "Support Team",
+    "Anistub2",
     "Staff",
     "Support",
   ]) {
@@ -79,6 +88,9 @@ test("nobody can look like they run the site", () => {
   }
   for (const name of [
     "Badminton fan",
+    "Ani Stubbs",
+    "Modi",
+    "Officer Jenny",
     "Modest Mouse",
     "Kmod",
     "System of a Down",

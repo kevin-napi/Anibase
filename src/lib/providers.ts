@@ -26,6 +26,8 @@ export function authErrorMessage(code: string): string {
       return "That login already belongs to another Anistub account.";
     case "session_not_fresh":
       return "For your security, sign out and back in, then try that again.";
+    case "sign_out_failed":
+      return "We couldn't sign you out everywhere. You may still be signed in on other devices, so please try again.";
     default:
       return "Something went wrong. Please try again.";
   }

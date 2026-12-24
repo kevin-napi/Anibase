@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 
 const KEY = "account";
 
+/** When signing out: nobody uses this browser now. */
+export function forgetAccount() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {}
+}
+
 /**
  * Loads the page again when someone signed in to another account in another
  * tab. Otherwise this one would still show the first account, and save what's
@@ -28,7 +35,9 @@ export function SameAccount({ userId }: { userId: string }) {
     };
     try {
       localStorage.setItem(KEY, shown);
-    } catch {}
+    } catch {
+      return; // What's in there is older than this page.
+    }
     // Phones and the back button bring back pages that slept through it.
     const events = ["storage", "focus", "pageshow"];
     for (const event of events) window.addEventListener(event, check);
