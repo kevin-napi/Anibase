@@ -75,6 +75,8 @@ test("nobody can look like they run the site", () => {
     "Official Ann",
     "Anime Officials",
     "Admin1",
+    "@Admin",
+    "|Mod|",
     "Mod!",
     "TheAdmin",
     "Shasho Bot",

@@ -6,11 +6,18 @@
 /** Fields that say what went wrong, and never what someone typed. */
 const KEPT = ["code", "digest", "status", "table", "constraint"] as const;
 
-const withoutParams = (text: string) =>
-  text
-    .replace(/(Failed query: [\s\S]*?)\nparams: [\s\S]*/, "$1")
-    // Postgres repeats a value that it can't read.
-    .replace(/(invalid input [^:"]*: )"[\s\S]*"/, "$1…");
+/** Anyone can get a long text into the logs. More than this helps nobody. */
+const MAX_TEXT = 10_000;
+
+/** Quick for any text: a slow search here would hold up the whole server. */
+function withoutParams(long: string) {
+  let text = long.slice(0, MAX_TEXT);
+  const query = text.indexOf("Failed query: ");
+  const params = query < 0 ? -1 : text.indexOf("\nparams: ", query);
+  if (params >= 0) text = text.slice(0, params);
+  // Postgres repeats a value that it can't read.
+  return text.replace(/(invalid input [^:"]{0,80}: )"[\s\S]*/, "$1…");
+}
 
 const isPlain = (value: object) =>
   [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -37,7 +44,7 @@ export function withoutValues(value: unknown, depth = 0): unknown {
   const { message, name, stack = "", cause } = value;
   const isQuery = "query" in value && "params" in value;
   const copy = new Error(
-    isQuery ? `Failed query: ${value.query}` : withoutParams(message),
+    withoutParams(isQuery ? `Failed query: ${value.query}` : message),
   );
   copy.name = name;
   // The stack starts with the message, however many lines that has.
@@ -45,8 +52,8 @@ export function withoutValues(value: unknown, depth = 0): unknown {
   const frames =
     at >= 0
       ? stack.slice(at + message.length)
-      : stack.slice(Math.max(0, stack.search(/\n\s+at /)));
-  copy.stack = `${name}: ${copy.message}${frames}`;
+      : stack.slice(Math.max(0, stack.search(/\n {4}at /)));
+  copy.stack = `${name}: ${copy.message}${frames.slice(0, MAX_TEXT)}`;
   for (const key of KEPT) {
     const kept = (value as Error & { [K in typeof key]?: unknown })[key];
     if (kept !== undefined) Object.assign(copy, { [key]: kept });

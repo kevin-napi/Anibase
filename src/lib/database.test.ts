@@ -1933,12 +1933,16 @@ describe("with a database", NEEDS_DATABASE, () => {
     }
   });
 
-  test("only a build for the live site stops without its migrations", async () => {
+  test("only a build for the live site stops without its migrations", async (t) => {
     const { rows } = await pool.query("select current_database() as name");
     const own = new URL(process.env.DATABASE_URL!);
     assert.equal(own.pathname, `/${rows[0].name}`);
     const empty = new URL(own);
-    empty.pathname = "/postgres"; // Without any of our tables.
+    empty.pathname += "_empty"; // Without any of our tables.
+    await pool.query(`create database ${empty.pathname.slice(1)}`);
+    t.after(() =>
+      pool.query(`drop database ${empty.pathname.slice(1)} with (force)`),
+    );
     const build = (url: string, env: string) =>
       spawnSync(process.execPath, ["scripts/check-database.mjs"], {
         env: { ...process.env, DATABASE_URL: url, VERCEL_ENV: env },

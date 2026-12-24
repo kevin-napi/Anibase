@@ -83,3 +83,46 @@ test("the console itself leaves values out, and never throws", () => {
   assert.doesNotMatch(inspect(written, { depth: 9 }), /SECRET/);
   assert.match(inspect(written), /Oops[\s\S]*Failed query: select/);
 });
+
+test("a long text can't hold up the server", () => {
+  for (const part of ["Failed query: ", "invalid input ", "\n    ", "x"]) {
+    const long = part.repeat(3_000_000 / part.length);
+    const start = performance.now();
+    for (const value of [long, new Error(long), { long }]) {
+      assert.ok(inspect(withoutValues(value)).length < 50_000);
+    }
+    // It took minutes with a search that starts over at every match.
+    assert.ok(performance.now() - start < 2_000, part);
+  }
+  const cut = `Failed query: ${"x".repeat(9_980)}\nparams: MY SECRET`;
+  assert.doesNotMatch(String(withoutValues(cut)), /SECRET/);
+});
+
+test("the live site switches this on when it starts", async () => {
+  const { register } = await import("../instrumentation.ts");
+  const { NEXT_RUNTIME, NODE_ENV } = process.env;
+  const written: unknown[] = [];
+  const error = mock.method(console, "error", (...values: unknown[]) => {
+    written.push(...values);
+  });
+  const others = [
+    mock.method(console, "warn", () => {}),
+    mock.method(console, "log", () => {}),
+  ];
+  try {
+    Object.assign(process.env, {
+      NEXT_RUNTIME: "nodejs",
+      NODE_ENV: "production",
+    });
+    await register();
+    console.error(new DrizzleQueryError("select $1", ["MY SECRET"]));
+  } finally {
+    for (const { mock } of [error, ...others]) mock.restore();
+    for (const [key, value] of Object.entries({ NEXT_RUNTIME, NODE_ENV })) {
+      if (value === undefined) delete process.env[key];
+      else Object.assign(process.env, { [key]: value });
+    }
+  }
+  assert.match(inspect(written), /Failed query: select/);
+  assert.doesNotMatch(inspect(written), /SECRET/);
+});

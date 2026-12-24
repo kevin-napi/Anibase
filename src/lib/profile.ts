@@ -113,8 +113,8 @@ export function looksOfficial(name: string): boolean {
     words.some(
       (word) =>
         RESERVED_WORD.test(readAs(word)) ||
-        // "Admin1" and "Mod!", where the end isn't a letter in disguise.
-        RESERVED_WORD.test(readAs(word.replace(/[\d@$!|]+$/, ""))),
+        // "@Admin" and "Mod2", where those aren't letters in disguise.
+        RESERVED_WORD.test(readAs(word.replace(/^[\d@$!|]+|[\d@$!|]+$/g, ""))),
     )
   );
 }
