@@ -19,6 +19,10 @@ export async function POST(request: Request) {
   const { body: reply, later } = answer(interaction, {
     site,
     botToken: DISCORD_BOT_TOKEN,
+    lookUp: async (kind, q) => {
+      const { lookUp } = await import("@/lib/anilist");
+      return lookUp(kind, q);
+    },
     channels: {
       save: saveEpisodeChannel,
       remove: deleteEpisodeChannel,

@@ -1,8 +1,11 @@
 import { createPublicKey, verify } from "node:crypto";
+import type { LookedUp } from "./look-up.ts";
+import { isSearchable, parseQuery } from "./search.ts";
 import {
   about,
   canPost,
   COMMANDS,
+  mediaCard,
   note,
   ONLY_YOU,
   onlyYou,
@@ -18,6 +21,7 @@ import {
   type Post,
   type RoleIds,
 } from "./shasho.ts";
+import { MEDIA_KINDS, type MediaKind } from "./types.ts";
 
 /** What we use of what Discord sends when someone presses or types something. */
 export type Interaction = {
@@ -182,12 +186,14 @@ const reply = (message: Message): Answer => ({
 function replyLater(
   { application_id, token }: Interaction,
   api: Api,
-  work: () => Promise<string>,
+  work: () => Promise<string | Message>,
+  /** Whether everyone in the channel sees the answer. */
+  { isPublic = false } = {},
 ): Answer {
   return {
-    body: { type: 5, data: { flags: ONLY_YOU } },
+    body: { type: 5, data: isPublic ? {} : { flags: ONLY_YOU } },
     later: async () => {
-      const content = await work().catch((error) => {
+      const result = await work().catch((error) => {
         if (error instanceof Problem) return error.message;
         console.error("Shasho could not finish something", error);
         return error instanceof DiscordError && error.status === 403
@@ -197,7 +203,7 @@ function replyLater(
       await api(
         "PATCH",
         `/webhooks/${application_id}/${token}/messages/@original`,
-        note(content),
+        typeof result === "string" ? note(result) : result,
       );
     },
   };
@@ -250,6 +256,11 @@ async function startEpisodes(
     : `${done}\n\nOne thing left: I'm not allowed to notify that role yet. In this channel's settings, under Permissions, turn on **Mention @\u200beveryone, @\u200bhere, and All Roles** for me. Nobody else needs it.`;
 }
 
+export type LookUp = (
+  kind: MediaKind,
+  q: string,
+) => Promise<LookedUp | undefined>;
+
 const NOT_FOUND = note("I don't know that one. Try a newer message of mine.");
 
 export function answer(
@@ -258,7 +269,13 @@ export function answer(
     site,
     botToken,
     channels,
-  }: { site: string; botToken: string; channels: EpisodeChannels },
+    lookUp,
+  }: {
+    site: string;
+    botToken: string;
+    channels: EpisodeChannels;
+    lookUp: LookUp;
+  },
 ): Answer {
   const api = createApi(botToken);
   const { type, guild_id: guild, member, channel, data } = interaction;
@@ -278,6 +295,23 @@ export function answer(
   }
   if (!guild || !member) return reply(note("I only work in servers."));
 
+  const kind = MEDIA_KINDS.find((kind) => type === 2 && kind === data?.name);
+  if (kind) {
+    const typed = data?.options?.find(({ name }) => name === "title")?.value;
+    const q = parseQuery(typeof typed === "string" ? typed : "");
+    if (!isSearchable(q)) {
+      return reply(note("Type a bit more of the title, then I can look."));
+    }
+    const work = async () => {
+      const media = await lookUp(kind, q);
+      return media
+        ? mediaCard(site, kind, q, media)
+        : `I can't find that ${kind}. Check the spelling, or try its Japanese name.`;
+    };
+    return replyLater(interaction, api, work, { isPublic: true });
+  }
+
+  // Everything else that's typed is for whoever runs the server.
   if (type === 2 && !canPost(member.permissions)) {
     return reply(note("Only people who can manage the server can do that."));
   }

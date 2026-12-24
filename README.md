@@ -59,8 +59,8 @@ Browsing needs no setup. To turn on sign-in, copy `.env.example` to
 
 Ideas for later, in no order:
 
-- More for Shasho: upcoming anime and events, looking up anime and
-  characters, profiles, similarity, and the daily box
+- More for Shasho: upcoming anime and events, looking up characters,
+  profiles, similarity, and the daily box
 - A private contact address on the privacy page (`src/app/privacy/page.tsx`),
   which only points to the public feedback board for now
 - Posts from X shown on the site
@@ -96,6 +96,10 @@ she says is in `src/lib/shasho.ts`.
    Manage Roles, and the scopes `bot` and `applications.commands`.
 4. In each channel, type `/post` and choose the message. Only people who can
    manage the server see that command.
+
+Anyone can use `/anime` and `/manga` to look up a title: the exact name if there
+is one, else the most popular match. The answer is for the whole channel. Lookups
+share the site's AniList limit, but leave the last requests for opening pages.
 
 `/episodes start` makes her announce new episodes in that channel, for the same
 anime that get episode topics, and `/episodes stop` ends it. For that, something

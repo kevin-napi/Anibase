@@ -14,6 +14,7 @@ import {
   nextSeason,
   type SeasonOfYear,
 } from "./format";
+import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
@@ -538,6 +539,39 @@ async function cachedSearch(
     results: data.Page.media,
     hasNextPage: page < MAX_PAGE && data.Page.pageInfo.hasNextPage,
   };
+}
+
+/**
+ * The one that someone most likely means by a title, if there is any. Fails
+ * when there's too little of our allowance left.
+ */
+export async function lookUp(
+  kind: MediaKind,
+  q: string,
+): Promise<LookedUp | undefined> {
+  // Titles match case-insensitively, so share cache entries between casings.
+  return bestMatch(q, await cachedLookUp(kind, q.toLowerCase()));
+}
+
+async function cachedLookUp(kind: MediaKind, q: string): Promise<LookedUp[]> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  const data = await query<{ Page: { media: LookedUp[] } }>(
+    `query ($type: MediaType, $q: String) {
+      Page(perPage: 25) {
+        media(type: $type, isAdult: false, search: $q, sort: POPULARITY_DESC) {
+          ${SUMMARY_FIELDS}
+          synonyms
+          startDate { year month day }
+        }
+      }
+    }`,
+    { type: kind.toUpperCase(), q },
+    { canWait: true },
+  );
+  if (!data) throw new Error("AniList returned no results");
+  return data.Page.media;
 }
 
 const CARD_FIELDS = `

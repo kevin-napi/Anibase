@@ -3,8 +3,10 @@
  * https://discord.com/developers/docs/components/reference
  */
 
-import { displayTitle } from "./format.ts";
-import type { Airing } from "./types";
+import { displayTitle, humanize, plainDescription } from "./format.ts";
+import type { LookedUp } from "./look-up.ts";
+import { findHref, MAX_QUERY } from "./search.ts";
+import { MEDIA_KINDS, type Airing, type MediaKind } from "./types.ts";
 
 /** Something Discord shows. Its types are numbers, named by the helpers. */
 type Component = { type: number; [field: string]: unknown };
@@ -246,6 +248,84 @@ export function newEpisodes(
   };
 }
 
+const STATUS_NAMES: Record<MediaKind, Record<string, string>> = {
+  anime: { RELEASING: "Airing now", NOT_YET_RELEASED: "Not out yet" },
+  manga: { RELEASING: "Still running", NOT_YET_RELEASED: "Not out yet" },
+};
+const MAX_BLURB = 350;
+/** Discord refuses buttons with longer addresses. */
+const MAX_LINK = 512;
+
+const count = (value: number | null, one: string) =>
+  value && `${value.toLocaleString("en-US")} ${one}${value === 1 ? "" : "s"}`;
+
+/** The start of a description, up to a whole word. */
+function blurb(description: string | null): string {
+  const all = plainDescription(description)
+    .replace(/\s*\((Source|Note)s?:[^)]*\)/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (all.length <= MAX_BLURB) return all;
+  const start = all.slice(0, MAX_BLURB).toWellFormed();
+  return `${start.replace(/[\s,.;:]+\S*$/, "")}...`;
+}
+
+/** What /anime and /manga answer. */
+export function mediaCard(
+  site: string,
+  kind: MediaKind,
+  q: string,
+  media: LookedUp,
+  now = Date.now(),
+): Message {
+  const { status, season, seasonYear, startDate, averageScore } = media;
+  const { coverImage, nextAiringEpisode: next } = media;
+  const url = `${site}/${kind}/${media.id}`;
+  const year = seasonYear ?? startDate.year;
+  const facts = [
+    media.format && humanize(media.format),
+    kind === "anime"
+      ? count(media.episodes, "episode")
+      : count(media.chapters, "chapter"),
+    year && (season ? `${humanize(season)} ${year}` : String(year)),
+    status && (STATUS_NAMES[kind][status] ?? humanize(status)),
+  ].filter(Boolean);
+  const about = text(
+    [
+      `## ${escapeMarkdown(displayTitle(media.title))}`,
+      facts.join(" · "),
+      averageScore && `**${averageScore}%** average score`,
+      media.genres.length > 0 && `-# ${media.genres.join(", ")}`,
+      // Discord counts down in everyone's own time zone.
+      next &&
+        next.airingAt * 1000 > now &&
+        `**Episode ${next.episode}** airs <t:${next.airingAt}:R>`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+  const more = blurb(media.description);
+  const others = site + findHref(q, `/${kind}`);
+  return message(accent(coverImage.color), [
+    coverImage.extraLarge
+      ? {
+          type: 9,
+          components: [about],
+          accessory: { type: 11, media: { url: coverImage.extraLarge } },
+        }
+      : about,
+    ...(more ? [text(escapeMarkdown(more))] : []),
+    row(
+      link("Open on Anistub", url),
+      ...(others.length <= MAX_LINK ? [link("Not this one?", others)] : []),
+    ),
+  ]);
+}
+
+/** A cover's color, such as "#e4a15d". */
+const accent = (color: string | null) =>
+  /^#[\da-f]{6}$/i.test(color ?? "") ? parseInt(color!.slice(1), 16) : SKY;
+
 /** Titles such as "Oshi no Ko" come with characters that Discord styles. */
 const escapeMarkdown = (value: string) =>
   value.replace(/[\\*_~`|<>[\]()#]/g, "\\$&");
@@ -259,7 +339,25 @@ const MANAGE_SERVER = BigInt(1 << 5);
 export const canPost = (permissions: string) =>
   (BigInt(permissions) & MANAGE_SERVER) !== BigInt(0);
 
+/** Anyone may use these. */
+const LOOK_UPS = MEDIA_KINDS.map((kind) => ({
+  name: kind,
+  description: `Look up ${kind === "anime" ? "an anime" : "a manga"}`,
+  contexts: [0],
+  integration_types: [0],
+  options: [
+    {
+      type: 3,
+      name: "title",
+      description: "Its name, or part of it",
+      required: true,
+      max_length: MAX_QUERY,
+    },
+  ],
+}));
+
 export const COMMANDS = [
+  ...LOOK_UPS,
   {
     name: "post",
     description: "Post one of Shasho's messages in this channel",

@@ -6,9 +6,12 @@ import {
   isFromDiscord,
   type EpisodeChannels,
   type Interaction,
+  type LookUp,
 } from "./discord.ts";
+import { bestMatch, type LookedUp } from "./look-up.ts";
 import {
   EPISODES_PER_MESSAGE,
+  mediaCard,
   newEpisodes,
   readPress,
   ROLE_NAMES,
@@ -32,10 +35,30 @@ const channels = {
   remove: mock.fn<EpisodeChannels["remove"]>(async () => true),
   latest: mock.fn<EpisodeChannels["latest"]>(async () => EPISODE),
 };
+const FRIEREN: LookedUp = {
+  id: 154587,
+  title: { english: "Frieren: Beyond Journey's End", romaji: "Sousou" },
+  synonyms: [],
+  coverImage: { extraLarge: "https://s4.anilist.co/a.jpg", color: "#d6f1c9" },
+  bannerImage: null,
+  description: "An elf.<br>~!She dies!~ @everyone [a](https://x.test)",
+  format: "TV",
+  status: "FINISHED",
+  episodes: 28,
+  chapters: null,
+  season: "FALL",
+  seasonYear: 2023,
+  startDate: { year: 2023, month: 9, day: 29 },
+  averageScore: 91,
+  genres: ["Adventure", "Drama"],
+  nextAiringEpisode: null,
+};
+const lookUp = mock.fn<LookUp>(async () => FRIEREN);
 const options = {
   site: "https://anistub.test",
   botToken: "secret",
   channels,
+  lookUp,
 };
 const GUILD = "900";
 const press = (custom_id: string, mine: string[] = []): Interaction => ({
@@ -449,4 +472,115 @@ test("an announcement fits what Discord allows, and only notifies its role", () 
   assert.doesNotMatch(JSON.stringify(quiet), /"media"/);
   assert.deepEqual(quiet.allowed_mentions, { parse: [] });
   assert.deepEqual(Object.keys(buttons(quiet)), ["Add to my list"]);
+});
+
+const lookingUp = (name: string, title?: unknown): Interaction => ({
+  ...command("", "0"),
+  data: { name, options: [{ name: "title", value: title }] },
+});
+
+test("anyone can look up anime and manga, for everyone to see", async () => {
+  for (const kind of ["anime", "manga"]) {
+    lookUp.mock.resetCalls();
+    const calls = fakeDiscord(() => ({}));
+    const { body, later } = answer(lookingUp(kind, "  Frieren "), options);
+    assert.deepEqual(body, { type: 5, data: {} });
+    await later!();
+    assert.deepEqual(lookUp.mock.calls[0].arguments, [kind, "Frieren"]);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].path, "/webhooks/1/reply-token/messages/@original");
+    const card = calls[0].body as ReturnType<typeof mediaCard>;
+    assert.equal(card.flags & 64, 0);
+    assert.deepEqual(card.allowed_mentions, { parse: [] });
+    assert.deepEqual(buttons(card), {
+      "Open on Anistub": `${options.site}/${kind}/154587`,
+      "Not this one?": `${options.site}/${kind}?q=Frieren`,
+    });
+    mock.restoreAll();
+  }
+});
+
+test("a lookup that can't work says so", async () => {
+  mock.method(console, "error", () => {});
+  lookUp.mock.resetCalls();
+  for (const odd of [undefined, "", "  ", "a", 5, "\0"]) {
+    const { body, later } = answer(lookingUp("anime", odd), options);
+    assert.equal(later, undefined);
+    assert.match(JSON.stringify(body), /a bit more/);
+  }
+  assert.equal(lookUp.mock.callCount(), 0);
+
+  const calls = fakeDiscord(() => ({}));
+  lookUp.mock.mockImplementationOnce(async () => undefined);
+  await answer(lookingUp("manga", "zzqq"), options).later!();
+  assert.match(JSON.stringify(calls[0].body), /can't find that manga/);
+  lookUp.mock.mockImplementationOnce(async () => {
+    throw new Error("AniList is busy");
+  });
+  await answer(lookingUp("manga", "zzqq"), options).later!();
+  assert.match(JSON.stringify(calls[1].body), /delayed/);
+  assert.doesNotMatch(JSON.stringify(calls[1].body), /busy/);
+
+  const outside = { ...lookingUp("anime", "Frieren"), guild_id: undefined };
+  assert.equal(answer(outside, options).later, undefined);
+});
+
+test("a card says what's known, without spoilers or styling", () => {
+  const card = (changes: Partial<LookedUp> = {}, q = "x") =>
+    mediaCard(
+      options.site,
+      "anime",
+      q,
+      { ...FRIEREN, ...changes },
+      1_800_000_000_000,
+    );
+  const told = JSON.stringify(card());
+  assert.match(told, /TV · 28 episodes · Fall 2023 · Finished/);
+  assert.match(told, /91%/);
+  assert.match(told, /An elf\. @everyone a"/);
+  assert.doesNotMatch(told, /dies|airs/);
+  assert.equal(card().components[0].accent_color, 0xd6f1c9);
+
+  const next = (airingAt: number) =>
+    JSON.stringify(card({ nextAiringEpisode: { airingAt, episode: 5 } }));
+  assert.match(next(1_800_000_060), /Episode 5\*\* airs <t:1800000060:R>/);
+  assert.doesNotMatch(next(1_799_999_940), /airs/);
+
+  const bare = card({
+    coverImage: { extraLarge: null, color: null },
+    description: null,
+    format: null,
+    status: null,
+    episodes: null,
+    season: null,
+    seasonYear: null,
+    startDate: { year: null, month: null, day: null },
+    averageScore: null,
+    genres: [],
+  });
+  assert.doesNotMatch(JSON.stringify(bare), /null|undefined|NaN|false/);
+
+  const long = JSON.stringify(card({ description: "word ".repeat(2000) }));
+  assert.ok(long.length < 2000);
+  assert.match(long, /word\.\.\."/);
+  // Discord refuses addresses over 512 characters.
+  assert.deepEqual(Object.keys(buttons(card({}, "\u5b57".repeat(100)))), [
+    "Open on Anistub",
+  ]);
+});
+
+test("the exact title wins, then the most popular one", () => {
+  const named = (english: string, ...synonyms: string[]) => ({
+    title: { english, romaji: null },
+    synonyms,
+  });
+  const other = named("Life in Another World");
+  const exact = named("Another");
+  const kaiju = named("Kaiju No. 8", "KN8");
+  assert.equal(bestMatch("another", [other, exact]), exact);
+  assert.equal(bestMatch("kaiju no 8", [other, kaiju]), kaiju);
+  assert.equal(bestMatch("kn8", [other, kaiju]), kaiju);
+  assert.equal(bestMatch("world", [other, exact]), other);
+  assert.equal(bestMatch("!!", [other, named("??")]), other);
+  assert.equal(bestMatch("x", []), undefined);
 });
