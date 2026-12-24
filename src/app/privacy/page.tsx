@@ -141,12 +141,13 @@ export default function PrivacyPage() {
 
       <Part title="Cookies and your browser">
         <p>
-          We use cookies for signing in, and one that remembers that you hid the
-          welcome on the home page. They last up to 30 days. Your browser also
-          remembers whether you picked light or dark mode, the id of the last
-          Anistub account that was open in it, so that two open tabs don&apos;t
-          mix up accounts, and a message you haven&apos;t sent yet, until you
-          send it, sign out or close the tab.
+          We use cookies for signing in, and one with your account&apos;s id
+          that remembers that you hid the welcome on the home page. They last up
+          to 30 days, and the second one stays when you sign out. Your browser
+          also remembers whether you picked light or dark mode, the id of the
+          last Anistub account that was open in it, so that two open tabs
+          don&apos;t mix up accounts, and a message you haven&apos;t sent yet,
+          until you send it, sign out or close the tab.
         </p>
       </Part>
 

@@ -1,29 +1,9 @@
-import { cookies } from "next/headers";
-import { unstable_rethrow } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import { WELCOME_COOKIE } from "@/lib/welcome";
+import type { Stops } from "@/lib/welcome";
 import { hideWelcome } from "@/lib/welcome-actions";
-import { getStops, type Stops } from "@/lib/welcome-data";
+import type { Welcomed } from "@/lib/welcome-data";
 import Link from "./quiet-link";
 import { RefreshOnReturn } from "./refresh-on-return";
 import { Shasho } from "./shasho";
-
-export type Welcomed = { name: string; stops: Stops };
-
-/** Who to welcome, if anyone. The home page works without it. */
-export async function loadWelcome(now: Date): Promise<Welcomed | null> {
-  try {
-    const user = await getCurrentUser();
-    if (!user) return null;
-    if ((await cookies()).get(WELCOME_COOKIE)?.value === user.id) return null;
-    const stops = await getStops(user.id, now);
-    return stops && { name: user.name, stops };
-  } catch (error) {
-    unstable_rethrow(error); // Next.js signals prerendering with errors.
-    console.error("Could not load the welcome", error);
-    return null;
-  }
-}
 
 const STOPS: {
   id: keyof Stops;
@@ -55,8 +35,16 @@ const STOPS: {
   },
 ];
 
-/** Shasho shows new people around. */
-export function Welcome({ name, stops }: Welcomed) {
+type Props = {
+  /** Comes later than the page, or never. */
+  welcomed: Promise<Welcomed | null>;
+};
+
+/** Shasho shows new people around. The page doesn't wait for this. */
+export async function Welcome({ welcomed }: Props) {
+  const welcome = await welcomed;
+  if (!welcome) return null;
+  const { name, stops } = welcome;
   return (
     <section
       aria-labelledby="welcome"

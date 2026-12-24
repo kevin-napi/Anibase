@@ -300,6 +300,59 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal(await count("session where user_id = 'bob'"), 1);
   });
 
+  test("the welcome stays away once hidden, and never holds up the page", async () => {
+    const { loadWelcome } = await import("./welcome-data");
+    const { hideWelcome } = await import("./welcome-actions");
+    const kept = new Map<string, { value: string }>();
+    const shared = globalThis as { testCookies?: unknown };
+    shared.testCookies = {
+      get: (name: string) => kept.get(name),
+      set: (name: string, value: string) => kept.set(name, { value }),
+      getAll: () => [],
+    };
+    const errors = mock.method(console, "error", () => {});
+    const now = new Date();
+    try {
+      as(null);
+      assert.equal(await loadWelcome(now), null);
+      await hideWelcome();
+      assert.equal(kept.size, 0);
+
+      as("ann");
+      assert.deepEqual(await loadWelcome(now), {
+        name: "ann",
+        stops: { list: false, box: false, passport: true },
+      });
+
+      const lock = await database.pool.connect();
+      try {
+        await lock.query("begin; lock table list_entry");
+        const start = performance.now();
+        assert.equal(await loadWelcome(now), null);
+        assert.ok(performance.now() - start < 2_000);
+      } finally {
+        await lock.query("rollback");
+        lock.release();
+      }
+
+      await query("alter table loot_box rename to away");
+      try {
+        assert.equal(await loadWelcome(now), null);
+        assert.ok(errors.mock.callCount() > 0);
+      } finally {
+        await query("alter table away rename to loot_box");
+      }
+
+      assert.ok(await loadWelcome(now));
+      await hideWelcome();
+      assert.equal(await loadWelcome(now), null);
+      as("bob");
+      assert.ok(await loadWelcome(now));
+    } finally {
+      delete shared.testCookies;
+    }
+  });
+
   test("a title is changed by whoever started the topic, or a moderator", async () => {
     as("bob");
     await newTopic();

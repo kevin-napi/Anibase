@@ -16,7 +16,8 @@ export function Shasho({
     <svg
       viewBox={mood === "waving" ? "14 6 190 186" : "14 6 172 186"}
       aria-hidden
-      className={className}
+      // The dark uniform needs an edge at night.
+      className={`dark:drop-shadow-[0_0_1px_#a3bfd4] ${className}`}
     >
       {/* Long hair, the uniform and the face. */}
 

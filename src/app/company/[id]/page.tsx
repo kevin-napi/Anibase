@@ -9,6 +9,7 @@ import { getCompany, MAX_PEOPLE_PAGE } from "@/lib/anilist";
 import { parseId, scoreSummary } from "@/lib/format";
 import { favouritesStub } from "@/lib/ticket";
 import type { CompanyDetail } from "@/lib/types";
+import { PageNumber } from "@/components/page-links";
 
 type Props = PageProps<"/company/[id]">;
 
@@ -124,7 +125,7 @@ async function Company({ params, searchParams }: Props) {
               Previous
             </Link>
           )}
-          <span className="text-muted">Page {page}</span>
+          <PageNumber page={page} isLast={!hasNextPage && anime.length > 0} />
           {hasNextPage && (
             <Link
               className="underline"

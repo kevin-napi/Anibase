@@ -19,6 +19,7 @@ import {
 } from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
 import { AnimeCard, CARD_GRID } from "./anime-card";
+import { PageNumber } from "./page-links";
 
 const WIDTH = "mx-auto max-w-7xl px-4 pt-8 sm:px-6";
 const LINK = "font-semibold underline hover:text-accent-ink";
@@ -288,7 +289,7 @@ async function Results({ kind, theme, fit, page }: ResultsProps) {
               Previous
             </PageLink>
           )}
-          <span className="text-muted">Page {page}</span>
+          <PageNumber page={page} isLast={!hasNextPage && results.length > 0} />
           {hasNextPage && (
             <PageLink href={themeHref(kind, theme.slug, page + 1)}>
               Next

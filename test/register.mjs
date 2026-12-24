@@ -11,10 +11,11 @@ const STAND_INS = {
   "server-only": "",
   "next/cache":
     "export const refresh = () => {}, cacheLife = refresh, cacheTag = refresh;",
-  // Tests choose who is asking with globalThis.testHeaders.
+  // Tests choose who is asking with globalThis.testHeaders, and can keep cookies
+  // in globalThis.testCookies.
   "next/headers": `
     export const headers = async () => globalThis.testHeaders ?? new Headers();
-    export const cookies = async () => ({ get() {}, set() {}, getAll: () => [] });`,
+    export const cookies = async () => globalThis.testCookies ?? ({ get() {}, set() {}, getAll: () => [] });`,
 };
 // Its package.json leaves out how to find these outside of a bundler.
 const WITH_ENDING = ["next/server", "next/navigation"];

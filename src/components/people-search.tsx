@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { MAX_PEOPLE_PAGE, type PeopleResults } from "@/lib/anilist";
 import type { Person } from "@/lib/types";
+import { PageNumber } from "./page-links";
 
 const GRID = "grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6";
 
@@ -110,7 +111,7 @@ async function Results({
               Previous
             </Link>
           )}
-          <span className="text-muted">Page {page}</span>
+          <PageNumber page={page} isLast={!hasNextPage && people.length > 0} />
           {hasNextPage && (
             <Link className="underline" href={pageHref(page + 1)}>
               Next

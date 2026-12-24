@@ -2,8 +2,7 @@
 
 import { cookies } from "next/headers";
 import { getCurrentUser } from "./auth";
-import { WELCOME_COOKIE } from "./welcome";
-import { NEW_DAYS } from "./welcome-data";
+import { NEW_DAYS, WELCOME_COOKIE } from "./welcome";
 
 /** In a cookie, as nobody sees the card again once they aren't new. */
 export async function hideWelcome() {

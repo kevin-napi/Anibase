@@ -18,6 +18,7 @@ import {
   type SearchFilters,
 } from "@/lib/search";
 import type { MediaKind } from "@/lib/types";
+import { PageNumber } from "./page-links";
 
 const SORT_LABELS: Record<SearchFilters["sort"], string> = {
   popular: "Most popular",
@@ -198,7 +199,10 @@ async function Results({ kind, filters }: FilterProps) {
               Previous
             </PageLink>
           )}
-          <span className="text-muted">Page {filters.page}</span>
+          <PageNumber
+            page={filters.page}
+            isLast={!hasNextPage && results.length > 0}
+          />
           {hasNextPage && (
             <PageLink kind={kind} filters={filters} page={filters.page + 1}>
               Next

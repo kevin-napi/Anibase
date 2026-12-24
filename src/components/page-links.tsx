@@ -35,3 +35,22 @@ export function PageLinks({ page, lastPage, href, label = "Pages" }: Props) {
     </nav>
   );
 }
+
+/**
+ * For lists from AniList, which can't say how many pages it has: its number is
+ * far too high. Only on the last page do we know.
+ */
+export function PageNumber({
+  page,
+  isLast,
+}: {
+  page: number;
+  isLast: boolean;
+}) {
+  return (
+    <span className="text-muted">
+      Page {page}
+      {isLast && ` of ${page}`}
+    </span>
+  );
+}

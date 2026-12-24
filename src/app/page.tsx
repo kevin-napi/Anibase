@@ -5,7 +5,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { AnimeTicket } from "@/components/anime-ticket";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
-import { loadWelcome, Welcome } from "@/components/welcome";
+import { Welcome } from "@/components/welcome";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import Link from "@/components/quiet-link";
 import { accentStyle } from "@/lib/accent";
@@ -22,6 +22,7 @@ import { searchHref } from "@/lib/search";
 import { premiereStub, seasonStub } from "@/lib/ticket";
 import { smallCover } from "@/lib/image-sizes";
 import type { AnimeSummary } from "@/lib/types";
+import { loadWelcome } from "@/lib/welcome-data";
 
 const TICKET_GRID = "grid grid-cols-1 gap-6 lg:grid-cols-2";
 
@@ -47,14 +48,15 @@ async function Home() {
     return <LoadError />;
   }
   const [featured, ...others] = data.trending;
-  const welcomed = await welcome;
   const current = currentSeason(now);
 
   return (
     <>
       <Masthead spotlight={data.spotlight} />
       <div className="relative mx-auto -mt-14 max-w-7xl space-y-16 px-4 sm:-mt-20 sm:px-6">
-        {welcomed && <Welcome {...welcomed} />}
+        <Suspense>
+          <Welcome welcomed={welcome} />
+        </Suspense>
         {featured && (
           <section
             aria-label="Trending now"

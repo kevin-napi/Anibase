@@ -1968,7 +1968,9 @@ describe("with a database", NEEDS_DATABASE, () => {
   });
 
   test("new people are shown around until they've done everything", async () => {
-    const { getStops } = await import("./welcome-data");
+    const { getWelcome } = await import("./welcome-data");
+    const getStops = async (id: string, at: Date) =>
+      (await getWelcome(id, at))?.stops ?? null;
     await signUp("ann");
     await signUp("bob");
     const now = new Date();
@@ -1992,6 +1994,10 @@ describe("with a database", NEEDS_DATABASE, () => {
        on conflict do nothing`,
     );
     assert.equal(await getStops("ann", now), null);
+    // The name they chose, not the one from their login.
+    await pool.query("update profile set name = 'Annie' where user_id = 'ann'");
+    await pool.query("delete from loot_box where user_id = 'ann'");
+    assert.equal((await getWelcome("ann", now))?.name, "Annie");
     // Whoever has been here for a while knows their way around.
     const later = new Date(now.getTime() + 31 * 86_400_000);
     assert.equal(await getStops("bob", later), null);
