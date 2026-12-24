@@ -15,6 +15,7 @@ import { uploadImage } from "@/lib/forum-actions";
 import { shrinkImage } from "@/lib/shrink-image";
 import { applyEdit, FormatBar, shortcutFor } from "./format-bar";
 import { PostText } from "./post-text";
+import { useOnLeave } from "./use-on-leave";
 
 const TOOL =
   "rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-60";
@@ -48,6 +49,7 @@ export function PostFields({
   const ref = textRef ?? ownRef;
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
   // The text being previewed. A change to it, like a quote, ends that.
   const [previewed, setPreviewed] = useState<string | null>(null);
   const isPreview = previewed === body;

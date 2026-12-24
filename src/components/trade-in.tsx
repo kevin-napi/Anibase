@@ -12,6 +12,7 @@ import {
 import { loadTradeChoices, tradeForBox } from "@/lib/loot-actions";
 import { CardReveal } from "./card-reveal";
 import { rarityStyle } from "./character-card";
+import { useOnLeave } from "./use-on-leave";
 
 const PRIMARY =
   "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-50";
@@ -33,6 +34,10 @@ export function TradeIn({ available }: Props) {
   const [picked, setPicked] = useState<TradeCard["key"][]>([]);
   const [box, setBox] = useState<LootCard[] | null>(null);
   const [message, setMessage] = useState("");
+  useOnLeave(() => {
+    setBox(null);
+    setMessage("");
+  });
   const [isPending, startTransition] = useTransition();
   const isFull = picked.length === TRADE_SIZE;
 

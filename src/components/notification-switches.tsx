@@ -3,6 +3,7 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { changeSwitch } from "@/lib/notification-actions";
 import { SWITCHES, type SwitchName, type Switches } from "@/lib/notifications";
+import { useOnLeave } from "./use-on-leave";
 
 /** What someone gets notified about. Each switch saves by itself. */
 export function NotificationSwitches({ saved }: { saved: Switches }) {
@@ -12,6 +13,7 @@ export function NotificationSwitches({ saved }: { saved: Switches }) {
   );
   const [, startTransition] = useTransition();
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
 
   function flip(name: SwitchName, isOn: boolean) {
     startTransition(async () => {

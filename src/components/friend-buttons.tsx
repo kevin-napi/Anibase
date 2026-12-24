@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { changeFriend } from "@/lib/friend-actions";
 import type { FriendAction, Friendship } from "@/lib/friends";
+import { useOnLeave } from "./use-on-leave";
 
 const PRIMARY =
   "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60";
@@ -31,6 +32,7 @@ export function BlockButton({
   name: string;
 }) {
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
 
   function run() {
@@ -65,6 +67,7 @@ type Props = { handle: string; name: string; friendship: Friendship };
 /** What someone can do about another person, given how they know each other. */
 export function FriendButtons({ handle, name, friendship }: Props) {
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
 
   function run(action: FriendAction) {

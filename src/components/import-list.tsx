@@ -26,6 +26,7 @@ import { humanize } from "@/lib/format";
 import { STATUS_LABELS } from "@/lib/list";
 import { MEDIA_KINDS, type MediaKind } from "@/lib/types";
 import { StubLines, TEAR_STUB, TICKET, TicketBody } from "./ticket";
+import { useOnLeave } from "./use-on-leave";
 
 const PRIMARY =
   "rounded-md bg-accent px-4 py-2 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60";
@@ -71,6 +72,10 @@ export function ImportList({
   const [result, setResult] = useState<ImportResult | null>(null);
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
+  useOnLeave(() => {
+    if (result) startOver();
+    else setMessage("");
+  });
   const total = ready?.counts.reduce((sum, { count }) => sum + count, 0) ?? 0;
 
   function findUser(event: FormEvent<HTMLFormElement>) {

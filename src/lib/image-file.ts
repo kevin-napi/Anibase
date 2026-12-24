@@ -96,3 +96,53 @@ function readJpeg(bytes: Uint8Array): ImageInfo | null {
   }
   return null;
 }
+
+/**
+ * A GIF without what nobody sees: comments, where it was made, and anything
+ * after its end. The browser already leaves such things out of other pictures.
+ */
+export function cleanGif(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const kept: Uint8Array[] = [];
+  /** How many bytes a color table takes, from the byte that describes it. */
+  const colors = (flags: number) =>
+    flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0;
+  /** Where the blocks that start here end: each says how long it is. */
+  const endOf = (start: number) => {
+    let at = start;
+    while (bytes[at]) at += bytes[at] + 1;
+    return at + 1;
+  };
+  let at = 13 + colors(bytes[10]);
+  kept.push(bytes.subarray(0, at));
+  while (at < bytes.length) {
+    let end: number;
+    let isSeen = true;
+    if (bytes[at] === 0x2c) {
+      end = endOf(at + 11 + colors(bytes[at + 9]));
+    } else if (bytes[at] === 0x21) {
+      end = endOf(at + 2);
+      const label = bytes[at + 1];
+      // How long a frame stays, or how often it all repeats.
+      isSeen =
+        label === 0xf9 ||
+        (label === 0xff &&
+          bytes[at + 2] === 11 &&
+          bytes[at + 14] === 3 &&
+          end === at + 19 &&
+          /^(NETSCAPE2\.0|ANIMEXTS1\.0)$/.test(ascii(bytes, at + 3, at + 14)));
+    } else {
+      break; // The end, or something broken: browsers stop here too.
+    }
+    if (isSeen) kept.push(bytes.subarray(at, end));
+    at = end;
+  }
+  const size = kept.reduce((sum, part) => sum + part.length, 0);
+  const clean = new Uint8Array(size + 1);
+  let to = 0;
+  for (const part of kept) {
+    clean.set(part, to);
+    to += part.length;
+  }
+  clean[size] = 0x3b;
+  return clean;
+}

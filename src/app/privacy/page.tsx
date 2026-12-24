@@ -61,6 +61,12 @@ export default function PrivacyPage() {
             votes, messages, reports, daily boxes and settings.
           </li>
           <li>
+            <b>What comes with using the site:</b> your notifications, when you
+            read a message or notification, and when you posted. For a day, we
+            also keep when you reported something or sent a friend request, so
+            that nobody can do that without end.
+          </li>
+          <li>
             <b>If you run a Discord server with our bot:</b> the ids of the
             server, and of the channel and role it uses for new episodes. These
             aren&apos;t part of an account: the bot&apos;s /episodes stop
@@ -72,8 +78,9 @@ export default function PrivacyPage() {
           you typed in.
         </p>
         <p>
-          If something goes wrong on the site, our error logs can include what
-          you were saving at that moment.
+          If something goes wrong on the site, our error logs say what broke and
+          where. We leave out what you were saving, but a piece of it can slip
+          through in an error message.
         </p>
       </Part>
 
@@ -108,7 +115,8 @@ export default function PrivacyPage() {
           <li>
             <b>Moderators:</b> what people report. For messages, that&apos;s
             only the reported one and not the rest of the conversation. We
-            don&apos;t tell anyone who reported them.
+            don&apos;t tell anyone who reported them. They can also still see
+            what they removed, with its pictures.
           </li>
           <li>
             <b>Only you:</b> your email address, who you blocked, and your
@@ -135,8 +143,9 @@ export default function PrivacyPage() {
         <p>
           We only use cookies for signing in. The main one keeps you signed in
           for up to 30 days. Your browser also remembers whether you picked
-          light or dark mode, and a message you haven&apos;t sent yet, until you
-          send it, sign out or close the tab.
+          light or dark mode, the id of the last Anistub account you used in it,
+          so that two open tabs don&apos;t mix up accounts, and a message you
+          haven&apos;t sent yet, until you send it, sign out or close the tab.
         </p>
       </Part>
 
@@ -204,9 +213,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             If you&apos;re banned, the reason and a scrambled code of your
-            logins, so that the ban also counts for a new account. We clear out
-            bans that are over from time to time. If yours is for good, we keep
-            this for good.
+            logins, so that the ban also counts for a new account. Once the ban
+            is over, we clear that out from time to time. If yours is for good,
+            we keep this for good.
           </li>
         </List>
         <p>

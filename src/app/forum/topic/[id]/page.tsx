@@ -26,6 +26,7 @@ import { getBan } from "@/lib/ban-data";
 import { getBlocked } from "@/lib/friend-data";
 import { parseId } from "@/lib/format";
 import {
+  excerpt,
   findBoard,
   lastPageOf,
   NO_PROFILE,
@@ -42,6 +43,7 @@ import {
   type Post,
   type Topic,
 } from "@/lib/forum-data";
+import { plainText } from "@/lib/post-text";
 import { getUnseen } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
 import { isModerator } from "@/lib/report-data";
@@ -55,9 +57,19 @@ const loadTopic = cache(async (param: string) => {
   return id && getDb() ? getTopic(id) : null;
 });
 
+const loadPosts = cache(getPosts);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const topic = await loadTopic((await params).id).catch(() => null);
-  return { title: topic?.title ?? "Forum" };
+  if (!topic) return { title: "Forum" };
+  const [first] = await loadPosts(topic.id, 1).catch(() => []);
+  const text = first?.isOpening ? plainText(first.body) : "";
+  return {
+    title: topic.title,
+    description: text
+      ? excerpt(text, [])
+      : `A topic in ${findBoard(topic.board)?.name ?? "the forum"}.`,
+  };
 }
 
 export default function TopicPage(props: Props) {
@@ -81,7 +93,7 @@ async function TopicDetails({ params, searchParams }: Props) {
   const user = await getCurrentUser();
   const [posts, poll, profile, isStaff, ban, blocked, ratings] =
     await Promise.all([
-      getPosts(id, page),
+      loadPosts(id, page),
       getPoll(id, user?.id),
       user && getOwnProfile(user.id),
       user !== null && isModerator(user.id),

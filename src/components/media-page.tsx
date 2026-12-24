@@ -22,6 +22,7 @@ import {
 import { isUnreleased } from "@/lib/list";
 import { detailStub, scoreStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
+import { sharedAs } from "@/lib/share";
 import Link from "./quiet-link";
 
 type MetadataProps = { kind: MediaKind; params: Promise<{ id: string }> };
@@ -39,7 +40,7 @@ export async function mediaMetadata({
   return {
     title: displayTitle(media.title),
     description: plainDescription(media.description).slice(0, 160),
-    openGraph: { images: media.coverImage.extraLarge ?? undefined },
+    ...sharedAs(media.coverImage.extraLarge),
   };
 }
 

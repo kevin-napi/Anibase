@@ -12,6 +12,7 @@ import { Avatar } from "./avatar";
 import { Bell } from "./bell";
 import { HeaderMenu } from "./header-menu";
 import { LeaveForm } from "./leave-form";
+import { SameAccount } from "./same-account";
 
 const ROW =
   "flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-3 text-left font-semibold hover:bg-page";
@@ -79,6 +80,7 @@ export async function UserMenu() {
 
   return (
     <div className="relative flex items-center gap-2.5 sm:gap-4">
+      <SameAccount userId={user.id} />
       <Bell news={{ unread, notices }} />
       <Link
         href="/box"

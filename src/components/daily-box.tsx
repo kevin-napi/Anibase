@@ -5,6 +5,7 @@ import { openDailyBox } from "@/lib/loot-actions";
 import { BOX_SIZE, type LootCard } from "@/lib/loot";
 import { CardReveal } from "./card-reveal";
 import { StubLines, TEAR_STUB, TICKET, TicketBody } from "./ticket";
+import { useOnLeave } from "./use-on-leave";
 
 type Props = {
   /** Today's cards when the box was opened earlier. */
@@ -20,6 +21,7 @@ export function DailyBox({ opened, nextBoxIn, isDouble }: Props) {
   const [cards, setCards] = useState(opened);
   const size = isDouble ? 2 * BOX_SIZE : BOX_SIZE;
   const [message, setMessage] = useState("");
+  useOnLeave(() => setMessage(""));
   const [isPending, startTransition] = useTransition();
 
   function open() {

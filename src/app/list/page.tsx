@@ -29,6 +29,7 @@ import {
   type ListRow,
 } from "@/lib/list-data";
 import {
+  firstSection,
   LIST_SORTS,
   listHref,
   parseListView,
@@ -164,9 +165,14 @@ function countSection(
 async function List({
   searchParams,
 }: Pick<PageProps<"/list">, "searchParams">) {
-  const view = parseListView(await searchParams);
+  const params = await searchParams;
+  let view = parseListView(params);
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in?next=/list");
+  if (!params.status && !params.from && !view.q) {
+    const counts = await getListCounts(user.id, view.kind);
+    view = { ...view, status: firstSection(counts) };
+  }
   const { counts, page, lastPage, rows, anime } = await loadList(user.id, view);
 
   return (
@@ -178,7 +184,7 @@ async function List({
             href={listHref({
               ...view,
               kind,
-              status: "watching",
+              status: undefined,
               q: "",
               page: 1,
             })}

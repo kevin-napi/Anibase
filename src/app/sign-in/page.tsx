@@ -29,7 +29,8 @@ async function SignInOptions({
   searchParams,
 }: Pick<PageProps<"/sign-in">, "searchParams">) {
   const { error, next } = await searchParams;
-  if (await getCurrentUser()) redirect("/account");
+  if (await getCurrentUser())
+    redirect(next ? safeReturnPath(next) : "/account");
 
   const providers = enabledProviders();
   return (

@@ -20,7 +20,8 @@ const MAX_WAIT = 2000;
 type Props = PageProps<"/forum/[board]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: findBoard((await params).board)?.name ?? "Forum" };
+  const board = findBoard((await params).board);
+  return { title: board?.name ?? "Forum", description: board?.about };
 }
 
 export default function BoardPage(props: Props) {

@@ -27,6 +27,7 @@ export async function generateMetadata({
   const company = id && (await getCompany(id, page).catch(() => null));
   return {
     title: company ? company.name : "Company",
+    description: company ? `Anime by ${company.name}.` : undefined,
     // Crawling every page would use up AniList's request limit.
     robots: { index: false, follow: false },
   };

@@ -38,11 +38,20 @@ export async function signIn(formData: FormData) {
   redirect(url ?? "/sign-in?error=unknown");
 }
 
-// The next two leave it to LeaveForm to load the home page.
+// The next three leave it to LeaveForm to load the home page.
 
 export async function signOut() {
   const auth = await requireAuth();
   await auth.api.signOut({ headers: auth.headers });
+}
+
+/** On every device, such as a lost phone or a computer that isn't theirs. */
+export async function signOutEverywhere() {
+  const auth = await requireAuth();
+  await auth.api
+    .revokeSessions({ headers: auth.headers })
+    .catch((error) => failTo("/account", error));
+  await auth.api.signOut({ headers: auth.headers }); // Clears the cookie here.
 }
 
 export async function deleteAccount() {

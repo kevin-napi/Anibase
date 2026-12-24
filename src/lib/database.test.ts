@@ -1910,6 +1910,27 @@ describe("with a database", NEEDS_DATABASE, () => {
     await friends.requestFriend("ann", "p3");
   });
 
+  test("a build notices migrations that weren't run", async () => {
+    const { missingMigrations } =
+      await import("../../scripts/check-database.mjs");
+    assert.deepEqual(await missingMigrations(pool), []);
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const { rowCount } = await client.query(
+        `delete from drizzle.__drizzle_migrations where created_at =
+           (select max(created_at) from drizzle.__drizzle_migrations)`,
+      );
+      assert.equal(rowCount, 1);
+      const missing = await missingMigrations(client);
+      assert.equal(missing.length, 1);
+      assert.match(missing[0], /^\d{4}_\w+$/);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+  });
+
   test("expired sign-ins and old counts are deleted", async () => {
     await signUp("ann");
     await pool.query(`

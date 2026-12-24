@@ -9,6 +9,7 @@ import {
   type FavoriteKind,
 } from "@/lib/profile";
 import { findFavorites, type FavoriteOption } from "@/lib/profile-actions";
+import { useOnLeave } from "./use-on-leave";
 
 const SMALL_BUTTON =
   "rounded-md border border-line px-3 py-1.5 text-sm font-semibold hover:border-accent hover:text-accent-ink disabled:opacity-40";
@@ -36,6 +37,7 @@ export function FavoritesPicker({ kind, saved, savedIds }: Props) {
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<FavoriteOption[]>([]);
   const [message, setMessage] = useState("");
+  useOnLeave(() => setMessage(""));
   const [isPending, startTransition] = useTransition();
   const list = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLInputElement>(null);

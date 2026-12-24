@@ -6,6 +6,7 @@ import {
   useActionState,
   useEffect,
   useRef,
+  useState,
   type FormEvent,
 } from "react";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@/lib/profile";
 import { updateProfile, type FavoriteOption } from "@/lib/profile-actions";
 import { FavoritesPicker } from "./favorites-picker";
+import { useOnLeave } from "./use-on-leave";
 
 const FIELD =
   "mt-1 block w-full rounded-md border border-line bg-panel px-3 py-2";
@@ -41,6 +43,9 @@ export function ProfileForm({
   const [state, action, isPending] = useActionState(updateProfile, {
     error: "",
   });
+  // Only what the last try said, and only until they leave the page.
+  const [old, setOld] = useState(state);
+  useOnLeave(() => setOld(state));
   const picture = pictureValue(profile?.picture ?? { from: "initial" });
 
   // Next.js looks for the part that a link points to before this has loaded.
@@ -174,7 +179,7 @@ export function ProfileForm({
         >
           {profile ? "Save profile" : "Create public profile"}
         </button>
-        <p role="alert">{state.error}</p>
+        <p role="alert">{state !== old && state.error}</p>
       </div>
       <p className="text-sm text-muted">
         Anyone can see your profile. We never show your email. If you use your

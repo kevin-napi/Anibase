@@ -2,10 +2,12 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { changeFriend } from "@/lib/friend-actions";
+import { useOnLeave } from "./use-on-leave";
 
 /** Adds someone by the username in their profile's address. */
 export function AddFriendForm() {
   const [message, setMessage] = useState("");
+  useOnLeave(() => setMessage(""));
   const [isPending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {

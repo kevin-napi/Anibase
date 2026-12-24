@@ -9,6 +9,7 @@ import { PersonSkeleton, PersonTicket } from "@/components/person-ticket";
 import { getCharacter } from "@/lib/anilist";
 import { humanize, parseId, plainDescription } from "@/lib/format";
 import type { CharacterDetail } from "@/lib/types";
+import { sharedAs } from "@/lib/share";
 
 type Props = PageProps<"/character/[id]">;
 
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: character.name,
     description: plainDescription(character.description).slice(0, 160),
-    openGraph: { images: character.image ?? undefined },
+    ...sharedAs(character.image),
   };
 }
 

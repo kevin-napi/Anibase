@@ -59,6 +59,44 @@ test("bad and reserved usernames are refused", () => {
   assert.ok("error" in parseProfile(form({})));
 });
 
+test("nobody can look like they run the site", () => {
+  for (const name of [
+    "Moderator",
+    "M0DERAT0R",
+    "Mod\u00e9rator",
+    "\u041coderator", // With a Cyrillic letter.
+    "m o d e r a t o r",
+    "\uff2doderator",
+    "Kevin (Mod)",
+    "Anistub Team",
+    "The_Admin",
+    "Site admin",
+    "Official",
+    "Staff",
+    "Support",
+  ]) {
+    assert.ok("error" in parseProfile(form({ handle: "spike", name })), name);
+  }
+  for (const name of [
+    "Badminton fan",
+    "Modest Mouse",
+    "Kmod",
+    "System of a Down",
+    "Support main",
+    "Commodore 64",
+    "Lil Nas",
+    "\u3072\u304b\u308a",
+    "\ud83d\ude00",
+    "",
+  ]) {
+    assert.ok(
+      !("error" in parseProfile(form({ handle: "spike", name }))),
+      name,
+    );
+  }
+  assert.ok("error" in parseProfile(form({ handle: "real_moderator" })));
+});
+
 test("text can't be too long or hide characters", () => {
   const parse = (values: Record<string, string>) =>
     parseProfile(form({ handle: "spike", ...values }));

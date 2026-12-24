@@ -56,6 +56,48 @@ const RESERVED = new Set([
   "support",
   "system",
 ]);
+/** These also not as one word of a name. The others can be innocent there. */
+const RESERVED_WORDS =
+  /^(admin|administrator|anibase|anistub|mod|moderator|official)s?$/;
+
+/** Letters and digits that pass for another letter. */
+const LOOKALIKES: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    a: "4@\u0430\u03b1",
+    c: "\u0441",
+    d: "\u0501",
+    e: "3\u0435",
+    i: "1!|l\u0456\u03b9\u0131",
+    m: "\u043c",
+    n: "\u0578",
+    o: "0\u043e\u03bf",
+    p: "\u0440",
+    r: "\u0433",
+    s: "5$\u0455",
+    t: "7\u0442\u03c4",
+    u: "\u03c5",
+    y: "\u0443",
+  }).flatMap(([letter, others]) => [...others].map((it) => [it, letter])),
+);
+
+/** How a name reads at a glance: "M0dérator" is "moderator". */
+const readAs = (name: string) =>
+  [...name.normalize("NFKD").toLowerCase()]
+    .map((letter) => LOOKALIKES[letter] ?? letter)
+    .join("")
+    .replace(/\p{M}/gu, "");
+
+const RESERVED_READ = new Set([...RESERVED].map(readAs));
+
+/** Whether a name could make people think that its owner runs the site. */
+export function looksOfficial(name: string): boolean {
+  const words = readAs(name).split(/[^\p{L}\p{N}]+/u);
+  return (
+    RESERVED_READ.has(words.join("")) ||
+    words.some((word) => RESERVED_WORDS.test(word)) ||
+    /anistub|moderator/.test(words.join(""))
+  );
+}
 
 /** A handle from a URL or form, or null if it can't be anyone's. */
 export function parseHandle(value: unknown): string | null {
@@ -125,12 +167,18 @@ export function parseProfile(form: FormData): ProfileInput | { error: string } {
         "Usernames need 3 to 20 characters: letters, numbers and underscores.",
     };
   }
-  if (RESERVED.has(handle)) return { error: "That username is reserved." };
+  if (looksOfficial(handle)) return { error: "That username is reserved." };
 
   const name = cleanText(form.get("name")).replace(/\s+/g, " ");
   const bio = cleanText(form.get("bio"));
   if ([...name].length > MAX_NAME) {
     return { error: `Keep your display name to ${MAX_NAME} characters.` };
+  }
+  if (looksOfficial(name)) {
+    return {
+      error:
+        "That display name could make people think you run Anistub. Pick another.",
+    };
   }
   if ([...bio].length > MAX_BIO) {
     return { error: `Keep your description to ${MAX_BIO} characters.` };

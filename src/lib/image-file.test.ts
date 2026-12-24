@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_IMAGE_BYTES, readImage } from "./image-file.ts";
+import { cleanGif, MAX_IMAGE_BYTES, readImage } from "./image-file.ts";
 
 const file = (hex: string) => {
   const bytes = new Uint8Array(64);
@@ -56,5 +56,38 @@ test("refuses JPEGs that hide their real size", () => {
   assert.equal(readImage(file(`ffd8 ${frame}`))?.width, 100);
   for (const marker of ["01", "d0", "d8", "ff"]) {
     assert.equal(readImage(file(`ffd8 ff${marker} 0004 0000 ${frame}`)), null);
+  }
+});
+
+test("GIFs lose what nobody sees, and still move", () => {
+  const text = (value: string) => [...Buffer.from(value, "latin1")];
+  const block = (value: string) => [value.length, ...text(value), 0];
+  const start = [...text("GIF89a"), 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 9, 9, 9];
+  const repeat = [0x21, 0xff, 11, ...text("NETSCAPE2.0"), 3, 1, 0, 0, 0];
+  const timing = [0x21, 0xf9, 4, 0, 10, 0, 0, 0];
+  const frame = [
+    ...[0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0x80, 1, 1, 1, 2, 2, 2],
+    ...[2, 2, 0x44, 1, 0],
+  ];
+  const seen = [...start, ...repeat, ...timing, ...frame];
+  const dirty = [
+    ...start,
+    ...[0x21, 0xfe, ...block("MY SECRET")],
+    ...repeat,
+    ...[0x21, 0xff, 11, ...text("XMP DataXMP"), ...block("MY SECRET")],
+    ...[0x21, 0xff, 11, ...text("NETSCAPE2.0"), ...block("MY SECRET")],
+    ...timing,
+    ...frame,
+    ...[0x3b, ...text("MY SECRET")],
+  ];
+  const clean = [...cleanGif(Uint8Array.from(dirty))];
+  assert.deepEqual(clean, [...seen, 0x3b]);
+  assert.deepEqual([...cleanGif(Uint8Array.from(clean))], clean);
+  // Cut off halfway, or broken: whatever is there still shows.
+  assert.deepEqual([...cleanGif(Uint8Array.from(seen))], [...seen, 0x3b]);
+  for (let length = 13; length < dirty.length; length++) {
+    const cut = cleanGif(Uint8Array.from(dirty.slice(0, length)));
+    assert.ok(cut.length <= length + 1);
+    assert.equal(readImage(cut)?.type ?? "image/gif", "image/gif");
   }
 });

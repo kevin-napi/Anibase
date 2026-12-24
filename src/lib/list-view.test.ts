@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listHref, pageNumbers, parseListView } from "./list-view.ts";
+import {
+  firstSection,
+  listHref,
+  pageNumbers,
+  parseListView,
+} from "./list-view.ts";
 
 test("a list opens on what's being watched, a search on everything", () => {
   assert.deepEqual(parseListView({}), {
@@ -14,6 +19,18 @@ test("a list opens on what's being watched, a search on everything", () => {
   assert.equal(
     parseListView({ q: "titan", status: "paused" }).status,
     "paused",
+  );
+});
+
+test("without a choice, a list opens where there's something", () => {
+  assert.equal(firstSection({ planning: 1, dropped: 2 }), "planning");
+  assert.equal(firstSection({ watching: 1, completed: 9 }), "watching");
+  assert.equal(firstSection({ watching: 0 }), "watching");
+  const view = parseListView({});
+  assert.equal(listHref({ ...view, status: undefined }), "/list");
+  assert.equal(
+    listHref({ ...view, kind: "manga", status: undefined }),
+    "/list?kind=manga",
   );
 });
 

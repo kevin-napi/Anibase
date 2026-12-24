@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useOnLeave } from "./use-on-leave";
 
 type Props<D extends string> = {
   decide: (decision: D) => Promise<{ error?: string }>;
@@ -13,6 +14,7 @@ export function DecisionButtons<D extends string>({
   choices,
 }: Props<D>) {
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
 
   function run(decision: D) {

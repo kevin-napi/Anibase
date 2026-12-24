@@ -14,6 +14,7 @@ import {
   deleteAccount,
   disconnectLogin,
   signOut,
+  signOutEverywhere,
 } from "@/lib/auth-actions";
 import { getBan } from "@/lib/ban-data";
 import { countRequests } from "@/lib/friend-data";
@@ -164,6 +165,17 @@ async function Account({
           );
         })}
       </ul>
+
+      <h2 className="mt-12 font-display text-2xl font-bold">
+        Signed in somewhere else?
+      </h2>
+      <p className="mt-2 text-muted">
+        Lost a phone, or used a computer that isn&apos;t yours? This signs you
+        out on every device, including this one.
+      </p>
+      <LeaveForm action={signOutEverywhere} className="mt-4">
+        <button className={BUTTON}>Sign out everywhere</button>
+      </LeaveForm>
 
       <details className="mt-12">
         <summary className="cursor-pointer text-muted hover:text-fg">

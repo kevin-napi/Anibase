@@ -3,12 +3,14 @@
 import { useState, useTransition } from "react";
 import { planToWatch } from "@/lib/list-actions";
 import { PLAN_LOOK } from "./plan-look";
+import { useOnLeave } from "./use-on-leave";
 
 type Props = { mediaId: number; title: string; isPlanned: boolean };
 
 /** Plans to watch an anime, or takes that back. */
 export function PlanButton({ mediaId, title, isPlanned }: Props) {
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
 
   function run() {

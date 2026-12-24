@@ -8,6 +8,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { sharedAs } from "@/lib/share";
 import "./globals.css";
 
 const heading = Bricolage_Grotesque({
@@ -19,6 +20,12 @@ const body = Figtree({ variable: "--font-body", subsets: ["latin"] });
 export const metadata: Metadata = {
   title: { default: "Anistub", template: "%s | Anistub" },
   description: "See what's airing, what's trending and what's coming next.",
+  // Pictures in shared links need a whole address. Without this, Next.js works
+  // it out from the host.
+  metadataBase: process.env.BETTER_AUTH_URL
+    ? new URL(process.env.BETTER_AUTH_URL)
+    : undefined,
+  ...sharedAs(),
 };
 
 /** Characters and voice actors are in the search box, to keep this short. */

@@ -264,6 +264,27 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.ok("id" in (await forum.uploadImage(upload(GIF))));
   });
 
+  test("an uploaded GIF is saved without its hidden text", async () => {
+    as("ann");
+    const secret = Buffer.concat([GIF, Buffer.from(";MY SECRET")]);
+    assert.ok("id" in (await forum.uploadImage(upload(secret))));
+    const [{ data, size }] = await query("select data, size from image");
+    assert.doesNotMatch(data.toString("latin1"), /SECRET/);
+    assert.equal(size, data.length);
+  });
+
+  test("signing out everywhere ends every session of that person", async () => {
+    await query(
+      `insert into session (id, user_id, token, expires_at)
+       values ('phone', 'ann', 'phone', now() + interval '1 day')`,
+    );
+    as("ann");
+    assert.equal((await auth.getCurrentUser())?.id, "ann");
+    await accounts.signOutEverywhere();
+    assert.equal(await count("session where user_id = 'ann'"), 0);
+    assert.equal(await count("session where user_id = 'bob'"), 1);
+  });
+
   test("a title is changed by whoever started the topic, or a moderator", async () => {
     as("bob");
     await newTopic();

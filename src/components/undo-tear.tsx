@@ -10,6 +10,7 @@ import {
 import { UNITS } from "@/lib/list";
 import { undoFinish } from "@/lib/list-actions";
 import type { MediaKind } from "@/lib/types";
+import { useOnLeave } from "./use-on-leave";
 
 type Tear = {
   kind: MediaKind;
@@ -32,6 +33,10 @@ export function UndoTear({ children }: { children: ReactNode }) {
   // Newest last, so several tears can be undone one after another.
   const [tears, setTears] = useState<Tear[]>([]);
   const [error, setError] = useState("");
+  useOnLeave(() => {
+    setTears([]);
+    setError("");
+  });
   const [isPending, startTransition] = useTransition();
   const last = tears.at(-1);
 

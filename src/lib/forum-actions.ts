@@ -35,7 +35,7 @@ import {
   updatePost,
 } from "./forum-data";
 import { saveImage } from "./image-data";
-import { readImage } from "./image-file";
+import { cleanGif, readImage } from "./image-file";
 import { getOwnProfile } from "./profile-data";
 import { isModerator } from "./report-data";
 import { isReportReason, type ReportReason } from "./review";
@@ -169,7 +169,9 @@ export async function uploadImage(
     const info = readImage(data);
     if (!info) return { error: "That isn't an image we can show." };
     await requireWriter(user);
-    return await saveImage(user.id, info, data);
+    const clean =
+      info.type === "image/gif" ? Buffer.from(cleanGif(data)) : data;
+    return await saveImage(user.id, info, clean);
   } catch (error) {
     if (error instanceof PostError) return { error: error.message };
     console.error("Could not save an image", error);

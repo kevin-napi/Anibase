@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { BAN_LENGTHS, MAX_BAN_REASON, type BanLength } from "@/lib/ban";
+import { useOnLeave } from "./use-on-leave";
 
 type Props = {
   ban: (length: BanLength, reason: string) => Promise<{ error?: string }>;
@@ -10,6 +11,7 @@ type Props = {
 
 export function BanForm({ ban, isBanned }: Props) {
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {

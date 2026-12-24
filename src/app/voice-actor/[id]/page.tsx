@@ -8,13 +8,19 @@ import { PersonSkeleton, PersonTicket } from "@/components/person-ticket";
 import { getVoiceActor } from "@/lib/anilist";
 import { displayTitle, parseId, plainDescription } from "@/lib/format";
 import type { VoiceActorDetail } from "@/lib/types";
+import { sharedAs } from "@/lib/share";
 
 type Props = PageProps<"/voice-actor/[id]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = parseId((await params).id);
   const actor = id && (await getVoiceActor(id).catch(() => null));
-  return { title: actor ? actor.name : "Voice actor" };
+  if (!actor) return { title: "Voice actor" };
+  return {
+    title: actor.name,
+    description: `The anime characters that ${actor.name} gives a voice.`,
+    ...sharedAs(actor.image),
+  };
 }
 
 export default function VoiceActorPage({ params }: Props) {

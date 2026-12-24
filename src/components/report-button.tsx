@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import { REASON_LABELS, REPORT_REASONS, type ReportReason } from "@/lib/review";
+import { useOnLeave } from "./use-on-leave";
 
 const QUIET = "text-sm text-muted underline hover:text-accent-ink";
 
@@ -23,6 +24,7 @@ export function ReportButton({
 }: Props) {
   const [step, setStep] = useState<"closed" | "open" | "sent">("closed");
   const [error, setError] = useState("");
+  useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
 
   function submit(event: FormEvent<HTMLFormElement>) {

@@ -1,4 +1,4 @@
-import { isListStatus, type ListStatus } from "./list.ts";
+import { isListStatus, LIST_STATUSES, type ListStatus } from "./list.ts";
 import type { MediaKind } from "./types.ts";
 
 export const LIST_SORTS = [
@@ -52,13 +52,26 @@ export function parseListView({
   };
 }
 
-export function listHref({ kind, status, sort, q, page }: ListView): string {
-  const params = new URLSearchParams({ status });
+/** Where a list opens: the first section with something in it. */
+export const firstSection = (
+  counts: Partial<Record<ListStatus, number>>,
+): ListStatus => LIST_STATUSES.find((status) => counts[status]) ?? "watching";
+
+/** Without a status, the page picks a section itself. */
+export function listHref({
+  kind,
+  status,
+  sort,
+  q,
+  page,
+}: Omit<ListView, "status"> & Partial<Pick<ListView, "status">>): string {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
   if (kind === "manga") params.set("kind", kind);
   if (sort !== "updated") params.set("sort", sort);
   if (q) params.set("q", q);
   if (page > 1) params.set("page", String(page));
-  return `/list?${params}`;
+  return params.size > 0 ? `/list?${params}` : "/list";
 }
 
 /** The first and last page and those around the current one: 1, 4, 5, 6, 9. */

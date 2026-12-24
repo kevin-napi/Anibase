@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { CharacterCard } from "@/components/character-card";
 import {
@@ -58,10 +58,23 @@ const RECENT = 12;
 const BEST_CARDS = 10;
 const REVIEWS = 5;
 
+/** Shared by the page and its title. */
+const loadProfile = cache(async (param: string) => {
+  const handle = parseHandle(param);
+  await connection();
+  return handle && getProfileByHandle(handle);
+});
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const handle = parseHandle((await params).handle);
+  const profile = await loadProfile((await params).handle).catch((error) => {
+    unstable_rethrow(error);
+    return null;
+  });
   return {
-    title: handle ? `@${handle}` : "Profile",
+    title: profile ? `${profile.name} (@${profile.handle})` : "Profile",
+    description: profile
+      ? profile.bio || `What ${profile.name} watches, reads and collects.`
+      : undefined,
     // People choose to share their page here, not to be found by search engines.
     robots: { index: false },
   };
@@ -93,9 +106,7 @@ async function orNull<T>(load: Promise<T>): Promise<T | null> {
 }
 
 async function ProfileDetails({ params }: Pick<Props, "params">) {
-  const handle = parseHandle((await params).handle);
-  await connection();
-  const profile = handle && (await getProfileByHandle(handle));
+  const profile = await loadProfile((await params).handle);
   if (!profile) notFound();
 
   const { userId, name, bio, favorites, showList, showCollection } = profile;
