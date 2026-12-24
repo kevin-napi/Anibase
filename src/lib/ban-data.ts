@@ -77,11 +77,12 @@ export async function getEveryLogin(
   db: Db | Tx,
   userId: string,
 ): Promise<string[]> {
+  // First, because a login is remembered before it's taken off.
+  const current = await getLogins(db, userId);
   const past = await db
     .select({ login: pastLogin.login })
     .from(pastLogin)
     .where(eq(pastLogin.userId, userId));
-  const current = await getLogins(db, userId);
   return [...new Set([...current, ...past.map(({ login }) => login)])];
 }
 
@@ -203,7 +204,8 @@ export async function getPerson(userId: string) {
  */
 export async function saveBan(userId: string, { reason, until }: Ban) {
   await changeBans(async (tx) => {
-    const { logins, bans } = await findBans(tx, userId);
+    const { bans } = await findBans(tx, userId);
+    const logins = await getEveryLogin(tx, userId);
     await replaceBans(tx, bans, { userId, reason, until, logins });
   });
 }

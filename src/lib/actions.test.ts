@@ -33,6 +33,8 @@ describe("server actions", NEEDS_DATABASE, () => {
   let keptData: typeof import("./kept-data");
   let imageRoute: typeof import("../app/api/images/[id]/route");
   let messagesRoute: typeof import("../app/api/messages/[id]/route");
+  let reviews: typeof import("./review-actions");
+  let friends: typeof import("./friend-actions");
 
   before(async () => {
     database = await createTestDatabase();
@@ -58,8 +60,10 @@ describe("server actions", NEEDS_DATABASE, () => {
     keptData = await import("./kept-data");
     imageRoute = await import("../app/api/images/[id]/route");
     messagesRoute = await import("../app/api/messages/[id]/route");
+    reviews = await import("./review-actions");
+    friends = await import("./friend-actions");
   });
-  after(() => database.drop());
+  after(() => database?.drop());
 
   const query = async (text: string, values: unknown[] = []) =>
     (await database.pool.query(text, values)).rows;
@@ -89,16 +93,22 @@ describe("server actions", NEEDS_DATABASE, () => {
     );
   }
 
-  /** Everything after this comes from their browser. Null is signed out. */
-  function as(id: string | null) {
+  /** What their browser sends along. */
+  function signedIn(id: string) {
     const token = `token-${id}`;
     const signature = createHmac("sha256", SECRET)
       .update(token)
       .digest("base64");
-    const cookie = `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
-    (globalThis as { testHeaders?: Headers }).testHeaders = new Headers(
-      id ? { cookie } : {},
-    );
+    return new Headers({
+      cookie: `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`,
+    });
+  }
+
+  /** Everything after this comes from their browser. Null is signed out. */
+  function as(id: string | null) {
+    (globalThis as { testHeaders?: Headers }).testHeaders = id
+      ? signedIn(id)
+      : new Headers();
   }
 
   beforeEach(async () => {
@@ -171,6 +181,176 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal(after.body, "");
   });
 
+  /** "refused: ..." or what else came of it. */
+  const errorOf = (result: object) =>
+    "error" in result ? String(result.error) : "";
+
+  test("someone who's banned can't do anything others would see", async () => {
+    as("bob");
+    await newTopic();
+    const [{ id: own, topic_id: topicId }] = await query("select * from post");
+    as("ann");
+    await newTopic();
+    const [{ id: theirs }] = await query(
+      "select id from post where user_id = 'ann'",
+    );
+    await query(
+      "insert into review (user_id, media_id, kind, body) values ('ann', 1, 'anime', 'x')",
+    );
+    await query(
+      "insert into list_entry (user_id, anime_id, status) values ('bob', 1, 'watching')",
+    );
+    standInForAniList();
+    as("mod");
+    assert.deepEqual(await bans.banPerson("bob", "week", "x"), {});
+    as("bob");
+    const poll = { question: "Best?", options: ["A", "B"] };
+    const tries = {
+      reply: () => forum.reply(topicId, post, []),
+      editPost: () => forum.editPost(own, post),
+      editTitle: () => forum.editTitle(topicId, "Other"),
+      uploadImage: () => forum.uploadImage(upload(GIF)),
+      createPoll: () => forum.createPoll(topicId, poll),
+      vote: () => forum.vote(topicId, 0),
+      rateEpisode: () => forum.rateEpisode(topicId, 5),
+      closePoll: () => forum.closePoll(topicId, true),
+      reportPost: () => forum.sendPostReport(theirs, "spam"),
+      postReview: () =>
+        reviews.postReview("anime", 1, {
+          body: "Long enough. ".repeat(20),
+          hasSpoilers: false,
+        }),
+      reportReview: () => reviews.sendReport("ann", 1, "spam"),
+      addFriend: () => friends.changeFriend("request", "ann"),
+    };
+    for (const [name, attempt] of Object.entries(tries)) {
+      assert.match(errorOf(await attempt()), /banned/i, name);
+    }
+    for (const table of ["post_report", "review_report", "friendship"]) {
+      assert.equal(await count(table), 0, table);
+    }
+  });
+
+  const GIF = Buffer.from(
+    "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+    "base64",
+  );
+  function upload(bytes: Buffer) {
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array(bytes)], "x.gif"));
+    return form;
+  }
+
+  test("only pictures can be uploaded", async () => {
+    as("ann");
+    const page = Buffer.from("<script>alert(1)</script>");
+    assert.ok(errorOf(await forum.uploadImage(upload(page))));
+    assert.equal(await count("image"), 0);
+    assert.ok("id" in (await forum.uploadImage(upload(GIF))));
+  });
+
+  test("a title is changed by whoever started the topic, or a moderator", async () => {
+    as("bob");
+    await newTopic();
+    const [{ id }] = await query("select id from topic");
+    const title = async () => (await query("select title from topic"))[0].title;
+    as("ann");
+    assert.ok(errorOf(await forum.editTitle(id, "Hacked")));
+    assert.equal(await title(), "Hello");
+    for (const person of ["bob", "mod"]) {
+      as(person);
+      await forum.editTitle(id, `By ${person}`);
+      assert.equal(await title(), `By ${person}`);
+    }
+  });
+
+  test("what moderators and writers decide really happens", async () => {
+    await query(
+      "insert into review (user_id, media_id, kind, body) values ('bob', 1, 'anime', 'x'), ('bob', 2, 'anime', 'x')",
+    );
+    await befriend();
+    const { id: messageId } = await messageData.insertMessage(
+      "bob",
+      "ann",
+      "Rude",
+      "key",
+    );
+    await messageData.reportMessage("ann", messageId, "abuse");
+    as("bob");
+    await newTopic();
+    const [{ id: postId }] = await query("select id from post");
+    await forumData.reportPost("ann", postId, "spam");
+    await forum.removeOwnPost(postId, "anime").catch(() => {});
+    assert.equal(await count("topic"), 0);
+    await reviews.removeReview(2);
+    assert.equal(await count("review"), 1);
+    await query(
+      "insert into list_entry (user_id, anime_id, status) values ('bob', 1, 'planning')",
+    );
+    await lists.removeFromList(1);
+    assert.equal(await count("list_entry"), 0);
+
+    as("mod");
+    const [{ id: keptId }] = await query("select id from kept_post");
+    // They still have their account, so this isn't how they're banned.
+    assert.ok(errorOf(await bans.banKeptPostWriter(keptId, "day", "x")));
+    await reports.decideOnReview("bob", 1, "remove");
+    assert.equal(await count("review where removed_at is not null"), 1);
+    await reports.finishKeptPost(keptId);
+    assert.equal(await count("kept_post"), 0);
+    as("bob");
+    await accounts.deleteAccount();
+    as("mod");
+    const [{ id: gone }] = await query(
+      "select message_id as id from kept_message",
+    );
+    assert.deepEqual(await bans.banMessageWriter(gone, "week", "x"), {});
+    assert.equal(await count("ban"), 1);
+  });
+
+  test("a message isn't sent as someone who signed in since", async () => {
+    await befriend();
+    const key = "k".repeat(20);
+    as("bob");
+    assert.ok(errorOf(await messages.sendMessage("ann", "bob", "Hi", key)));
+    assert.ok(errorOf(await messages.sendMessage("ann", "ann", "Hi", key)));
+    assert.equal(await count("message"), 0);
+    assert.ok("sent" in (await messages.sendMessage("bob", "ann", "Hi", key)));
+  });
+
+  test("reviews are for what's out, by people who started it", async () => {
+    standInForAniList();
+    const input = { body: "Long enough. ".repeat(20), hasSpoilers: false };
+    as("ann");
+    assert.match(errorOf(await reviews.postReview("anime", 1, input)), /start/);
+    await query(
+      "insert into list_entry (user_id, anime_id, status, progress) values ('ann', 1, 'watching', 1), ('ann', 404, 'watching', 1)",
+    );
+    assert.match(
+      errorOf(await reviews.postReview("anime", 404, input)),
+      /isn't out|not out|out yet/,
+    );
+    assert.equal(await count("review"), 0);
+    assert.deepEqual(await reviews.postReview("anime", 1, input), {});
+    assert.equal(await count("review"), 1);
+  });
+
+  test("nobody can point their picture at another address", async () => {
+    const answer = await auth.getAuth()!.handler(
+      new Request("http://localhost:3000/api/auth/update-user", {
+        method: "POST",
+        headers: {
+          ...Object.fromEntries(signedIn("ann")),
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+        },
+        body: JSON.stringify({ image: "https://x.test/track.png" }),
+      }),
+    );
+    assert.equal(answer.status, 404);
+    assert.equal(await count('"user" where image is not null'), 0);
+  });
+
   test("pictures of removed and deleted posts are for moderators", async () => {
     const [topic] = await query(
       "insert into topic (board, title, user_id) values ('anime', 'T', 'bob') returning id",
@@ -194,6 +374,15 @@ describe("server actions", NEEDS_DATABASE, () => {
           params: Promise.resolve({ id: image }),
         });
         const cache = answer.headers.get("cache-control") ?? "";
+        if (answer.status === 200) {
+          // Nothing in it can ever run as a page of ours.
+          assert.equal(answer.headers.get("content-type"), "image/gif");
+          assert.equal(answer.headers.get("x-content-type-options"), "nosniff");
+          assert.match(
+            answer.headers.get("content-security-policy") ?? "",
+            /sandbox/,
+          );
+        }
         seen.push(cache.startsWith("public") ? "public" : answer.status);
       }
       return seen;
@@ -202,6 +391,9 @@ describe("server actions", NEEDS_DATABASE, () => {
     await query("update post set removed_at = now()");
     assert.deepEqual(await inTurn(), [404, 404, 200]);
     await query("update post set removed_at = null");
+    await query("update topic set removed_at = now()");
+    assert.deepEqual(await inTurn(), [404, 404, 200]);
+    await query("update topic set removed_at = null");
     await forumData.reportPost("ann", id, "abuse");
     await forumData.deletePost("bob", id);
     assert.equal(await count("image"), 0);

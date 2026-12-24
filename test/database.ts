@@ -28,7 +28,15 @@ export async function createTestDatabase() {
     connectionString: url.href,
     application_name: "test",
   });
-  await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+  try {
+    await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
+  } catch (error) {
+    // Open connections would keep the tests from ever ending.
+    await pool.end();
+    await admin.query(`drop database ${name}`);
+    await admin.end();
+    throw error;
+  }
   return {
     pool,
     async drop() {

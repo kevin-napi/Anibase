@@ -52,7 +52,7 @@ describe("with a database", NEEDS_DATABASE, () => {
     profiles = await import("./profile-data");
   });
 
-  after(() => database.drop());
+  after(() => database?.drop());
 
   beforeEach(() =>
     pool.query(
@@ -101,6 +101,15 @@ describe("with a database", NEEDS_DATABASE, () => {
     until: new Date(Date.now() + days * DAY),
   });
   const reason = async (id: string) => (await bans.getBan(id))?.reason;
+
+  test("a ban knows of logins that were taken off before it", async () => {
+    await signUp("ann", "discord", "google");
+    await bans.rememberLogin("ann", "discord", "ann-discord");
+    await disconnect("ann", "discord");
+    await bans.saveBan("ann", forGood);
+    const { rows } = await pool.query("select logins from ban");
+    assert.equal(rows[0].logins.length, 2);
+  });
 
   test("a ban holds until it's over or lifted, for that person only", async () => {
     await signUp("ann", "discord-1");
@@ -1067,15 +1076,35 @@ describe("with a database", NEEDS_DATABASE, () => {
       assert.deepEqual((await all())[0].poll, ["Who's worst?", "Ann", "Cat"]);
     });
 
+    test("adding a poll counts as an edit", async () => {
+      const own = await forum.insertTopic("bob", "anime", "T", post("x"), null);
+      const [{ id }] = await forum.getPosts(own, 1);
+      await forum.reportPost("ann", id, "abuse");
+      await forum.addPoll("bob", own, {
+        question: "Rude?",
+        options: ["A", "B"],
+      });
+      await forum.reportPost("ann", id, "abuse");
+      const { rows } = await pool.query("select 1 from report_log");
+      assert.equal(rows.length, 2);
+      await forum.updatePost("bob", id, post("Nice"));
+      const seen = (await all()).map((item) => [item.body, item.poll.length]);
+      assert.deepEqual(seen, [
+        ["x", 0],
+        ["x", 3],
+      ]);
+    });
+
     test("a login that was taken off first is banned as well", async () => {
       await rude();
       await pool.query(
         "insert into account (id, user_id, provider_id, account_id) values ('spare', 'bob', 'google', 'spare')",
       );
-      await bans.rememberLogin("bob", "discord", "discord-bob");
-      await pool.query(
-        "delete from account where user_id = 'bob' and provider_id = 'discord'",
+      const { rows } = await pool.query(
+        "delete from account where user_id = 'bob' and id <> 'spare' returning provider_id, account_id",
       );
+      assert.equal(rows.length, 1);
+      await bans.rememberLogin("bob", rows[0].provider_id, rows[0].account_id);
       await leave("bob");
       const [{ id }] = await all();
       await kept.banPostWriter(id, forGood);
@@ -1144,23 +1173,135 @@ describe("with a database", NEEDS_DATABASE, () => {
     test("deleting waits for someone who reports it again", async () => {
       const id = await rude();
       await forum.decidePost(id, "keep");
-      const reporter = await pool.connect();
+      await forum.updatePost("bob", id, post("Rude again"));
+      await review("bob");
+      await reviews.reportReview("ann", "bob", 1, "spam");
+      await reviews.decide("bob", 1, "keep");
+      await pool.query("update review set updated_at = now()");
+      // Holds up the reports halfway, as another one of theirs would.
+      const other = await pool.connect();
       try {
-        await reporter.query("begin");
-        await reporter.query("select 1 from post where id = $1 for key share", [
-          id,
-        ]);
-        const deleting = forum.deletePost("bob", id);
-        await setTimeout(200);
-        await reporter.query(
-          "update post_report set resolved_at = null where post_id = $1",
-          [id],
+        await other.query("begin");
+        await other.query(
+          "select pg_advisory_xact_lock(hashtextextended('ann', 0))",
         );
-        await reporter.query("commit");
-        await deleting;
+        const reporting = [
+          forum.reportPost("ann", id, "abuse"),
+          reviews.reportReview("ann", "bob", 1, "abuse"),
+        ];
+        await setTimeout(200);
+        const deleting = [
+          forum.deletePost("bob", id),
+          reviewData.deleteReview("bob", 1),
+        ];
+        await setTimeout(200);
+        await other.query("commit");
+        await Promise.all([...reporting, ...deleting]);
       } finally {
-        reporter.release();
+        other.release();
       }
+      assert.equal((await all()).length, 2);
+    });
+
+    test("others' reported posts stay when someone leaves", async () => {
+      await rude();
+      const other = await forum.insertReply("cat", topic, post("Cat"), []);
+      await forum.reportPost("ann", other, "spam");
+      await leave("bob");
+      assert.equal((await all()).length, 1);
+      assert.equal(await forum.countReportedPosts(), 1);
+    });
+
+    test("deleting one leaves the other", async () => {
+      const first = await rude();
+      await rude();
+      await forum.deletePost("bob", first);
+      assert.equal((await all()).length, 1);
+      assert.equal(await forum.countReportedPosts(), 1);
+    });
+
+    test("deleting a review touches no other", async () => {
+      for (const [who, media] of [
+        ["bob", 1],
+        ["bob", 2],
+        ["cat", 1],
+      ] as const) {
+        await review(who, media);
+        await reviews.reportReview("ann", who, media, "spam");
+      }
+      await reviewData.deleteReview("bob", 1);
+      assert.equal((await all()).length, 1);
+      const { rows } = await pool.query(
+        "select user_id, media_id from review order by 1, 2",
+      );
+      assert.deepEqual(
+        rows.map((r) => `${r.user_id} ${r.media_id}`),
+        ["bob 2", "cat 1"],
+      );
+    });
+
+    test("a removed review stays", async () => {
+      await review("bob");
+      await reviews.decide("bob", 1, "remove");
+      await reviewData.deleteReview("bob", 1);
+      assert.equal(
+        await reviewData.saveReview("bob", "anime", 1, {
+          body: "Bad",
+          hasSpoilers: false,
+        }),
+        false,
+      );
+      assert.equal((await reviewData.getOwnReview("bob", 1))?.isRemoved, true);
+    });
+
+    test("two kept posts don't mix", async () => {
+      const ids = [];
+      for (const who of ["bob", "cat"]) {
+        const image = await picture(who, who === "bob" ? 3 : 4);
+        const id = await forum.insertReply(
+          who,
+          topic,
+          { body: who, images: [image] },
+          [],
+        );
+        await forum.reportPost("ann", id, "spam");
+        ids.push(image);
+      }
+      await pool.query(
+        "update post_report set created_at = now() - interval '1 day' where post_id = (select id from post where body = 'cat')",
+      );
+      await leave("bob");
+      await leave("cat");
+      const items = await all();
+      assert.deepEqual(
+        items.map((i) => [i.name, i.body, i.images.map((x) => x.id)]),
+        [
+          ["cat", "cat", [ids[1]]],
+          ["bob", "bob", [ids[0]]],
+        ],
+      );
+      assert.equal((await kept.getKeptImage(ids[1]))?.data.length, 4);
+      assert.equal((await kept.getKeptPost(items[0].id))?.name, "cat");
+      await kept.banPostWriter(items[0].id, forGood);
+      await signUp("cat2", "discord-cat");
+      await signUp("bob2", "discord-bob");
+      assert.equal(await reason("cat2"), "For good");
+      assert.equal(await reason("bob2"), undefined);
+      await kept.forgetKeptPost(items[1].id);
+      assert.equal((await all()).length, 1);
+    });
+
+    test("a deleted topic is gone", async () => {
+      const id = (await forum.getPosts(topic, 1))[0].id;
+      assert.equal(await forum.deletePost("ann", id), true);
+      assert.equal((await pool.query("select 1 from topic")).rowCount, 0);
+    });
+
+    test("a failed deletion shows no review twice", async () => {
+      await review("bob");
+      await reviews.reportReview("ann", "bob", 1, "spam");
+      await kept.keepReportedPosts("bob");
+      await kept.keepReportedPosts("bob");
       assert.equal((await all()).length, 1);
     });
 

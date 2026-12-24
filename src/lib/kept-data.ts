@@ -71,6 +71,7 @@ async function copyImages(
   );
   const size = sum(keptImage.size).mapWith(Number);
   const [total] = await tx.select({ size }).from(keptImage);
+  const logins = await getEveryLogin(tx, userId);
   const [own] = await tx
     .select({ size })
     .from(keptImage)
@@ -78,7 +79,7 @@ async function copyImages(
     .where(
       or(
         eq(keptPost.userId, userId),
-        arrayOverlaps(keptPost.logins, await getEveryLogin(tx, userId)),
+        logins.length > 0 ? arrayOverlaps(keptPost.logins, logins) : undefined,
       ),
     );
   const [added] = await tx

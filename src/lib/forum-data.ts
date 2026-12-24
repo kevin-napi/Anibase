@@ -930,6 +930,23 @@ export async function getPoll(
 const isOwnTopic = (userId: string, topicId: number) =>
   and(eq(topic.id, topicId), eq(topic.userId, userId), isNull(topic.removedAt));
 
+const isOpeningOf = (topicId: number) =>
+  and(eq(post.topicId, topicId), eq(post.isOpening, true));
+
+/** Before the topic, because moderators' decisions lock them in that order. */
+async function lockOpening(tx: Tx, topicId: number) {
+  const [opening] = await tx
+    .select({ id: post.id })
+    .from(post)
+    .where(isOpeningOf(topicId))
+    .for("update");
+  return opening?.id;
+}
+
+/** A new title or poll counts as an edit, so it can be reported again. */
+const markEdited = (tx: Tx, topicId: number) =>
+  tx.update(post).set({ editedAt: new Date() }).where(isOpeningOf(topicId));
+
 /** Adds a poll to someone's own topic that has none yet. */
 export async function addPoll(
   userId: string,
@@ -937,6 +954,7 @@ export async function addPoll(
   input: PollInput,
 ) {
   await requireDb().transaction(async (tx) => {
+    const openingId = await lockOpening(tx, topicId);
     const [own] = await tx
       .select({ id: topic.id })
       .from(topic)
@@ -948,7 +966,9 @@ export async function addPoll(
       .from(poll)
       .where(eq(poll.topicId, topicId));
     if (existing) throw new PostError("This topic already has a poll.");
+    if (openingId) await keepEditedPost(tx, userId, openingId);
     await insertPoll(tx, topicId, input);
+    await markEdited(tx, topicId);
   });
 }
 
@@ -998,13 +1018,8 @@ export async function renameTopic(
   isStaff: boolean,
 ) {
   await requireDb().transaction(async (tx) => {
-    // First, because moderators' decisions lock the post before the topic.
-    const [opening] = await tx
-      .select({ id: post.id })
-      .from(post)
-      .where(and(eq(post.topicId, topicId), eq(post.isOpening, true)))
-      .for("update");
-    if (opening && !isStaff) await keepEditedPost(tx, userId, opening.id);
+    const openingId = await lockOpening(tx, topicId);
+    if (openingId && !isStaff) await keepEditedPost(tx, userId, openingId);
     const renamed = await tx
       .update(topic)
       .set({ title })
@@ -1017,12 +1032,7 @@ export async function renameTopic(
     if (renamed.length === 0) {
       throw new PostError("This title can't be changed any more.");
     }
-    if (isStaff) return;
-    // A new title counts as an edit, so it can be reported again.
-    await tx
-      .update(post)
-      .set({ editedAt: new Date() })
-      .where(and(eq(post.topicId, topicId), eq(post.isOpening, true)));
+    if (!isStaff) await markEdited(tx, topicId);
   });
 }
 

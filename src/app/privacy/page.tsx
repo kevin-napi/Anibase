@@ -46,7 +46,9 @@ export default function PrivacyPage() {
           <li>
             <b>From Discord or Google when you sign in:</b> your name, email
             address, picture, and the id of your account there. We never see
-            your password, and we don&apos;t keep access to that account.
+            your password, and we don&apos;t keep access to that account. If you
+            disconnect one, we keep a scrambled code of it until you delete your
+            account, so that nobody gets around a ban that way.
           </li>
           <li>
             <b>When you sign in:</b> your IP address and which browser you use.

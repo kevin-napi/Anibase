@@ -81,8 +81,8 @@ export const account = pgTable(
 
 /**
  * Logins someone took off their account, scrambled: see loginKey in
- * lib/ban-data.ts. Only for what's kept when a reported person leaves, so that
- * taking off a login first doesn't get them out of a ban.
+ * lib/ban-data.ts. For bans, and for what's kept when a reported person leaves,
+ * so that taking off a login first doesn't get them out of a ban.
  */
 export const pastLogin = pgTable(
   "past_login",
@@ -553,7 +553,7 @@ export const postLog = pgTable(
 
 /**
  * When someone reported something, for the limit on that. What they reported
- * can be deleted, along with the report. Rows only stay for a day.
+ * can be deleted, along with the report. Old rows go with someone's next report.
  */
 export const reportLog = pgTable(
   "report_log",
