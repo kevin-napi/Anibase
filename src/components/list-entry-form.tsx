@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useState, useTransition, type FormEvent } from "react";
 import {
   LIST_STATUSES,
   MAX_SCORE,
@@ -29,6 +29,7 @@ type Props = {
   unreleased: boolean;
 };
 
+const NOTHING = { text: "", isError: false };
 const FIELD =
   "mt-1 block h-11 w-full rounded-md border border-line bg-page px-3 text-base text-fg";
 const BUTTON =
@@ -44,7 +45,7 @@ export function ListEntryForm({
   const { unit, done } = UNITS[kind];
   const [entry, setEntry] = useState(saved ?? NEW_ENTRY);
   const [before, setBefore] = useState(entry);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(NOTHING);
   const [isPending, startTransition] = useTransition();
 
   // Next.js can show an older copy of this page first, and saving that would
@@ -55,9 +56,13 @@ export function ListEntryForm({
     setEntry(mergeEntry(before, entry, now));
   }
 
+  // The page stays around, hidden, while people visit others. What it said may
+  // not be true any more when they come back.
+  useEffect(() => () => setMessage(NOTHING), []);
+
   function change(values: Partial<ListEntry>) {
     setEntry({ ...entry, ...values });
-    setMessage("");
+    setMessage(NOTHING);
   }
 
   function changeStatus(status: ListStatus) {
@@ -71,10 +76,11 @@ export function ListEntryForm({
         error: "We couldn't reach Anistub. Check your connection.",
       }));
       if ("error" in result) {
-        setMessage(result.error);
+        setMessage({ text: result.error, isError: true });
       } else {
-        setEntry(result.entry ?? NEW_ENTRY);
-        setMessage(success);
+        // Keeps what was changed while this was saving.
+        setEntry((form) => mergeEntry(entry, form, result.entry ?? NEW_ENTRY));
+        setMessage({ text: success, isError: false });
       }
     });
   }
@@ -99,7 +105,8 @@ export function ListEntryForm({
         </button>
       )}
       <p role="status" className="text-sm not-empty:pt-3">
-        {message}
+        {/* Not next to changes that aren't saved yet. */}
+        {(message.isError || isSameEntry(entry, now)) && message.text}
       </p>
     </div>
   );
