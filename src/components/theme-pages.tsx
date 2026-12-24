@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { getOtherThemes, getTheme, MAX_THEME_PAGE } from "@/lib/anilist";
 import { browseHref } from "@/lib/browse";
 import { scoreSummary } from "@/lib/format";
@@ -19,7 +19,7 @@ import {
 } from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
 import { AnimeCard, CARD_GRID } from "./anime-card";
-import { PageNumber } from "./page-links";
+import { PageSign } from "./page-links";
 
 const WIDTH = "mx-auto max-w-7xl px-4 pt-8 sm:px-6";
 const LINK = "font-semibold underline hover:text-accent-ink";
@@ -279,36 +279,14 @@ async function Results({ kind, theme, fit, page }: ResultsProps) {
             : `There's no ${kind} with this theme yet.`}
         </p>
       )}
-      {(page > 1 || hasNextPage) && (
-        <nav
-          aria-label="Pages"
-          className="mt-10 flex items-center justify-center gap-6"
-        >
-          {page > 1 && (
-            <PageLink href={themeHref(kind, theme.slug, page - 1)}>
-              Previous
-            </PageLink>
-          )}
-          <PageNumber page={page} isLast={!hasNextPage && results.length > 0} />
-          {hasNextPage && (
-            <PageLink href={themeHref(kind, theme.slug, page + 1)}>
-              Next
-            </PageLink>
-          )}
-        </nav>
-      )}
+      <div className="mt-10">
+        <PageSign
+          page={page}
+          previous={page > 1 && themeHref(kind, theme.slug, page - 1)}
+          next={hasNextPage && themeHref(kind, theme.slug, page + 1)}
+        />
+      </div>
     </section>
-  );
-}
-
-function PageLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink"
-    >
-      {children}
-    </Link>
   );
 }
 

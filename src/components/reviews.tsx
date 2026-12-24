@@ -17,6 +17,7 @@ import { ModeratorBadge } from "./moderator-badge";
 import { ReportButton } from "./report-button";
 import { ReviewForm } from "./review-form";
 import { ReviewTicket } from "./review-ticket";
+import { PageSign } from "./page-links";
 
 const PAGE_SIZE = 5;
 
@@ -160,26 +161,17 @@ export async function Reviews({ kind, media, searchParams }: Props) {
         </ul>
       )}
 
-      {lastPage > 1 && (
-        <nav
-          aria-label="Review pages"
-          className="mt-6 flex items-center justify-center gap-6"
-        >
-          {page > 1 && (
-            <Link className="underline" href={href(page - 1)}>
-              Newer
-            </Link>
-          )}
-          <span className="text-muted">
-            Page {page} of {lastPage}
-          </span>
-          {page < lastPage && (
-            <Link className="underline" href={href(page + 1)}>
-              Older
-            </Link>
-          )}
-        </nav>
-      )}
+      <div className="mt-6">
+        <PageSign
+          page={page}
+          previous={page > 1 && href(page - 1)}
+          next={page < lastPage && href(page + 1)}
+          lastPage={lastPage}
+          previousName="Newer"
+          nextName="Older"
+          label="Review pages"
+        />
+      </div>
     </section>
   );
 }

@@ -19,6 +19,7 @@ import { NO_PROFILE } from "@/lib/forum";
 import { similarity, type Overlap } from "@/lib/friends";
 import { countUnreadFriends } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
+import { PageSign } from "@/components/page-links";
 
 export const metadata: Metadata = { title: "Friends" };
 
@@ -136,26 +137,15 @@ async function Friends({
           your anime taste is.
         </p>
       )}
-      {lastPage > 1 && (
-        <nav
-          aria-label="Friend pages"
-          className="mt-6 flex items-center justify-center gap-6"
-        >
-          {page > 1 && (
-            <Link className="underline" href={`/friends?page=${page - 1}`}>
-              Previous
-            </Link>
-          )}
-          <span className="text-muted">
-            Page {page} of {lastPage}
-          </span>
-          {page < lastPage && (
-            <Link className="underline" href={`/friends?page=${page + 1}`}>
-              Next
-            </Link>
-          )}
-        </nav>
-      )}
+      <div className="mt-6">
+        <PageSign
+          page={page}
+          previous={page > 1 && `/friends?page=${page - 1}`}
+          next={page < lastPage && `/friends?page=${page + 1}`}
+          lastPage={lastPage}
+          label="Friend pages"
+        />
+      </div>
       {section("Waiting for an answer", sent)}
       {blocked.length > 0 && (
         <section className="mt-12">

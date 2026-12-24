@@ -27,6 +27,7 @@ import {
   getStreak,
   hasOpenedBox,
 } from "@/lib/loot-data";
+import { PageSign } from "@/components/page-links";
 
 export const metadata: Metadata = { title: "Daily box" };
 
@@ -135,26 +136,14 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
             ))}
           </ul>
         )}
-        {lastPage > 1 && (
-          <nav
-            aria-label="Pages"
-            className="mt-8 flex items-center justify-center gap-6"
-          >
-            {page > 1 && (
-              <Link className="underline" href={`/box?page=${page - 1}`}>
-                Previous
-              </Link>
-            )}
-            <span className="text-muted">
-              Page {page} of {lastPage}
-            </span>
-            {page < lastPage && (
-              <Link className="underline" href={`/box?page=${page + 1}`}>
-                Next
-              </Link>
-            )}
-          </nav>
-        )}
+        <div className="mt-8">
+          <PageSign
+            page={page}
+            previous={page > 1 && `/box?page=${page - 1}`}
+            next={page < lastPage && `/box?page=${page + 1}`}
+            lastPage={lastPage}
+          />
+        </div>
       </section>
     </>
   );

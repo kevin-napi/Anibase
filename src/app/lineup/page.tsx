@@ -16,6 +16,7 @@ import {
 } from "@/lib/loot";
 import { getFoundCharacters } from "@/lib/loot-data";
 import type { Title } from "@/lib/types";
+import { PageSign } from "@/components/page-links";
 
 export const metadata: Metadata = {
   title: "The lineup",
@@ -93,32 +94,14 @@ async function Lineup({ searchParams }: Props) {
       >
         <Characters rarity={rarity} rankPage={rankPage} showAll={showAll} />
       </Suspense>
-      {pages > 1 && (
-        <nav
-          aria-label="Pages"
-          className="mt-8 flex items-center justify-center gap-6"
-        >
-          {page > 1 && (
-            <Link
-              className="underline"
-              href={lineupHref(rarity, page - 1, showAll)}
-            >
-              Previous
-            </Link>
-          )}
-          <span className="text-muted">
-            Page {page} of {pages}
-          </span>
-          {page < pages && (
-            <Link
-              className="underline"
-              href={lineupHref(rarity, page + 1, showAll)}
-            >
-              Next
-            </Link>
-          )}
-        </nav>
-      )}
+      <div className="mt-8">
+        <PageSign
+          page={page}
+          previous={page > 1 && lineupHref(rarity, page - 1, showAll)}
+          next={page < pages && lineupHref(rarity, page + 1, showAll)}
+          lastPage={pages}
+        />
+      </div>
       <p className="mt-10 max-w-prose text-sm text-muted">
         Balcony and Standing Room are everyone else in anime and manga, far too
         many to list here.

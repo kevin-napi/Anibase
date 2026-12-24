@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { MAX_PEOPLE_PAGE, type PeopleResults } from "@/lib/anilist";
 import type { Person } from "@/lib/types";
-import { PageNumber } from "./page-links";
+import { PageSign } from "./page-links";
 
 const GRID = "grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6";
 
@@ -101,24 +101,13 @@ async function Results({
           ))}
         </ul>
       )}
-      {(page > 1 || hasNextPage) && (
-        <nav
-          aria-label="Pages"
-          className="mt-10 flex items-center justify-center gap-6"
-        >
-          {page > 1 && (
-            <Link className="underline" href={pageHref(page - 1)}>
-              Previous
-            </Link>
-          )}
-          <PageNumber page={page} isLast={!hasNextPage && people.length > 0} />
-          {hasNextPage && (
-            <Link className="underline" href={pageHref(page + 1)}>
-              Next
-            </Link>
-          )}
-        </nav>
-      )}
+      <div className="mt-10">
+        <PageSign
+          page={page}
+          previous={page > 1 && pageHref(page - 1)}
+          next={hasNextPage && pageHref(page + 1)}
+        />
+      </div>
     </section>
   );
 }

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
@@ -9,7 +8,7 @@ import { getCompany, MAX_PEOPLE_PAGE } from "@/lib/anilist";
 import { parseId, scoreSummary } from "@/lib/format";
 import { favouritesStub } from "@/lib/ticket";
 import type { CompanyDetail } from "@/lib/types";
-import { PageNumber } from "@/components/page-links";
+import { PageSign } from "@/components/page-links";
 
 type Props = PageProps<"/company/[id]">;
 
@@ -112,30 +111,13 @@ async function Company({ params, searchParams }: Props) {
         )}
       </section>
 
-      {(page > 1 || hasNextPage) && (
-        <nav
-          aria-label="Pages"
-          className="mt-10 flex items-center justify-center gap-6"
-        >
-          {page > 1 && (
-            <Link
-              className="underline"
-              href={`/company/${id}?page=${page - 1}`}
-            >
-              Previous
-            </Link>
-          )}
-          <PageNumber page={page} isLast={!hasNextPage && anime.length > 0} />
-          {hasNextPage && (
-            <Link
-              className="underline"
-              href={`/company/${id}?page=${page + 1}`}
-            >
-              Next
-            </Link>
-          )}
-        </nav>
-      )}
+      <div className="mt-10">
+        <PageSign
+          page={page}
+          previous={page > 1 && `/company/${id}?page=${page - 1}`}
+          next={hasNextPage && `/company/${id}?page=${page + 1}`}
+        />
+      </div>
     </article>
   );
 }

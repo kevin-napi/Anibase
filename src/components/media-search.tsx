@@ -18,7 +18,7 @@ import {
   type SearchFilters,
 } from "@/lib/search";
 import type { MediaKind } from "@/lib/types";
-import { PageNumber } from "./page-links";
+import { PageSign } from "./page-links";
 
 const SORT_LABELS: Record<SearchFilters["sort"], string> = {
   popular: "Most popular",
@@ -189,47 +189,20 @@ async function Results({ kind, filters }: FilterProps) {
           ))}
         </div>
       )}
-      {(filters.page > 1 || hasNextPage) && (
-        <nav
-          aria-label="Pages"
-          className="mt-10 flex items-center justify-center gap-6"
-        >
-          {filters.page > 1 && (
-            <PageLink kind={kind} filters={filters} page={filters.page - 1}>
-              Previous
-            </PageLink>
-          )}
-          <PageNumber
-            page={filters.page}
-            isLast={!hasNextPage && results.length > 0}
-          />
-          {hasNextPage && (
-            <PageLink kind={kind} filters={filters} page={filters.page + 1}>
-              Next
-            </PageLink>
-          )}
-        </nav>
-      )}
+      <div className="mt-10">
+        <PageSign
+          page={filters.page}
+          previous={
+            filters.page > 1 &&
+            searchHref({ ...filters, page: filters.page - 1 }, kind)
+          }
+          next={
+            hasNextPage &&
+            searchHref({ ...filters, page: filters.page + 1 }, kind)
+          }
+        />
+      </div>
     </section>
-  );
-}
-
-function PageLink({
-  kind,
-  filters,
-  page,
-  children,
-}: FilterProps & {
-  page: number;
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      href={searchHref({ ...filters, page }, kind)}
-      className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink"
-    >
-      {children}
-    </Link>
   );
 }
 
