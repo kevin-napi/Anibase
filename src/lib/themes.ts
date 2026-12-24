@@ -321,7 +321,8 @@ export const toThemes = (tags: Tag[]): Theme[] =>
     .map(({ name, description }) => ({
       slug: tagSlug(name),
       name,
-      about: description ?? "",
+      // Ours have no full stop either.
+      about: description?.trim().replace(/\.$/, "") ?? "",
       tag: name,
     }));
 

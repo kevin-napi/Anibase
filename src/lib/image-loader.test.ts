@@ -29,3 +29,8 @@ test("other pictures stay as they are", () => {
   const src = "https://cdn.discordapp.com/cover/large/1.png";
   assert.equal(imageLoader({ src, width: 100 }), src);
 });
+
+test("copies of pictures can't be made at /_next/image", async () => {
+  const { default: config } = await import("../../next.config.ts");
+  assert.equal(config.images?.loader, "custom");
+});

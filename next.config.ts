@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { OLD_SEARCHES } from "./src/lib/search";
+import { OLD_SEARCHES } from "./src/lib/search.ts";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

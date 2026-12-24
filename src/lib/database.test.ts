@@ -1942,8 +1942,7 @@ describe("with a database", NEEDS_DATABASE, () => {
       );
       return "error" in saved ? saved.error : "ok";
     };
-    await signUp("old");
-    await signUp("new");
+    for (const id of ["ann", "old", "new"]) await signUp(id);
     const join = () =>
       pool.query("update \"user\" set created_at = now() where id <> 'old'");
     await join();
@@ -1958,10 +1957,32 @@ describe("with a database", NEEDS_DATABASE, () => {
     ]);
     assert.match(await upload("many", 2 * MB), /no room/);
     assert.equal(await upload("old", 2 * MB), "ok");
-    // Unless what's in the way was never sent, an hour later.
-    await pool.query(
-      "update image set created_at = now() - interval '61 minutes' where user_id = 'new'",
+    // Unless what's in the way was never sent, an hour later. Pictures in a
+    // post stay, and so do those of others, who have room.
+    const topicId = await forum.insertTopic(
+      "ann",
+      "anime",
+      "T",
+      post("Hi"),
+      null,
     );
+    const [{ id: postId }] = await forum.getPosts(topicId, 1);
+    const [sent, waiting] = ["sent", "waiting"];
+    await pool.query(
+      `insert into image (id, user_id, post_id, type, width, height, size, data, created_at)
+       values ($1, 'new', $3, 'image/gif', 1, 1, 1, '', now() - interval '2 days'),
+              ($2, 'old', null, 'image/gif', 1, 1, 1, '', now() - interval '2 hours')`,
+      [sent, waiting, postId],
+    );
+    await pool.query(
+      "update image set created_at = now() - interval '61 minutes' where user_id = 'new' and post_id is null",
+    );
+    // Their own count as well: this works the first time.
+    assert.equal(await upload("new", 2 * MB), "ok");
+    const left = await pool.query(
+      "select id from image where size = 1 order by 1",
+    );
+    assert.deepEqual(left.rows, [{ id: sent }, { id: waiting }]);
     assert.equal(await upload("many", 2 * MB), "ok");
     // After a week they're like everyone else.
     await pool.query(

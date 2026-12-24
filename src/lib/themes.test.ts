@@ -73,7 +73,7 @@ test("other tags have a page, but not those that give a story away", () => {
       tag("Lewd", { isAdult: true }),
       tag("Twist", { isGeneralSpoiler: true }),
     ]),
-    [{ slug: "elf", name: "Elf", about: "Has elves.", tag: "Elf" }],
+    [{ slug: "elf", name: "Elf", about: "Has elves", tag: "Elf" }],
   );
 });
 

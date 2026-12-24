@@ -115,7 +115,9 @@ export async function themeMetadata({
   const { name, about } = found.theme;
   return {
     title: `${name} ${kind}`,
-    description: `${about}. The most popular ${kind} about this theme.`,
+    description: [about, `The most popular ${kind} about this theme.`]
+      .filter(Boolean)
+      .join(". "),
   };
 }
 

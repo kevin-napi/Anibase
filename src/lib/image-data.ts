@@ -1,6 +1,16 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, count, eq, gt, inArray, isNull, lt, sql, sum } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { getDb } from "@/db";
 import { image, post, topic, user } from "@/db/schema";
 import type { ImageInfo } from "./image-file";
@@ -26,6 +36,23 @@ const NEWCOMER_DAYS = 7;
 const MAX_NEWCOMER_BYTES = 10 * 1024 * 1024;
 const MAX_NEWCOMERS_BYTES = 100 * 1024 * 1024;
 
+/**
+ * Deletes pictures whose posts were never sent. Skips those that are being
+ * added to a post right now.
+ */
+async function deleteUnsent(
+  db: Pick<ReturnType<typeof requireDb>, "select" | "delete">,
+  before: Date,
+  condition?: SQL,
+) {
+  const unsent = db
+    .select({ id: image.id })
+    .from(image)
+    .where(and(isNull(image.postId), lt(image.createdAt, before), condition))
+    .for("update", { skipLocked: true });
+  await db.delete(image).where(inArray(image.id, unsent));
+}
+
 /** Keeps an uploaded picture until its post is sent. */
 export async function saveImage(
   userId: string,
@@ -34,73 +61,73 @@ export async function saveImage(
 ): Promise<{ id: string } | { error: string }> {
   const db = requireDb();
   const dayAgo = new Date(Date.now() - DAY);
-  // Pictures of posts that were never sent.
-  await db
-    .delete(image)
-    .where(and(isNull(image.postId), lt(image.createdAt, dayAgo)));
+  await deleteUnsent(db, dayAgo);
   return db.transaction(async (tx) => {
     // One upload at a time per person, so the limits can't be raced past.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`,
     );
-    const size = sum(image.size).mapWith(Number);
-    const [own] = await tx
-      .select({
-        size,
-        recent: count(sql`case when ${gt(image.createdAt, dayAgo)} then 1 end`),
-      })
+    // Before anything is deleted, or that would make room for more in a day.
+    const [{ recent }] = await tx
+      .select({ recent: count() })
       .from(image)
-      .where(eq(image.userId, userId));
+      .where(and(eq(image.userId, userId), gt(image.createdAt, dayAgo)));
     const weekAgo = new Date(Date.now() - NEWCOMER_DAYS * DAY);
     const isNew = gt(user.createdAt, weekAgo);
     const [newcomer] = await tx
       .select({ id: user.id })
       .from(user)
       .where(and(eq(user.id, userId), isNew));
-    const isFull = async () => {
-      const [all] = await tx
+    const measure = async () => {
+      const sumOf = (condition: SQL) =>
+        sql`coalesce(sum(${image.size}) filter (where ${condition}), 0)`.mapWith(
+          Number,
+        );
+      const [used] = await tx
         .select({
-          size,
-          ofNewcomers: sql`sum(${image.size}) filter (where ${isNew})`.mapWith(
-            Number,
-          ),
+          total: sumOf(sql`true`),
+          newcomers: sumOf(isNew),
+          own: sumOf(eq(image.userId, userId)),
         })
         .from(image)
         .leftJoin(user, eq(user.id, image.userId));
-      return (
-        (all.size ?? 0) + data.length > MAX_TOTAL_BYTES ||
-        (newcomer !== undefined &&
-          (all.ofNewcomers ?? 0) + data.length > MAX_NEWCOMERS_BYTES)
-      );
+      return {
+        isFull: used.total + data.length > MAX_TOTAL_BYTES,
+        isFullForNewcomers:
+          newcomer !== undefined &&
+          used.newcomers + data.length > MAX_NEWCOMERS_BYTES,
+        own: used.own + data.length,
+      };
     };
-    if (await isFull()) {
+    let used = await measure();
+    if (used.isFull || used.isFullForNewcomers) {
       // Nobody can see pictures that weren't sent, so they mustn't keep others
       // from adding theirs. Most posts are sent within an hour.
-      const hourAgo = new Date(Date.now() - HOUR);
-      const unsent = tx
-        .select({ id: image.id })
-        .from(image)
-        .where(and(isNull(image.postId), lt(image.createdAt, hourAgo)))
-        .for("update", { skipLocked: true });
-      await tx.delete(image).where(inArray(image.id, unsent));
+      const newcomers = tx.select({ id: user.id }).from(user).where(isNew);
+      await deleteUnsent(
+        tx,
+        new Date(Date.now() - HOUR),
+        used.isFull ? undefined : inArray(image.userId, newcomers),
+      );
+      used = await measure();
     }
-    if (await isFull()) {
+    if (used.isFull || used.isFullForNewcomers) {
       console.error("Pictures have used up their space");
       return { error: "Anistub has no room for more images right now." };
     }
-    if (newcomer && (own.size ?? 0) + data.length > MAX_NEWCOMER_BYTES) {
+    if (newcomer && used.own > MAX_NEWCOMER_BYTES) {
       return {
         error:
           "New accounts have 10 MB for images in their first week. Delete an older post with images to make room.",
       };
     }
-    if ((own.size ?? 0) + data.length > MAX_BYTES_EACH) {
+    if (used.own > MAX_BYTES_EACH) {
       return {
         error:
           "Your images have used up your 50 MB. Delete an older post with images to make room.",
       };
     }
-    if (own.recent >= MAX_PER_DAY) {
+    if (recent >= MAX_PER_DAY) {
       return {
         error: `You can add ${MAX_PER_DAY} images a day. Try tomorrow.`,
       };
