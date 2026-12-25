@@ -92,6 +92,10 @@ export function FilterSelect({
         const next = (activeIndex + step + options.length) % options.length;
         setActive(options[next].value);
       }
+    } else if (!open && event.key === " ") {
+      // Opens it, as in the browser's own dropdowns.
+      event.preventDefault();
+      show();
     } else if (open && event.key === "Enter") {
       event.preventDefault();
       choose(pending);
