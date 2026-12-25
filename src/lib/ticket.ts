@@ -65,7 +65,9 @@ export function nextDate(
   const { nextAiringEpisode: next, episodes, format } = anime;
   if (anime.status === "FINISHED") {
     const isSeries = episodes !== null && episodes > 1;
-    const label = isSeries ? `${episodes} episodes` : humanize(format ?? "");
+    const label = isSeries
+      ? `${episodes} episodes`
+      : humanize(format ?? "ANIME");
     return { label, day: "Finished" };
   }
   if (!next) return { label: "Next episode", day: "TBA" };

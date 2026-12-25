@@ -57,7 +57,10 @@ test("tickets of finished shows say how much there is to watch", () => {
   assert.deepEqual(date({ format: "TV" }), ["12 episodes", "Finished"]);
   const film = { episodes: 1, format: "MOVIE" };
   assert.deepEqual(date(film), ["Movie", "Finished"]);
-  assert.deepEqual(date({ episodes: null, format: null }), ["", "Finished"]);
+  assert.deepEqual(date({ episodes: null, format: null }), [
+    "Anime",
+    "Finished",
+  ]);
 });
 
 test("short dates follow the time zone", () => {

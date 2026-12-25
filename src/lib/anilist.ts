@@ -9,7 +9,6 @@ import {
 } from "./browse";
 import { companyAnime, toCompanies, type StudioNode } from "./companies";
 import {
-  currentSeason,
   displayTitle,
   nextSeason,
   type SeasonOfYear,
@@ -117,19 +116,21 @@ async function query<T>(
 
 export type HomeData = {
   trending: AnimeSummary[];
-  /** The most popular of this season and the next, finished ones too. */
+  /** Most popular first, finished ones too, so an index gives the rank. */
   season: AnimePreview[];
+  /** The same for the next season. */
   upcoming: AnimePreview[];
   spotlight: Spotlight | null;
 };
 
-/** Everything the home page shows, in a single API request. */
-export async function getHomeData(): Promise<HomeData> {
+/**
+ * Everything the home page shows, in a single API request. It takes the season so
+ * that a kept answer is never shown as another season's.
+ */
+export async function getHomeData(current: SeasonOfYear): Promise<HomeData> {
   "use cache: remote";
   cacheLife("hours");
 
-  const now = new Date();
-  const current = currentSeason(now);
   const next = nextSeason(current);
   type Page<T> = { media: T[] };
 
@@ -178,7 +179,7 @@ export async function getHomeData(): Promise<HomeData> {
     trending: data.trending.media,
     season: data.season.media,
     upcoming: data.upcoming.media,
-    spotlight: pickSpotlight(data.spotlight.media, now),
+    spotlight: pickSpotlight(data.spotlight.media, new Date()),
   };
 }
 

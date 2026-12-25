@@ -273,7 +273,9 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                         href={`/moderation/ban/${userId}`}
                         className={TICKET_BUTTON}
                       >
-                        <TicketLabel icon="ban">Ban</TicketLabel>
+                        <TicketLabel icon="ban">
+                          Ban<span className="sr-only"> {name}</span>
+                        </TicketLabel>
                       </Link>
                     )}
                     {friendship === "blocked" && (

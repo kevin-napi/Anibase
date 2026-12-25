@@ -19,8 +19,9 @@ type Props = {
 /** A ticket with a show's rank on a ribbon and its next date on the stub. */
 export function AnimeTicket({ anime, rank, season }: Props) {
   const { coverImage, studios } = anime;
-  const studio = studios.nodes[0]?.name;
-  const source = sourceName(anime.source);
+  const credits = [studios.nodes[0]?.name, sourceName(anime.source)]
+    .filter(Boolean)
+    .join(" · ");
   const { label, day } = nextDate(anime);
 
   return (
@@ -33,18 +34,17 @@ export function AnimeTicket({ anime, rank, season }: Props) {
           src={coverImage.extraLarge}
           color={coverImage.color}
           sizes={smallCover("128px")}
-          className="w-28 sm:w-32"
+          className="w-28 max-[22.5rem]:w-20 sm:w-32"
         />
         <div className="flex min-w-0 flex-1 flex-col pt-3 pr-3 pb-3 pl-1.5">
           <div>
             <p
-              title={`Popularity among the anime of ${season}, on AniList`}
-              className="relative z-10 float-right -mt-3 ml-2 bg-sun px-2 pt-1.5 pb-3 text-center text-[0.6875rem] leading-tight font-semibold text-ink [clip-path:polygon(0_0,100%_0,100%_100%,50%_82%,0_100%)]"
+              aria-hidden
+              className="float-right -mt-3 ml-2 bg-sun px-2 pt-1.5 pb-3 text-center text-[0.6875rem] leading-tight font-semibold text-ink [clip-path:polygon(0_0,100%_0,100%_100%,50%_82%,0_100%)]"
             >
-              <span className="sr-only">Popularity </span>
               <span className="block font-display text-xl leading-none font-extrabold">
                 #{rank}
-              </span>{" "}
+              </span>
               {season}
             </p>
             <h3 className="line-clamp-2 font-display text-[1.0625rem] leading-tight font-bold text-balance wrap-anywhere group-hover:text-accent-ink">
@@ -56,11 +56,12 @@ export function AnimeTicket({ anime, rank, season }: Props) {
                 {displayTitle(anime.title)}
               </Link>
             </h3>
-            {(studio || source) && (
-              <p className="mt-1 flex gap-1 overflow-hidden text-[0.8125rem] text-muted">
-                {studio && <span className="truncate">{studio}</span>}
-                {studio && source && <span aria-hidden>·</span>}
-                {source && <span className="shrink-0">{source}</span>}
+            <p className="sr-only">
+              Number {rank} in popularity, {season}
+            </p>
+            {credits && (
+              <p className="mt-1 line-clamp-2 text-[0.8125rem] leading-snug text-muted">
+                {credits}
               </p>
             )}
           </div>

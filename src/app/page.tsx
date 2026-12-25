@@ -42,16 +42,16 @@ async function Home() {
 
   const now = new Date();
   const welcome = loadWelcome(now);
+  const current = currentSeason(now);
+  const next = nextSeason(current);
   let data: HomeData;
   try {
-    data = await getHomeData();
+    data = await getHomeData(current);
   } catch (error) {
     console.error(error);
     return <LoadError />;
   }
   const [featured, ...others] = data.trending;
-  const current = currentSeason(now);
-  const next = nextSeason(current);
 
   return (
     <>

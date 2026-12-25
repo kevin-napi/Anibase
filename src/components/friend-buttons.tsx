@@ -72,7 +72,7 @@ export function BlockButton({
           Block<span className="sr-only"> {name}</span>
         </TicketLabel>
       </button>
-      <p role="alert" className="basis-full text-sm empty:sr-only">
+      <p role="alert" className="order-last basis-full text-sm empty:sr-only">
         {error}
       </p>
     </div>
@@ -139,7 +139,7 @@ export function FriendButtons({
       </div>
       <p
         role="alert"
-        className={`text-sm empty:sr-only ${isTickets ? "basis-full" : "mt-2"}`}
+        className={`text-sm empty:sr-only ${isTickets ? "order-last basis-full" : "mt-2"}`}
       >
         {error}
       </p>
