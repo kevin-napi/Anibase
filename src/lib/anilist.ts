@@ -12,7 +12,7 @@ import { displayTitle, nextSeason, type SeasonOfYear } from "./format";
 import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
-import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
+import { toSpotlights, type Spotlight, type SpotlightShow } from "./spotlight";
 import {
   toThemes,
   withoutSpoilers,
@@ -128,7 +128,8 @@ export type HomeData = {
   season: AnimePreview[];
   /** The same for the next season. */
   upcoming: AnimePreview[];
-  spotlight: Spotlight | null;
+  /** Who could be in the logo, from the most popular anime of the season down. */
+  spotlights: Spotlight[];
 };
 
 /**
@@ -158,8 +159,8 @@ export async function getHomeData(current: SeasonOfYear): Promise<HomeData> {
       upcoming: Page(perPage: 12) {
         media(type: ANIME, isAdult: false, status_not: CANCELLED, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { ...preview }
       }
-      spotlight: Page(perPage: 5) {
-        media(type: ANIME, isAdult: false, genre_not_in: ["Ecchi"], status_in: [RELEASING, NOT_YET_RELEASED], season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
+      spotlight: Page(perPage: 10) {
+        media(type: ANIME, isAdult: false, genre_not_in: ["Ecchi"], status_not: CANCELLED, season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
           id
           title { romaji english }
           characters(role: MAIN, sort: FAVOURITES_DESC, perPage: 1) {
@@ -182,7 +183,7 @@ export async function getHomeData(current: SeasonOfYear): Promise<HomeData> {
     trending: data.trending.media,
     season: data.season.media,
     upcoming: data.upcoming.media,
-    spotlight: pickSpotlight(data.spotlight.media, new Date()),
+    spotlights: toSpotlights(data.spotlight.media),
   };
 }
 
