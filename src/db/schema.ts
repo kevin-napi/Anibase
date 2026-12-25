@@ -7,6 +7,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -19,7 +20,7 @@ import { LIST_STATUSES } from "../lib/list";
 import type { LogResult } from "../lib/gifts";
 import { RARITIES } from "../lib/loot";
 import { REPORT_REASONS, type ReportReason } from "../lib/review";
-import { MEDIA_KINDS } from "../lib/types";
+import { MEDIA_KINDS, type Title } from "../lib/types";
 
 // The first four tables follow Better Auth's core schema. Property names must match its
 // field names; after upgrading Better Auth, check them against its docs.
@@ -318,6 +319,8 @@ export const ban = pgTable("ban", {
   reason: text("reason").notNull(),
   /** Null for good. */
   until: timestamptz("until"),
+  /** For staff, who can't be banned. Only changes what it's called. */
+  isMute: boolean("is_mute").notNull().default(false),
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
@@ -915,3 +918,16 @@ export const botLog = pgTable(
     index("bot_log_receiver_idx").on(table.receiverUserId),
   ],
 );
+
+/**
+ * Whose portrait is in the home page logo each month. Kept, because what's most
+ * popular changes all the time.
+ */
+export const monthlyPortrait = pgTable("monthly_portrait", {
+  /** Such as "2026-12", in UTC. */
+  month: text("month").primaryKey(),
+  animeId: integer("anime_id").notNull(),
+  animeTitle: jsonb("anime_title").$type<Title>().notNull(),
+  name: text("name").notNull(),
+  image: text("image").notNull(),
+});
