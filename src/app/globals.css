@@ -380,6 +380,30 @@ body {
   opacity: 0.6;
   animation-duration: 17s;
 }
+
+/* The board of the top 100s: the night's colors, also by day. */
+.board {
+  --color-panel: #18304a;
+  --color-line: #2f5070;
+  --color-fg: #e6f3fc;
+  --color-muted: #a3bfd4;
+  --color-town: #06111d;
+}
+/* A letter on it, which flips into place. */
+.flap {
+  background: linear-gradient(
+    var(--color-panel) 48%,
+    var(--color-town) 48% 52%,
+    var(--color-panel) 52%
+  );
+  animation: flap 0.35s ease-out backwards;
+}
+@keyframes flap {
+  from {
+    transform: rotateX(-90deg);
+  }
+}
+
 @keyframes snow {
   to {
     transform: translateY(var(--size));

@@ -8,6 +8,7 @@ const GROUPS = [
     links: [
       { href: "/anime", label: "Anime" },
       { href: "/manga", label: "Manga" },
+      { href: "/top", label: "Top 100" },
       { href: "/characters", label: "Characters" },
       { href: "/voice-actors", label: "Voice actors" },
       { href: "/companies", label: "Companies" },

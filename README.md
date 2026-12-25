@@ -167,6 +167,12 @@ Those and list imports wait when fewer than 10 would be left, so that pages keep
 opening, and once AniList refuses a request, nothing asks again until it's ready
 (see `src/lib/allowance.ts`).
 
+### Top 100s
+
+`/top` and `/top/manga` show five lists each, on a board like the ones at a
+station. To add or change one, edit `TOP_LISTS` in `src/lib/top.ts`. AniList does
+the ranking; people's ratings on Anistub don't count yet.
+
 ### Stamps
 
 The badges on profiles are called stamps, as they're in a passport. They aren't

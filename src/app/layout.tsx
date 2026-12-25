@@ -33,6 +33,7 @@ export const metadata: Metadata = {
 const NAV = [
   { href: "/anime", label: "Anime" },
   { href: "/manga", label: "Manga" },
+  { href: "/top", label: "Top" },
   { href: "/calendar", label: "Calendar" },
   { href: "/forum", label: "Forum" },
 ];

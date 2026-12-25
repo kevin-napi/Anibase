@@ -38,6 +38,7 @@ import {
   type UpcomingGroup,
   type UpcomingMedia,
 } from "./upcoming";
+import { TOP_PAGE_SIZE, type TopFilters, type TopMedia } from "./top";
 
 // The only module that talks to AniList. Pages depend on ./types, so the data
 // source can be swapped here. AniList's terms forbid mass collection: fetch on
@@ -576,6 +577,55 @@ async function cachedSearch(
   return {
     results: theme ? withoutTags(data.Page.media, theme.tag) : data.Page.media,
     hasNextPage: page < MAX_PAGE && data.Page.pageInfo.hasNextPage,
+  };
+}
+
+/** A page of one of the top 100s. */
+export async function getTop(
+  kind: MediaKind,
+  filters: TopFilters,
+  page: number,
+): Promise<{ media: TopMedia[]; hasNextPage: boolean }> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  const { sort, status, format, notFormat, popularity } = filters;
+  const data = await query<{
+    Page: { pageInfo: { hasNextPage: boolean }; media: TopMedia[] };
+  }>(
+    `query ($page: Int, $perPage: Int, $type: MediaType, $sort: [MediaSort], $status: MediaStatus, $format: MediaFormat, $notFormat: MediaFormat, $popularity: Int) {
+      Page(page: $page, perPage: $perPage) {
+        pageInfo { hasNextPage }
+        media(type: $type, isAdult: false, sort: $sort, status: $status, format: $format, format_not: $notFormat, popularity_greater: $popularity) {
+          id
+          title { romaji english }
+          coverImage { extraLarge color }
+          format
+          episodes
+          chapters
+          startDate { year }
+          averageScore
+          popularity
+          favourites
+        }
+      }
+    }`,
+    {
+      page,
+      perPage: TOP_PAGE_SIZE,
+      type: kind.toUpperCase(),
+      // With the id, so equal ones stay in order from page to page.
+      sort: [sort, "ID"],
+      status,
+      format,
+      notFormat,
+      popularity,
+    },
+  );
+  if (!data) throw new Error("AniList returned no list");
+  return {
+    media: data.Page.media,
+    hasNextPage: data.Page.pageInfo.hasNextPage,
   };
 }
 

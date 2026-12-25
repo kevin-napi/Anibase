@@ -30,6 +30,8 @@ export default function robots(): MetadataRoute.Robots {
         "/manga?",
         "/anime/*?",
         "/manga/*?",
+        "/top?",
+        "/top/*?",
         // Each page and way to sort of everyone's list.
         "/u/*/list",
         // A different anime or manga every time.
