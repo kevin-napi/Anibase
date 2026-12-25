@@ -248,7 +248,7 @@ export function answerGift(
         if (given.result === "repeat") return null;
         if (given.result === "expired") return EXPIRED;
         if (given.result === "unknown_character") {
-          return "AniList doesn't have that character any more. Pick someone else.";
+          return "Nothing was given: I can't find that character on AniList right now. Use `/gift card` again.";
         }
         if (given.result !== "given") {
           const { result, receiver, left } = given;

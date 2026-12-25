@@ -191,8 +191,9 @@ async function Account({
           replies, without your name. Your conversations with friends are
           deleted for them too. If a message, forum post or review was reported,
           we keep a copy with its pictures, its writer&apos;s name and a
-          scrambled code of their logins until a moderator has looked at it. It
-          can&apos;t be undone.
+          scrambled code of their logins until a moderator has looked at it. The
+          log of gifts and bot commands from our Discord server keeps Discord
+          IDs for a year. It can&apos;t be undone.
           {ban &&
             " Until your ban ends, we keep a scrambled code of your logins, so that a new account is banned too."}
         </p>

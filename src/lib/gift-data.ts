@@ -249,7 +249,13 @@ export async function giveCard(
   const asked = await getAskedCard(caller, logId);
   const [character, isReceiverBanned] = asked
     ? await Promise.all([
-        getCharactersByIds([characterId]).then((all) => all.get(characterId)),
+        getCharactersByIds([characterId]).then(
+          (all) => all.get(characterId),
+          (error) => {
+            console.error("Could not look up a character to give", error);
+            return undefined;
+          },
+        ),
         isBanned(asked.receiver),
       ])
     : [undefined, false];

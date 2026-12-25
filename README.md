@@ -124,8 +124,9 @@ site is hosted, and Shasho adds the command there within minutes. Without it, th
 are no gifts and no log.
 
 - **Who:** admins and owners, not other moderators. The `moderator` table decides
-  that, not Discord, so they need their Discord account connected on Anistub. Discord only shows the command to people who
-  can manage the server; Server Settings, Integrations can show it to a role too.
+  that, not Discord, so they need their Discord account connected on Anistub.
+  Discord only shows the command to people who can manage the server; Server Settings,
+  Integrations can show it to a role too.
 - **Limits:** 10 boxes and 5 cards a day for each admin, and nothing for
   themselves (`src/lib/gifts.ts`). Owners have no limits.
 - **In private:** only the admin sees her answers. She tells the receiver in a

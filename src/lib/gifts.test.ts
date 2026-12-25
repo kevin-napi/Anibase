@@ -452,8 +452,14 @@ describe("gifts", NEEDS_DATABASE, () => {
     assert.match(await send(press(ADMIN2, id)), /too long/);
     assert.match(
       await send(press(ADMIN, id.replace(/\d+$/, "41"))),
-      /doesn't have that character/,
+      /Nothing was given/,
     );
+    isAniListDown = true;
+    assert.match(
+      await send(press(ADMIN, id.replace(/\d+$/, "777"))),
+      /Nothing was given/,
+    );
+    isAniListDown = false;
     await query(
       "update bot_log set created_at = now() - interval '16 minutes'",
     );
