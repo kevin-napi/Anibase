@@ -308,7 +308,7 @@ export async function getMedia(
         relations {
           edges {
             relationType
-            node { id type isAdult format title { romaji english } coverImage { extraLarge color } }
+            node { id type isAdult format popularity startDate { year } title { romaji english } coverImage { extraLarge color } }
           }
         }
       }

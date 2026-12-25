@@ -22,7 +22,12 @@ import {
   plainDescription,
 } from "@/lib/format";
 import { isUnreleased } from "@/lib/list";
-import { youtubeTrailer } from "@/lib/media-extras";
+import {
+  relationDetail,
+  relationSections,
+  youtubeTrailer,
+  type RelationSection,
+} from "@/lib/media-extras";
 import { premieresAt } from "@/lib/premiere";
 import { detailStub, scoreStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
@@ -74,7 +79,10 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
   const premiere =
     kind === "anime" && isUnreleased(anime) ? premieresAt(anime) : null;
   const trailer = youtubeTrailer(anime.trailer);
-  const related = relatedMedia(anime.relations.edges);
+  const related = relationSections(anime.relations.edges);
+  // Two sections are about as high as the trailer.
+  const beside = trailer ? related.slice(0, 2) : [];
+  const below = related.slice(beside.length);
   const synopsis = plainDescription(anime.description) || "No synopsis yet.";
 
   return (
@@ -146,11 +154,11 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
             <MediaFacts kind={kind} media={anime} />
           </div>
           <div className={`${RIGHT} mb-5 space-y-7`}>
-            {trailer ? (
+            {trailer && (
               <div className="grid gap-x-3 gap-y-7 xl:grid-cols-3">
                 <section
                   className={
-                    related.length > 0 ? "xl:col-span-2" : "xl:col-span-3"
+                    beside.length > 0 ? "xl:col-span-2" : "xl:col-span-3"
                   }
                 >
                   <h2 className={HEADING}>Trailer</h2>
@@ -161,10 +169,27 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
                     image={anime.bannerImage ?? anime.coverImage.extraLarge}
                   />
                 </section>
-                <Related edges={related} isBesideTrailer />
+                {beside.length > 0 && (
+                  <div className="grid content-start gap-x-3 gap-y-7 sm:max-xl:grid-cols-2">
+                    {beside.map((section) => (
+                      <Related key={section.name} {...section} limit={2} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {below.length > 1 ? (
+              <div
+                className={`grid gap-x-3 gap-y-7 sm:grid-cols-2 ${below.length === 3 ? "xl:grid-cols-3" : ""}`}
+              >
+                {below.map((section) => (
+                  <Related key={section.name} {...section} limit={4} />
+                ))}
               </div>
             ) : (
-              <Related edges={related} />
+              below.map((section) => (
+                <Related key={section.name} {...section} isWide />
+              ))
             )}
             <Characters edges={anime.characters.edges} />
             {kind === "anime" && (
@@ -202,64 +227,45 @@ const TILES = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const TILE =
   "group relative flex overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]";
 
-/** What people look for most comes first, as only a few show at first. */
-const RELATIONS = ["SEQUEL", "PREQUEL", "ADAPTATION", "PARENT", "SIDE_STORY"];
-const relationRank = (type: string) =>
-  RELATIONS.includes(type) ? RELATIONS.indexOf(type) : RELATIONS.length;
+type RelatedProps = RelationSection & {
+  limit?: 2 | 4 | 6;
+  /** Alone in its row. */
+  isWide?: boolean;
+};
 
-type Edges = MediaDetail["relations"]["edges"];
-
-const relatedMedia = (edges: Edges) =>
-  edges
-    .filter(({ node }) => !node.isAdult)
-    .toSorted(
-      (a, b) => relationRank(a.relationType) - relationRank(b.relationType),
-    );
-
-function Related({
-  edges,
-  isBesideTrailer = false,
-}: {
-  edges: Edges;
-  isBesideTrailer?: boolean;
-}) {
-  if (edges.length === 0) return null;
+function Related({ name, edges, limit, isWide = false }: RelatedProps) {
   return (
-    <section>
-      <h2 className={HEADING}>Related</h2>
+    <section className="min-w-0">
+      <h2 className={HEADING}>{name}</h2>
       <FoldedList
         count={edges.length}
-        // Four are as high as the trailer.
-        limit={isBesideTrailer ? 4 : 6}
-        className={
-          isBesideTrailer ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-1" : TILES
-        }
+        limit={limit}
+        className={isWide ? TILES : "grid gap-3"}
       >
-        {edges.map(({ node, relationType }) => (
-          <li key={node.id} className={TILE}>
-            <CutImage
-              src={node.coverImage.extraLarge}
-              color={node.coverImage.color}
-              sizes="64px"
-              className="h-20 w-16"
-            />
-            <div className="min-w-0 self-center py-1 pr-3 pl-2">
-              <p className="line-clamp-2 text-sm font-semibold">
-                <Link
-                  href={`/${node.type === "ANIME" ? "anime" : "manga"}/${node.id}`}
-                  className="hover:text-accent-ink after:absolute after:inset-0"
-                >
-                  {displayTitle(node.title)}
-                </Link>
-              </p>
-              <p className="text-sm text-muted">
-                {[relationType, node.format]
-                  .flatMap((it) => (it ? humanize(it) : []))
-                  .join(" · ")}
-              </p>
-            </div>
-          </li>
-        ))}
+        {edges.map((edge) => {
+          const { node } = edge;
+          return (
+            <li key={node.id} className={TILE}>
+              <CutImage
+                src={node.coverImage.extraLarge}
+                color={node.coverImage.color}
+                sizes="64px"
+                className="h-20 w-16"
+              />
+              <div className="min-w-0 self-center py-1 pr-3 pl-2">
+                <p className="line-clamp-2 text-sm font-semibold">
+                  <Link
+                    href={`/${node.type === "ANIME" ? "anime" : "manga"}/${node.id}`}
+                    className="hover:text-accent-ink after:absolute after:inset-0"
+                  >
+                    {displayTitle(node.title)}
+                  </Link>
+                </p>
+                <p className="text-sm text-muted">{relationDetail(edge)}</p>
+              </div>
+            </li>
+          );
+        })}
       </FoldedList>
     </section>
   );

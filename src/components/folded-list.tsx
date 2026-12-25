@@ -5,19 +5,25 @@ import { useState, type ReactNode } from "react";
 type Props = {
   /** How many items there are; past the limit, they're hidden at first. */
   count: number;
-  limit?: 4 | 6;
+  limit?: 2 | 4 | 6;
   className: string;
   children: ReactNode;
+};
+
+const FOLDED = {
+  2: "[&>:nth-child(n+3)]:hidden",
+  4: "[&>:nth-child(n+5)]:hidden",
+  6: "[&>:nth-child(n+7)]:hidden",
 };
 
 /** A list that shows a few items until you ask for the rest. */
 export function FoldedList({ count, limit = 6, className, children }: Props) {
   const [isOpen, setIsOpen] = useState(false);
-  const folded =
-    limit === 4 ? "[&>:nth-child(n+5)]:hidden" : "[&>:nth-child(n+7)]:hidden";
   return (
     <>
-      <ul className={`${className} ${isOpen ? "" : folded}`}>{children}</ul>
+      <ul className={`${className} ${isOpen ? "" : FOLDED[limit]}`}>
+        {children}
+      </ul>
       {count > limit && (
         <button
           type="button"

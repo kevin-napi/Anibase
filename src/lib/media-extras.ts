@@ -1,3 +1,4 @@
+import { humanize } from "./format.ts";
 import { MIN_TAG_FIT } from "./themes.ts";
 import type { MediaDetail, MediaKind } from "./types";
 
@@ -144,4 +145,66 @@ export function youtubeTrailer(trailer: MediaDetail["trailer"]): string | null {
   const id = trailer?.site === "youtube" ? trailer.id : null;
   // It goes into an address.
   return id && /^[\w-]{1,20}$/.test(id) ? id : null;
+}
+
+type Relation = MediaDetail["relations"]["edges"][number];
+
+const ADAPTATIONS = "Adaptations";
+
+/** Related titles by section. The rest goes under "More". */
+const SECTIONS = [
+  { name: "Prequels and sequels", types: ["PREQUEL", "SEQUEL"] },
+  { name: ADAPTATIONS, types: ["ADAPTATION", "SOURCE"] },
+  {
+    name: "Side stories and spin-offs",
+    types: [
+      "PARENT",
+      "SIDE_STORY",
+      "SPIN_OFF",
+      "ALTERNATIVE",
+      "SUMMARY",
+      "COMPILATION",
+      "CONTAINS",
+    ],
+  },
+  { name: "More", types: [] },
+];
+
+export type RelationSection = { name: string; edges: Relation[] };
+
+/**
+ * What's related to an anime or manga, in sections and oldest first. Of the
+ * adaptations, the best known one comes first.
+ */
+export function relationSections(edges: Relation[]): RelationSection[] {
+  const known = SECTIONS.flatMap(({ types }) => types);
+  const year = ({ node }: Relation) => node.startDate?.year ?? Infinity;
+  const byAge = edges
+    .filter(({ node }) => !node.isAdult)
+    // Two without a year would give NaN.
+    .toSorted((a, b) => (year(a) === year(b) ? 0 : year(a) - year(b)));
+  return SECTIONS.flatMap(({ name, types }) => {
+    const found =
+      types.length > 0
+        ? types.flatMap((type) =>
+            byAge.filter(({ relationType }) => relationType === type),
+          )
+        : byAge.filter(({ relationType }) => !known.includes(relationType));
+    if (name === ADAPTATIONS) {
+      const fans = ({ node }: Relation) => node.popularity ?? 0;
+      found.sort((a, b) => fans(b) - fans(a));
+    }
+    return found.length > 0 ? [{ name, edges: found }] : [];
+  });
+}
+
+/** Such as "Sequel · TV · 2026". */
+export function relationDetail({ node, relationType }: Relation): string {
+  // "Adaptations" already says so above them.
+  const type = ["ADAPTATION", "SOURCE"].includes(relationType)
+    ? null
+    : humanize(relationType);
+  return [type, node.format && humanize(node.format), node.startDate?.year]
+    .filter(Boolean)
+    .join(" · ");
 }

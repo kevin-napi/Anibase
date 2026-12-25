@@ -4,6 +4,8 @@ import {
   bestRankings,
   countdown,
   linkDetail,
+  relationDetail,
+  relationSections,
   runDates,
   runLabel,
   storyTags,
@@ -161,4 +163,43 @@ test("only a proper YouTube id becomes a trailer", () => {
   assert.equal(trailer("a/../b?c"), null);
   assert.equal(trailer(null), null);
   assert.equal(youtubeTrailer(null), null);
+});
+
+test("related titles are in sections, oldest first", () => {
+  type Relation = MediaDetail["relations"]["edges"][number];
+  const relation = (
+    id: number,
+    relationType: string,
+    year: number | null,
+    more: Partial<Relation["node"]> = {},
+  ) =>
+    ({
+      relationType,
+      node: { id, format: "TV", isAdult: false, startDate: { year }, ...more },
+    }) as Relation;
+  const sections = relationSections([
+    relation(1, "OTHER", 2024),
+    relation(2, "SEQUEL", null),
+    relation(3, "SEQUEL", 2026),
+    relation(8, "ADAPTATION", 2018, { popularity: 5 }),
+    relation(4, "ADAPTATION", 2020, { format: "MANGA", popularity: 90 }),
+    relation(5, "PREQUEL", 2025),
+    relation(6, "SIDE_STORY", 2023, { isAdult: true }),
+    relation(7, "SOMETHING_NEW", 2022),
+  ]);
+  assert.deepEqual(
+    sections.map(({ name, edges }) => [name, edges.map((it) => it.node.id)]),
+    [
+      ["Prequels and sequels", [5, 3, 2]],
+      ["Adaptations", [4, 8]],
+      ["More", [7, 1]],
+    ],
+  );
+  const details = sections.flatMap(({ edges }) => edges.map(relationDetail));
+  assert.deepEqual(details.slice(1, 4), [
+    "Sequel · TV · 2026",
+    "Sequel · TV",
+    "Manga · 2020",
+  ]);
+  assert.deepEqual(relationSections([]), []);
 });
