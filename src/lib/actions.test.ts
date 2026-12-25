@@ -21,6 +21,7 @@ describe("server actions", NEEDS_DATABASE, () => {
   let bans: typeof import("./ban-actions");
   let forum: typeof import("./forum-actions");
   let messages: typeof import("./message-actions");
+  let profileActions: typeof import("./profile-actions");
   let reports: typeof import("./report-actions");
   let loot: typeof import("./loot-actions");
   let lootData: typeof import("./loot-data");
@@ -51,6 +52,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     bans = await import("./ban-actions");
     forum = await import("./forum-actions");
     messages = await import("./message-actions");
+    profileActions = await import("./profile-actions");
     reports = await import("./report-actions");
     loot = await import("./loot-actions");
     lootData = await import("./loot-data");
@@ -522,51 +524,93 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.deepEqual(await reports.finishKeptPost(keptId), {});
   });
 
-  test("someone who's banned can't do anything others would see", async () => {
-    as("bob");
-    await newTopic();
-    const [{ id: own, topic_id: topicId }] = await query("select * from post");
-    as("ann");
-    await newTopic();
-    const [{ id: theirs }] = await query(
-      "select id from post where user_id = 'ann'",
-    );
-    await query(
-      "insert into review (user_id, media_id, kind, body) values ('ann', 1, 'anime', 'x')",
-    );
-    await query(
-      "insert into list_entry (user_id, anime_id, status) values ('bob', 1, 'watching')",
-    );
-    standInForAniList();
-    as("mod");
-    assert.deepEqual(await bans.banPerson("bob", "week", "x"), {});
-    as("bob");
-    const poll = { question: "Best?", options: ["A", "B"] };
-    const tries = {
-      reply: () => forum.reply(topicId, post, []),
-      editPost: () => forum.editPost(own, post),
-      editTitle: () => forum.editTitle(topicId, "Other"),
-      uploadImage: () => forum.uploadImage(upload(GIF)),
-      createPoll: () => forum.createPoll(topicId, poll),
-      vote: () => forum.vote(topicId, 0),
-      rateEpisode: () => forum.rateEpisode(topicId, 5),
-      closePoll: () => forum.closePoll(topicId, true),
-      reportPost: () => forum.sendPostReport(theirs, "spam"),
-      postReview: () =>
-        reviews.postReview("anime", 1, {
-          body: "Long enough. ".repeat(20),
-          hasSpoilers: false,
-        }),
-      reportReview: () => reviews.sendReport("ann", 1, "spam"),
-      addFriend: () => friends.changeFriend("request", "ann"),
-    };
-    for (const [name, attempt] of Object.entries(tries)) {
-      assert.match(errorOf(await attempt()), /banned/i, name);
-    }
-    for (const table of ["post_report", "review_report", "friendship"]) {
-      assert.equal(await count(table), 0, table);
-    }
-  });
+  for (const word of ["banned", "muted"]) {
+    test(`someone who's ${word} can't do anything others would see`, async () => {
+      as("bob");
+      await newTopic();
+      const [{ id: own, topic_id: topicId }] =
+        await query("select * from post");
+      as("ann");
+      await newTopic();
+      const [{ id: theirs }] = await query(
+        "select id from post where user_id = 'ann'",
+      );
+      await query(
+        "insert into review (user_id, media_id, kind, body) values ('ann', 1, 'anime', 'x')",
+      );
+      await query(
+        "insert into list_entry (user_id, anime_id, status) values ('bob', 1, 'watching')",
+      );
+      standInForAniList();
+      // Ann asks to be friends. Mod2 is one, who wrote.
+      await query(
+        "insert into friendship (from_id, to_id, accepted_at) values ('ann', 'bob', null), ('mod2', 'bob', now())",
+      );
+      as("mod2");
+      const hi = await messages.sendMessage(
+        "mod2",
+        "bob",
+        "Hi",
+        crypto.randomUUID(),
+      );
+      const messageId = "sent" in hi ? hi.sent.id : 0;
+      if (word === "banned") {
+        as("mod");
+        assert.deepEqual(await bans.banPerson("bob", "week", "x"), {});
+      } else {
+        await addUser("owner");
+        await query(
+          "insert into moderator (user_id, is_owner) values ('owner', true), ('bob', false)",
+        );
+        as("owner");
+        assert.deepEqual(await bans.mutePerson("bob", "week", "x"), {});
+      }
+      as("bob");
+      const poll = { question: "Best?", options: ["A", "B"] };
+      const profile = new FormData();
+      for (const [key, value] of Object.entries({
+        handle: "bob",
+        name: "Other",
+      })) {
+        profile.set(key, value);
+      }
+      const tries = {
+        reply: () => forum.reply(topicId, post, []),
+        editPost: () => forum.editPost(own, post),
+        editTitle: () => forum.editTitle(topicId, "Other"),
+        uploadImage: () => forum.uploadImage(upload(GIF)),
+        createPoll: () => forum.createPoll(topicId, poll),
+        vote: () => forum.vote(topicId, 0),
+        rateEpisode: () => forum.rateEpisode(topicId, 5),
+        closePoll: () => forum.closePoll(topicId, true),
+        reportPost: () => forum.sendPostReport(theirs, "spam"),
+        postReview: () =>
+          reviews.postReview("anime", 1, {
+            body: "Long enough. ".repeat(20),
+            hasSpoilers: false,
+          }),
+        reportReview: () => reviews.sendReport("ann", 1, "spam"),
+        addFriend: () => friends.changeFriend("request", "mod"),
+        acceptFriend: () => friends.changeFriend("accept", "ann"),
+        sendMessage: () =>
+          messages.sendMessage("bob", "mod2", "Hi", crypto.randomUUID()),
+        reportMessage: () => messages.sendMessageReport(messageId, "spam"),
+        updateProfile: () => profileActions.updateProfile({ error: null }, profile),
+        changeFavorite: () =>
+          profileActions.changeFavorite("characters", 40, true),
+      };
+      for (const [name, attempt] of Object.entries(tries)) {
+        assert.match(errorOf(await attempt()), new RegExp(word), name);
+      }
+      for (const table of ["post_report", "review_report", "message_report"]) {
+        assert.equal(await count(table), 0, table);
+      }
+      assert.equal(await count("friendship"), 2);
+      assert.equal(await count("friendship where accepted_at is null"), 1);
+      assert.equal(await count("message"), 1);
+      assert.equal(await count("profile where name = 'Other'"), 0);
+    });
+  }
 
   const GIF = Buffer.from(
     "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",

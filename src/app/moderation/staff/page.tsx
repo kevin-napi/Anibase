@@ -47,6 +47,7 @@ async function Staff() {
           ...member,
           // Written here, so that it's the same in the browser.
           status: ban && `${banName(ban)} ${banLength(ban)}`,
+          isBanned: ban !== null && !ban.isMute,
         }))}
       />
     </>

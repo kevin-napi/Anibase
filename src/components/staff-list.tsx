@@ -16,8 +16,9 @@ type Member = {
   role: StaffRole;
   handle: string | null;
   name: string | null;
-  /** Until when they're muted. */
+  /** Until when they're muted. A ban can still come with a login. */
   status: string | null;
+  isBanned: boolean;
 };
 
 const confirmAdmin = (name: string) =>
@@ -151,7 +152,7 @@ export function StaffList({
       </h2>
       <ul className="mt-4 divide-y divide-line border-y border-line">
         {staff.map((member) => {
-          const { userId, role, handle, name, status } = member;
+          const { userId, role, handle, name, status, isBanned } = member;
           const called = name ?? "this person";
           const about = <span className="sr-only">: {name ?? NO_PROFILE}</span>;
           return (
@@ -181,7 +182,7 @@ export function StaffList({
                 {role !== "owner" && userId !== viewerId && (
                   <div className="flex flex-wrap gap-3">
                     <Link href={`/moderation/ban/${userId}`} className={BUTTON}>
-                      {status ? "Edit mute" : "Mute"}
+                      {isBanned ? "Lift ban" : status ? "Edit mute" : "Mute"}
                       {about}
                     </Link>
                     <button
