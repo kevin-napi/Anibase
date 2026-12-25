@@ -3,10 +3,11 @@ import Form from "next/form";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { getOtherThemes, searchMedia, type SearchResults } from "@/lib/anilist";
 import { humanize, scoreSummary } from "@/lib/format";
+import type { OptionGroup } from "@/lib/options";
 import {
   FIRST_YEAR,
   FORMATS,
@@ -26,6 +27,7 @@ import {
   type ThemeFilter,
 } from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
+import { FilterSelect } from "./filter-select";
 import { PageSign } from "./page-links";
 
 const SORT_LABELS: Record<SearchFilters["sort"], string> = {
@@ -114,54 +116,55 @@ function Filters({ kind, filters, others }: FilterProps & { others: Theme[] }) {
         </button>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
-        <Select name="genre" label="Genre" value={filters.genre}>
-          {options(GENRES, (genre) => genre)}
-        </Select>
-        <Select name="theme" label="Theme" value={filters.theme}>
-          {THEME_LINES.map(({ name, themes }) => (
-            <optgroup key={name} label={name}>
-              {themeOptions(themes)}
-            </optgroup>
-          ))}
-          {/* So that searching again keeps it while AniList doesn't answer. */}
-          {filters.theme && !findFilter(filters.theme, others) && (
-            <option value={filters.theme}>
-              {filters.theme.replaceAll("-", " ")}
-            </option>
-          )}
-          {others.length > 0 && (
-            <optgroup label="Everything else">
-              {themeOptions(
-                others.toSorted((a, b) => a.name.localeCompare(b.name)),
-              )}
-            </optgroup>
-          )}
-        </Select>
+        <FilterSelect
+          name="genre"
+          label="Genre"
+          value={filters.genre}
+          groups={options(GENRES, (genre) => genre)}
+        />
+        <FilterSelect
+          name="theme"
+          label="Theme"
+          value={filters.theme}
+          groups={themeGroups(filters.theme, others)}
+        />
         {isAnime && (
-          <Select name="season" label="Season" value={filters.season}>
-            {options(SEASONS, humanize)}
-          </Select>
+          <FilterSelect
+            name="season"
+            label="Season"
+            value={filters.season}
+            groups={options(SEASONS, humanize)}
+          />
         )}
-        <Select name="year" label="Year" value={filters.year?.toString()}>
-          {options(years, (year) => year)}
-        </Select>
-        <Select name="format" label="Format" value={filters.format}>
-          {options(kind === "anime" ? FORMATS : MANGA_FORMATS, humanize)}
-        </Select>
-        <Select name="status" label="Status" value={filters.status}>
-          {options(STATUSES, humanize)}
-        </Select>
-        <Select
+        <FilterSelect
+          name="year"
+          label="Year"
+          value={filters.year?.toString()}
+          groups={options(years, (year) => year)}
+          inputMode="numeric"
+        />
+        <FilterSelect
+          name="format"
+          label="Format"
+          value={filters.format}
+          groups={options(isAnime ? FORMATS : MANGA_FORMATS, humanize)}
+        />
+        <FilterSelect
+          name="status"
+          label="Status"
+          value={filters.status}
+          groups={options(STATUSES, humanize)}
+        />
+        <FilterSelect
           name="sort"
           label="Sort by"
           value={filters.sort}
           required
+          groups={options(SORTS, (sort) => SORT_LABELS[sort])}
           className={
             isAnime ? "max-xl:col-span-2" : "sm:col-span-3 xl:col-span-2"
           }
-        >
-          {options(SORTS, (sort) => SORT_LABELS[sort])}
-        </Select>
+        />
       </div>
       {searchHref({ ...filters, page: 1 }, kind) !== searchHref({}, kind) && (
         <Link
@@ -175,53 +178,38 @@ function Filters({ kind, filters, others }: FilterProps & { others: Theme[] }) {
   );
 }
 
-const themeOptions = (themes: Theme[]) =>
-  themes.map(({ slug, name }) => (
-    <option key={slug} value={slug}>
-      {name}
-    </option>
-  ));
+/** Ours by line, then AniList's. */
+function themeGroups(
+  picked: string | undefined,
+  others: Theme[],
+): OptionGroup[] {
+  // AniList's own name finds it too, such as "Iyashikei".
+  const ours = THEME_LINES.map(({ name, themes }) => ({
+    name,
+    options: themes.map(({ slug, name, tag }) => ({
+      value: slug,
+      label: name,
+      alias: tag,
+    })),
+  }));
+  const rest = others
+    .map(({ slug, name }) => ({ value: slug, label: name }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  // So that searching again keeps it while AniList doesn't answer.
+  if (picked && !findFilter(picked, others)) {
+    rest.unshift({ value: picked, label: picked.replaceAll("-", " ") });
+  }
+  return rest.length > 0
+    ? [...ours, { name: "Everything else", options: rest }]
+    : ours;
+}
 
-function options<T extends string>(
+const options = <T extends string>(
   values: readonly T[],
   label: (value: T) => string,
-) {
-  return values.map((value) => (
-    <option key={value} value={value}>
-      {label(value)}
-    </option>
-  ));
-}
-
-function Select({
-  name,
-  label,
-  value,
-  required = false,
-  className = "",
-  children,
-}: {
-  name: string;
-  label: string;
-  value?: string;
-  required?: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <label className={`text-sm text-muted ${className}`}>
-      {label}
-      <select
-        name={name}
-        defaultValue={value ?? ""}
-        className="mt-1 block w-full rounded-md border border-line bg-panel px-3 py-2 text-base text-fg"
-      >
-        {!required && <option value="">Any</option>}
-        {children}
-      </select>
-    </label>
-  );
-}
+): OptionGroup[] => [
+  { options: values.map((value) => ({ value, label: label(value) })) },
+];
 
 type ResultsProps = FilterProps & { theme: ThemeFilter | null };
 
