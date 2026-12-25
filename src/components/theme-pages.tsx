@@ -165,8 +165,9 @@ async function ThemeStation({ kind, params, searchParams }: ThemeProps) {
         <TagSign kind={kind} theme={theme} />
       )}
       <Form
-        // Starts over with what the address says on another page or search.
-        key={`${page} ${q}`}
+        // Starts over with what the address says on another page or search. The
+        // results below need a different key.
+        key={`search ${page} ${q}`}
         action={themeHref(kind, theme.slug)}
         role="search"
         aria-label={`${theme.name} ${kind}`}
