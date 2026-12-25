@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import Form from "next/form";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
@@ -51,6 +52,8 @@ export function MediaSearch({ kind, searchParams }: Props) {
   );
 }
 
+const PATIENCE = 1500;
+
 /** AniList's tags that aren't themes of ours, or null if it doesn't answer. */
 async function loadOthers(): Promise<Theme[] | null> {
   try {
@@ -65,7 +68,12 @@ async function loadOthers(): Promise<Theme[] | null> {
 async function Search({ kind, searchParams }: Props) {
   const filters = parseFilters(await searchParams, kind);
   await connection();
-  const others = await loadOthers();
+  const loading = loadOthers();
+  // The form only waits long for them when it needs one.
+  const others =
+    filters.theme && !findFilter(filters.theme, [])
+      ? await loading
+      : await Promise.race([loading, setTimeout(PATIENCE, null)]);
   const theme = filters.theme ? findFilter(filters.theme, others ?? []) : null;
   // Without AniList's answer, it may well exist.
   if (!theme && others) filters.theme = undefined;
@@ -105,7 +113,7 @@ function Filters({ kind, filters, others }: FilterProps & { others: Theme[] }) {
           Search
         </button>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         <Select name="genre" label="Genre" value={filters.genre}>
           {options(GENRES, (genre) => genre)}
         </Select>
@@ -115,6 +123,12 @@ function Filters({ kind, filters, others }: FilterProps & { others: Theme[] }) {
               {themeOptions(themes)}
             </optgroup>
           ))}
+          {/* So that searching again keeps it while AniList doesn't answer. */}
+          {filters.theme && !findFilter(filters.theme, others) && (
+            <option value={filters.theme}>
+              {filters.theme.replaceAll("-", " ")}
+            </option>
+          )}
           {others.length > 0 && (
             <optgroup label="Everything else">
               {themeOptions(
@@ -143,7 +157,7 @@ function Filters({ kind, filters, others }: FilterProps & { others: Theme[] }) {
           value={filters.sort}
           required
           className={
-            isAnime ? "max-lg:col-span-2" : "sm:col-span-3 lg:col-span-2"
+            isAnime ? "max-xl:col-span-2" : "sm:col-span-3 xl:col-span-2"
           }
         >
           {options(SORTS, (sort) => SORT_LABELS[sort])}
@@ -230,7 +244,7 @@ async function Results({ kind, filters, theme }: ResultsProps) {
     <section aria-label="Results" className="mt-10">
       {results.length === 0 ? (
         <p>
-          {hasNextPage
+          {filters.page > 1 || hasNextPage
             ? "There's nothing on this page."
             : `No ${kind} match this search. Check the spelling or remove a filter.`}
         </p>

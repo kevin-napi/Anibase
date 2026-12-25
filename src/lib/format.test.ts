@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   currentSeason,
   displayTitle,
+  findHomeSeason,
   homeSeasons,
   humanize,
   initial,
@@ -67,4 +68,16 @@ test("the home page has a year of seasons and the next one", () => {
     homeSeasons({ season: "FALL", year: 2026 }).map(seasonName),
     ["Winter 2026", "Spring 2026", "Summer 2026", "Fall 2026", "Winter 2027"],
   );
+});
+
+test("only the home page's seasons can be loaded, also from an open tab", () => {
+  const find = (name: string, date: string) =>
+    findHomeSeason(name, new Date(date)) !== undefined;
+  assert.ok(find("Winter 2027", "2026-12-31"));
+  assert.ok(!find("Spring 2027", "2026-12-31"));
+  assert.ok(find("Spring 2027", "2027-01-01"));
+  // It was the first button until yesterday.
+  assert.ok(find("Winter 2026", "2027-01-01"));
+  assert.ok(!find("Winter 2026", "2027-02-10"));
+  assert.ok(!find("__proto__", "2027-01-01"));
 });

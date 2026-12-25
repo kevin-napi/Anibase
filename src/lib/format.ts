@@ -31,6 +31,17 @@ export function homeSeasons(current: SeasonOfYear): SeasonOfYear[] {
   return seasons;
 }
 
+/**
+ * One of those by its name. A page that was opened last month may still have a
+ * button for the one before.
+ */
+export function findHomeSeason(name: string, now: Date) {
+  const lastMonth = new Date(now.getTime() - 31 * 86_400_000);
+  return [now, lastMonth]
+    .flatMap((date) => homeSeasons(currentSeason(date)))
+    .find((season) => seasonName(season) === name);
+}
+
 export function displayTitle(title: Title): string {
   return title.english || title.romaji || "Untitled";
 }

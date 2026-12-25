@@ -11,14 +11,29 @@ type Unreleased = {
 
 /**
  * When the first episode airs, in Unix seconds, if that's known. The start date
- * is the day in Japan, which is often another one elsewhere. Films come out on a
- * day, for which AniList has midnight.
+ * is the day in Japan, which is often another one elsewhere. Films and OVAs come
+ * out on a day, for which AniList has midnight.
  */
 export const premieresAt = ({
   format,
   nextAiringEpisode: next,
 }: Unreleased): number | null =>
-  next?.episode === 1 && format !== "MOVIE" ? next.airingAt : null;
+  next?.episode === 1 && format !== "MOVIE" && format !== "OVA"
+    ? next.airingAt
+    : null;
+
+/**
+ * A browser that doesn't know its time zone says "Etc/Unknown", which it then
+ * refuses to print dates for.
+ */
+export function usableTimeZone(timeZone: string): string {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return timeZone;
+  } catch {
+    return "UTC";
+  }
+}
 
 /** The day a moment is on, by default where the reader is. */
 export function dayOf(time: Date, timeZone?: string) {

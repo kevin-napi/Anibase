@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { getSeason } from "@/lib/anilist";
-import { currentSeason, homeSeasons, seasonName } from "@/lib/format";
+import { findHomeSeason } from "@/lib/format";
 import { SeasonTickets } from "./season-tickets";
 
 /**
@@ -10,9 +10,7 @@ import { SeasonTickets } from "./season-tickets";
  * they can't be loaded. Others are refused, as anyone could ask for many.
  */
 export async function loadSeason(name: string): Promise<ReactNode> {
-  const season = homeSeasons(currentSeason(new Date())).find(
-    (it) => seasonName(it) === name,
-  );
+  const season = findHomeSeason(name, new Date());
   if (!season) return null;
   try {
     return <SeasonTickets anime={await getSeason(season)} season={season} />;

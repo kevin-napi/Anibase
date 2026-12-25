@@ -14,18 +14,21 @@ type Props = {
 
 /** This season's tickets, with buttons to swap them for another season's. */
 export function SeasonPicker({ current, children }: Props) {
-  const [picked, setPicked] = useState(current);
+  // Null for the current one, as that can change while the page is open.
+  const [picked, setPicked] = useState<SeasonOfYear | null>(null);
   const [loaded, setLoaded] = useState<Record<string, ReactNode>>({});
   const [, startTransition] = useTransition();
-  const name = seasonName(picked);
+  const shown = picked ?? current;
+  const name = seasonName(shown);
   const isCurrent = name === seasonName(current);
   // Undefined while they're on their way, and null when that failed.
   const tickets = isCurrent ? children : loaded[name];
 
   function pick(season: SeasonOfYear) {
-    setPicked(season);
     const name = seasonName(season);
-    if (name === seasonName(current)) return;
+    const isCurrent = name === seasonName(current);
+    setPicked(isCurrent ? null : season);
+    if (isCurrent) return;
     // Only a failed one is worth another try.
     if (name in loaded && loaded[name] !== null) return;
     setLoaded((all) => ({ ...all, [name]: undefined }));
@@ -40,7 +43,7 @@ export function SeasonPicker({ current, children }: Props) {
   return (
     <HomeSection
       title={isCurrent ? "This season" : name}
-      href={searchHref(picked)}
+      href={searchHref(shown)}
     >
       <div
         role="group"
@@ -64,7 +67,7 @@ export function SeasonPicker({ current, children }: Props) {
       <p role="status" className="sr-only">
         {tickets === undefined
           ? `Loading ${name}`
-          : !isCurrent && tickets && `Showing ${name}`}
+          : tickets && `Showing ${name}`}
       </p>
       {tickets === undefined ? (
         <TicketsSkeleton />

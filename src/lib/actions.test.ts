@@ -840,6 +840,29 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal(await search("two"), "waits");
   });
 
+  test("a search by theme leaves out what it would spoil", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const show = (id: number, isMediaSpoiler: boolean) => ({
+      id,
+      tags: [{ name: "Elf", isMediaSpoiler }],
+    });
+    mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+      asked.push(JSON.parse(String(init.body)).variables);
+      const media = [show(1, false), show(2, true)];
+      const pageInfo = { hasNextPage: false };
+      return Response.json({ data: { Page: { pageInfo, media } } });
+    });
+    wait();
+    const filters = { theme: "elf", sort: "popular", page: 1 } as const;
+    const elf = { tag: "Elf", fit: 60 };
+    const { results } = await anilist.searchMedia("anime", filters, elf);
+    assert.deepEqual(results, [{ id: 1 }]);
+    assert.deepEqual([asked[0].tag, asked[0].fit], [["Elf"], 60]);
+    // Without one, AniList would read even a null as a filter.
+    await anilist.searchMedia("anime", { sort: "popular", page: 1 });
+    assert.ok(!("tag" in asked[1]) && !("fit" in asked[1]));
+  });
+
   test("too many friend requests get an explanation", async () => {
     await query(
       "insert into request_log (user_id) select 'ann' from generate_series(1, 20)",
