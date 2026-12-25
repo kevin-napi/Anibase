@@ -4,7 +4,7 @@ import { getDb } from "@/db";
 import { account, botLog, gift, moderator } from "@/db/schema";
 import { getCharactersByIds, searchCharacters } from "./anilist";
 import type { CurrentBan } from "./ban";
-import { getBan, getLoginBan } from "./ban-data";
+import { findBans, getBan, getLoginBan, isOver } from "./ban-data";
 import {
   CARD_MINUTES,
   DAILY_LIMITS,
@@ -131,7 +131,11 @@ async function judge(
   });
   if (!actorId || !canGive(role)) return verdict("not_admin");
   // A gift comes with a note, so it would be a way to write to people.
-  if (isGiverMuted) return verdict("giver_muted");
+  // Looks again, as finding a character can take long enough to be muted.
+  const { bans } = await findBans(tx, actorId);
+  if (isGiverMuted || bans.some((row) => !isOver(row))) {
+    return verdict("giver_muted");
+  }
   if (!receiverId) return verdict("no_account");
   if (receiverId === actorId && role !== "owner") return verdict("self");
   if (ofReceiver) return verdict(ofReceiver.isMute ? "muted" : "banned");

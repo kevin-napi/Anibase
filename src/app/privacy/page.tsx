@@ -317,9 +317,11 @@ export default function PrivacyPage() {
           Moderators can remove posts, reviews and messages, close topics, and
           ban people for a while or for good. Banned people can still look
           around and keep their list, but not post, vote, rate episodes, review,
-          report, send messages, add friends or change their profile. Admins can
-          mute others who help run Anistub, for a week at most, which does the
-          same. We can also change the site, or stop running it.
+          report, send messages, add friends or change their profile. Owners and
+          admins can mute others who help run Anistub, for a week at most, which
+          does the same. Whoever is banned or muted can't give gifts on Discord
+          or have Shasho post on our server either. We can also change the site,
+          or stop running it.
         </p>
       </Part>
 

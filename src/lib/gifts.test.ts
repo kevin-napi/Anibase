@@ -363,6 +363,25 @@ describe("gifts", NEEDS_DATABASE, () => {
     assert.match(await send(command(ADMIN, "log", {})), /they're muted/);
   });
 
+  test("admins who are muted while their card is looked up don't give it", async () => {
+    const told = await send(card(ADMIN, ANN));
+    const lookUp = globalThis.fetch;
+    let isMuted = false;
+    mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+      if (url.includes("anilist") && !isMuted) {
+        isMuted = true;
+        await mute("u11");
+      }
+      return lookUp(url, init);
+    });
+    assert.match(
+      await send(press(ADMIN, buttonId(told, "give"))),
+      /while you're muted/,
+    );
+    assert.ok(isMuted);
+    assert.equal(await count("loot_character"), 0);
+  });
+
   test("Shasho posts nothing for someone who's muted on the site", async () => {
     const welcome = (from: string) =>
       interaction(from, 2, {
@@ -389,6 +408,10 @@ describe("gifts", NEEDS_DATABASE, () => {
       "not_allowed",
     ]);
     assert.match(await send(episodes(STRANGER)), /no more new episodes/);
+    // Other servers are none of our business.
+    const elsewhere = { ...episodes(MOD), guild_id: "901" };
+    assert.match(await send(elsewhere), /no more new episodes/);
+    assert.equal(await count("bot_log"), 5);
   });
 
   test("a Google login with the same id isn't a Discord account", async () => {
