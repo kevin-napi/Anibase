@@ -154,7 +154,8 @@ cover in every window, and themes are the stops of seven lines, all on the map a
 The search box on them finds titles of that kind on Enter. While someone types, it
 only suggests genres and themes, as those need no request to AniList
 (`src/lib/browse-stops.ts`). The page of a theme has one that only finds titles
-with that theme.
+with that theme. AniList misses parts of words, so `searchTheme` in
+`src/lib/anilist.ts` also looks through the theme's 200 most popular titles.
 
 - **A genre's character:** change the AniList id in `GENRE_TICKETS` in
   `src/lib/browse.ts`. Its color is in `src/app/globals.css` and its scenery in

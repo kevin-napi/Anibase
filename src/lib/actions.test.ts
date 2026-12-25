@@ -1263,6 +1263,56 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.ok(!("search" in asked[3]));
   });
 
+  test("a theme's search finds parts of words, and goes on where that ends", async () => {
+    const show = (id: number, english: string, isMediaSpoiler = false) => ({
+      ...{ id, synonyms: [], tags: [{ name: "Robot", isMediaSpoiler }] },
+      title: { romaji: null, english, native: null },
+    });
+    const many = Array.from({ length: 40 }, (_, i) =>
+      show(i + 1, `Cyberia ${i}`),
+    );
+    const popular = [show(98, "Cyberpunk", true), ...many, show(99, "Other")];
+    let isListDown = false;
+    const asked: { page?: number; search?: string }[] = [];
+    mock.method(console, "error", () => {});
+    mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+      const { query: text, variables } = JSON.parse(String(init.body));
+      if (/page4: Page/.test(text)) {
+        if (isListDown) return new Response("", { status: 500 });
+        const none = { media: [] };
+        const data = { page1: { media: popular }, page2: none, page3: none };
+        return Response.json({ data: { ...data, page4: none } });
+      }
+      asked.push(variables);
+      const media = [show(1, "Cyberia 0"), show(100 + variables.page, "Cyber")];
+      const pageInfo = { hasNextPage: variables.page < 2 };
+      return Response.json({ data: { Page: { pageInfo, media } } });
+    });
+    wait();
+    const search = async (page: number) => {
+      const it = await anilist.searchTheme("anime", "Robot", 75, page, "Cyber");
+      return { ids: it.results.map(({ id }) => id), next: it.hasNextPage };
+    };
+    const first = Array.from({ length: 36 }, (_, i) => i + 1);
+    assert.deepEqual(await search(1), { ids: first, next: true });
+    assert.equal(asked.length, 0);
+    assert.deepEqual(await search(2), {
+      ids: [37, 38, 39, 40, 101],
+      next: true,
+    });
+    assert.deepEqual(await search(3), { ids: [102], next: false });
+    assert.deepEqual(
+      asked.map(({ page, search }) => [page, search]),
+      [
+        [1, "cyber"],
+        [2, "cyber"],
+      ],
+    );
+    // Without our list, AniList's search is still better than nothing.
+    isListDown = true;
+    assert.deepEqual(await search(1), { ids: [1, 101], next: true });
+  });
+
   test("too many friend requests get an explanation", async () => {
     await query(
       "insert into request_log (user_id) select 'ann' from generate_series(1, 20)",

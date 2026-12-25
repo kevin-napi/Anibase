@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchOptions } from "./options";
+import { fitsTitle, matchOptions } from "./options";
 
 const options = [
   "Any",
@@ -40,4 +40,25 @@ test("an exact name comes first, and other names count", () => {
     matchOptions(themes, text).map((it) => it.value);
   assert.deepEqual(values("school"), ["school", "schools"]);
   assert.deepEqual(values("iyashi"), ["cozy"]);
+});
+
+test("part of a title finds it", () => {
+  const fits = (title: string, ...typed: string[]) =>
+    typed.map((text) => fitsTitle(title, text));
+  const all = (count: number, value: boolean) => Array(count).fill(value);
+  assert.deepEqual(
+    fits("Cyberpunk: Edgerunners", "cyber", "PUNK", "edger", "edge cyber", "c"),
+    all(5, true),
+  );
+  assert.deepEqual(
+    fits("Re:ZERO -Starting Life-", "rezero", "re zero", "re:zero"),
+    all(3, true),
+  );
+  assert.deepEqual(fits("Pokémon", "pokemon", "ポ"), [true, false]);
+  assert.deepEqual(fits("孤独のグルメ", "独", "グルメ"), all(2, true));
+  // Two letters in the middle of a word say too little.
+  assert.deepEqual(
+    fits("Cyberpunk: Edgerunners", "un", "cyber city", "", "  ", "!", "(.*"),
+    all(6, false),
+  );
 });

@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { Allowance } from "./allowance";
 import {
   startingPoints,
@@ -11,6 +12,7 @@ import { companyAnime, toCompanies, type StudioNode } from "./companies";
 import { displayTitle, nextSeason, type SeasonOfYear } from "./format";
 import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
+import { fitsTitle } from "./options";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { toSpotlights, type Spotlight, type SpotlightShow } from "./spotlight";
 import {
@@ -807,6 +809,93 @@ export async function getTheme(
   return {
     results: withoutTags(data.Page.media, tag),
     hasNextPage: page < MAX_THEME_PAGE && data.Page.pageInfo.hasNextPage,
+  };
+}
+
+type Named = { card: MediaCard; names: string[] };
+
+/**
+ * The 200 most popular titles with a tag, and every name they go by. Counts as
+ * 4 requests, so not when that leaves too little for opening pages.
+ */
+async function getThemeTitles(
+  kind: MediaKind,
+  tag: string,
+  fit: number,
+): Promise<Named[]> {
+  "use cache: remote";
+  cacheLife("days");
+
+  type Media = MediaCard &
+    Pick<MediaDetail, "tags"> & {
+      title: { native: string | null };
+      synonyms: string[];
+    };
+  const pages = [1, 2, 3, 4];
+  const data = await query<Record<string, { media: Media[] }>>(
+    `query ($type: MediaType, $tag: [String], $fit: Int) {
+      ${pages
+        .map(
+          (page) => `page${page}: Page(page: ${page}, perPage: ${MAX_IDS}) {
+            media(type: $type, isAdult: false, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
+              ${CARD_FIELDS}
+              title { native }
+              synonyms
+              tags { name isMediaSpoiler }
+            }
+          }`,
+        )
+        .join("\n")}
+    }`,
+    { type: kind.toUpperCase(), tag: [tag], fit },
+    { canWait: true },
+  );
+  if (!data) throw new Error("AniList returned no titles");
+  const media = pages.flatMap((page) => data[`page${page}`].media);
+  return withoutTags(media, tag).map(({ synonyms, ...card }) => {
+    const { romaji, english, native } = card.title;
+    return {
+      card: { ...card, title: { romaji, english } },
+      names: [romaji, english, native, ...synonyms].filter((it) => it !== null),
+    };
+  });
+}
+
+/**
+ * Titles with a tag by part of their name. AniList stops at whole words if it
+ * finds any: "cyber" finds "Cyber City" but not "Cyberpunk". So this looks at
+ * the most popular ones itself, and has AniList add the rest after those.
+ */
+export async function searchTheme(
+  kind: MediaKind,
+  tag: string,
+  fit: number,
+  page: number,
+  q: string,
+): Promise<{ results: MediaCard[]; hasNextPage: boolean }> {
+  const titles = await getThemeTitles(kind, tag, fit).catch((error) => {
+    unstable_rethrow(error);
+    console.error("Only AniList searches this theme now", error);
+    return [];
+  });
+  const ours = titles
+    .filter(({ names }) => names.some((name) => fitsTitle(name, q)))
+    .map(({ card }) => card);
+  const onPage = ours.slice((page - 1) * THEME_PAGE, page * THEME_PAGE);
+  const ourPages = Math.max(1, Math.ceil(ours.length / THEME_PAGE));
+  if (page < ourPages) return { results: onPage, hasNextPage: true };
+
+  const theirs = await getTheme(
+    kind,
+    tag,
+    fit,
+    page - ourPages + 1,
+    q.toLowerCase(),
+  );
+  const known = new Set(ours.map(({ id }) => id));
+  return {
+    results: [...onPage, ...theirs.results.filter(({ id }) => !known.has(id))],
+    hasNextPage: theirs.hasNextPage && page < MAX_THEME_PAGE,
   };
 }
 

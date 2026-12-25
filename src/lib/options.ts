@@ -26,6 +26,24 @@ function rank(name: string, typed: string): number | null {
   return squash(text).includes(squash(typed)) ? 3 : null;
 }
 
+/**
+ * Whether what someone typed is part of a title: the start of a word, or any
+ * part if it's long enough to mean something. The words can be in any order.
+ */
+export function fitsTitle(title: string, typed: string): boolean {
+  const text = plain(title);
+  const words = plain(typed).split(" ");
+  if (words[0] === "") return false;
+  // "rezero" finds "Re:ZERO".
+  if (squash(text).startsWith(words.join(""))) return true;
+  return words.every(
+    (word) =>
+      ` ${text}`.includes(` ${word}`) ||
+      // One Japanese character can be a whole word.
+      ((word.length >= 3 || /[^\x00-\x7f]/.test(word)) && text.includes(word)),
+  );
+}
+
 /** The options that fit what someone typed, best first. */
 export function matchOptions<T extends Option>(
   options: T[],

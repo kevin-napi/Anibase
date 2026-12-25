@@ -4,7 +4,12 @@ import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { getOtherThemes, getTheme, MAX_THEME_PAGE } from "@/lib/anilist";
+import {
+  getOtherThemes,
+  getTheme,
+  MAX_THEME_PAGE,
+  searchTheme,
+} from "@/lib/anilist";
 import { browseHref } from "@/lib/browse";
 import { scoreSummary } from "@/lib/format";
 import { MAX_QUERY, parseQuery, searchHref } from "@/lib/search";
@@ -276,13 +281,9 @@ async function Results({ kind, theme, fit, page, q }: ResultsProps) {
   await connection();
   let data: Awaited<ReturnType<typeof getTheme>>;
   try {
-    data = await getTheme(
-      kind,
-      theme.tag,
-      fit,
-      page,
-      q.toLowerCase() || undefined,
-    );
+    data = q
+      ? await searchTheme(kind, theme.tag, fit, page, q)
+      : await getTheme(kind, theme.tag, fit, page);
   } catch (error) {
     unstable_rethrow(error);
     console.error(error);
