@@ -595,7 +595,8 @@ describe("server actions", NEEDS_DATABASE, () => {
         sendMessage: () =>
           messages.sendMessage("bob", "mod2", "Hi", crypto.randomUUID()),
         reportMessage: () => messages.sendMessageReport(messageId, "spam"),
-        updateProfile: () => profileActions.updateProfile({ error: null }, profile),
+        updateProfile: () =>
+          profileActions.updateProfile({ error: "" }, profile),
         changeFavorite: () =>
           profileActions.changeFavorite("characters", 40, true),
       };
