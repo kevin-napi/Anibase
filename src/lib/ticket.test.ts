@@ -51,6 +51,15 @@ test("tickets show when the next episode airs", () => {
   assert.deepEqual(date({}), ["Next episode", "TBA"]);
 });
 
+test("tickets of finished shows say how much there is to watch", () => {
+  const date = (values: Partial<AnimePreview>) =>
+    Object.values(nextDate(anime({ status: "FINISHED", ...values })));
+  assert.deepEqual(date({ format: "TV" }), ["12 episodes", "Finished"]);
+  const film = { episodes: 1, format: "MOVIE" };
+  assert.deepEqual(date(film), ["Movie", "Finished"]);
+  assert.deepEqual(date({ episodes: null, format: null }), ["", "Finished"]);
+});
+
 test("short dates follow the time zone", () => {
   const date = new Date("2026-12-26T02:00:00Z");
   assert.equal(shortDate(date, "UTC"), "Sat, Dec 26");

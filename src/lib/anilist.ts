@@ -117,11 +117,9 @@ async function query<T>(
 
 export type HomeData = {
   trending: AnimeSummary[];
-  /** On air, or about to be: in a season's first weeks few have started. */
+  /** The most popular of this season and the next, finished ones too. */
   season: AnimePreview[];
   upcoming: AnimePreview[];
-  /** The ids of each season's most popular anime, finished ones too. */
-  popular: { season: number[]; upcoming: number[] };
   spotlight: Spotlight | null;
 };
 
@@ -139,8 +137,6 @@ export async function getHomeData(): Promise<HomeData> {
     trending: Page<AnimeSummary>;
     season: Page<AnimePreview>;
     upcoming: Page<AnimePreview>;
-    seasonRanks: Page<{ id: number }>;
-    upcomingRanks: Page<{ id: number }>;
     spotlight: Page<SpotlightShow>;
   }>(
     `query ($season: MediaSeason, $year: Int, $nextSeason: MediaSeason, $nextYear: Int) {
@@ -148,16 +144,10 @@ export async function getHomeData(): Promise<HomeData> {
         media(type: ANIME, isAdult: false, sort: TRENDING_DESC) { ...summary }
       }
       season: Page(perPage: 12) {
-        media(type: ANIME, isAdult: false, status_in: [RELEASING, NOT_YET_RELEASED], season: $season, seasonYear: $year, sort: POPULARITY_DESC) { ...preview }
+        media(type: ANIME, isAdult: false, status_not: CANCELLED, season: $season, seasonYear: $year, sort: POPULARITY_DESC) { ...preview }
       }
       upcoming: Page(perPage: 12) {
-        media(type: ANIME, isAdult: false, status: NOT_YET_RELEASED, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { ...preview }
-      }
-      seasonRanks: Page(perPage: ${MAX_IDS}) {
-        media(type: ANIME, isAdult: false, season: $season, seasonYear: $year, sort: POPULARITY_DESC) { id }
-      }
-      upcomingRanks: Page(perPage: ${MAX_IDS}) {
-        media(type: ANIME, isAdult: false, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { id }
+        media(type: ANIME, isAdult: false, status_not: CANCELLED, season: $nextSeason, seasonYear: $nextYear, sort: POPULARITY_DESC) { ...preview }
       }
       spotlight: Page(perPage: 5) {
         media(type: ANIME, isAdult: false, genre_not_in: ["Ecchi"], status_in: [RELEASING, NOT_YET_RELEASED], season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
@@ -188,10 +178,6 @@ export async function getHomeData(): Promise<HomeData> {
     trending: data.trending.media,
     season: data.season.media,
     upcoming: data.upcoming.media,
-    popular: {
-      season: data.seasonRanks.media.map(({ id }) => id),
-      upcoming: data.upcomingRanks.media.map(({ id }) => id),
-    },
     spotlight: pickSpotlight(data.spotlight.media, now),
   };
 }

@@ -10,7 +10,7 @@ import Link from "./quiet-link";
 
 type Props = {
   anime: AnimePreview;
-  /** Its place among the season's most popular; 0 when it's too far down. */
+  /** Its place among the season's most popular. */
   rank: number;
   /** Such as "Fall 2026". */
   season: string;
@@ -37,19 +37,17 @@ export function AnimeTicket({ anime, rank, season }: Props) {
         />
         <div className="flex min-w-0 flex-1 flex-col pt-3 pr-3 pb-3 pl-1.5">
           <div>
-            {rank > 0 && (
-              <p
-                title={`Popularity among the anime of ${season}, on AniList`}
-                className="relative z-10 float-right -mt-3 ml-2 bg-sun px-2 pt-1.5 pb-3 text-center text-[0.6875rem] leading-tight font-semibold text-ink [clip-path:polygon(0_0,100%_0,100%_100%,50%_82%,0_100%)]"
-              >
-                <span className="sr-only">Popularity </span>
-                <span className="block font-display text-xl leading-none font-extrabold">
-                  #{rank}
-                </span>{" "}
-                {season}
-              </p>
-            )}
-            <h3 className="line-clamp-2 font-display text-[1.0625rem] leading-tight font-bold text-balance group-hover:text-accent-ink">
+            <p
+              title={`Popularity among the anime of ${season}, on AniList`}
+              className="relative z-10 float-right -mt-3 ml-2 bg-sun px-2 pt-1.5 pb-3 text-center text-[0.6875rem] leading-tight font-semibold text-ink [clip-path:polygon(0_0,100%_0,100%_100%,50%_82%,0_100%)]"
+            >
+              <span className="sr-only">Popularity </span>
+              <span className="block font-display text-xl leading-none font-extrabold">
+                #{rank}
+              </span>{" "}
+              {season}
+            </p>
+            <h3 className="line-clamp-2 font-display text-[1.0625rem] leading-tight font-bold text-balance wrap-anywhere group-hover:text-accent-ink">
               {/* Stretched over the whole ticket; genre links sit above it. */}
               <Link
                 href={`/anime/${anime.id}`}

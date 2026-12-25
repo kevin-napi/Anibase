@@ -62,7 +62,12 @@ export function nextDate(
     if (main !== "TBA") return { label: top, day: `${main} ${bottom}` };
     return { label: top, day: bottom || main };
   }
-  const { nextAiringEpisode: next, episodes } = anime;
+  const { nextAiringEpisode: next, episodes, format } = anime;
+  if (anime.status === "FINISHED") {
+    const isSeries = episodes !== null && episodes > 1;
+    const label = isSeries ? `${episodes} episodes` : humanize(format ?? "");
+    return { label, day: "Finished" };
+  }
   if (!next) return { label: "Next episode", day: "TBA" };
   const isLast = next.episode === episodes;
   return {

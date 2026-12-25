@@ -52,7 +52,6 @@ async function Home() {
   const [featured, ...others] = data.trending;
   const current = currentSeason(now);
   const next = nextSeason(current);
-  const { popular } = data;
 
   return (
     <>
@@ -77,11 +76,11 @@ async function Home() {
         >
           <Seasons current={current} />
           <div className={TICKET_GRID}>
-            {data.season.map((anime) => (
+            {data.season.map((anime, index) => (
               <AnimeTicket
                 key={anime.id}
                 anime={anime}
-                rank={popular.season.indexOf(anime.id) + 1}
+                rank={index + 1}
                 season={seasonName(current)}
               />
             ))}
@@ -108,11 +107,11 @@ async function Home() {
           isEmpty={!data.upcoming.length}
         >
           <div className={TICKET_GRID}>
-            {data.upcoming.map((anime) => (
+            {data.upcoming.map((anime, index) => (
               <AnimeTicket
                 key={anime.id}
                 anime={anime}
-                rank={popular.upcoming.indexOf(anime.id) + 1}
+                rank={index + 1}
                 season={seasonName(next)}
               />
             ))}
