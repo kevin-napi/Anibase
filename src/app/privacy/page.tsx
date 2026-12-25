@@ -235,10 +235,10 @@ export default function PrivacyPage() {
             you change or delete a single post or review with an open report.
           </li>
           <li>
-            If you&apos;re banned, the reason and a scrambled code of your
-            logins, so that the ban also counts for a new account. Once the ban
-            is over, we clear that out from time to time. If yours is for good,
-            we keep this for good.
+            If you&apos;re banned or muted, the reason and a scrambled code of
+            your logins, so that it also counts for a new account. Once
+            it&apos;s over, we clear that out from time to time. If your ban is
+            for good, we keep this for good.
           </li>
           <li>
             The log of gifts and bot commands from our Discord server. We delete
@@ -317,8 +317,9 @@ export default function PrivacyPage() {
           Moderators can remove posts, reviews and messages, close topics, and
           ban people for a while or for good. Banned people can still look
           around and keep their list, but not post, vote, rate episodes, review,
-          report, send messages, add friends or change their profile. We can
-          also change the site, or stop running it.
+          report, send messages, add friends or change their profile. Admins can
+          mute others who help run Anistub, for a week at most, which does the
+          same. We can also change the site, or stop running it.
         </p>
       </Part>
 

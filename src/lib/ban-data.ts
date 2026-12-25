@@ -15,7 +15,8 @@ import {
 } from "drizzle-orm";
 import { getDb } from "@/db";
 import { account, ban, moderator, pastLogin, profile, user } from "@/db/schema";
-import type { Ban } from "./ban";
+import type { Ban, CurrentBan } from "./ban";
+import { canMute, isGivenRole, STAFF_ROLE, type StaffRole } from "./staff";
 
 function requireDb() {
   const db = getDb();
@@ -23,7 +24,7 @@ function requireDb() {
   return db;
 }
 
-const isActive = () => or(isNull(ban.until), gt(ban.until, new Date()));
+export const isActive = () => or(isNull(ban.until), gt(ban.until, new Date()));
 
 /**
  * Stands for a login without saying whose it is, so a ban can outlast a deleted
@@ -38,13 +39,13 @@ function loginKey(providerId: string, accountId: string) {
 }
 
 type Db = ReturnType<typeof requireDb>;
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
  * The person's logins, and every ban on them or on any of those logins, even
  * one from another account, longest first.
  */
-async function findBans(db: Db | Tx, userId: string) {
+export async function findBans(db: Db | Tx, userId: string) {
   const logins = await getLogins(db, userId);
   const isTheirs = or(
     eq(ban.userId, userId),
@@ -98,8 +99,11 @@ export async function rememberLogin(
     .onConflictDoNothing();
 }
 
-/** One change to bans at a time, so none works from what's out of date. */
-function changeBans<T>(change: (tx: Tx) => Promise<T>): Promise<T> {
+/**
+ * One change to bans or to the team at a time, so none works from what's out of
+ * date.
+ */
+export function changeBans<T>(change: (tx: Tx) => Promise<T>): Promise<T> {
   return requireDb().transaction(async (tx) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended('ban', 0))`,
@@ -108,7 +112,7 @@ function changeBans<T>(change: (tx: Tx) => Promise<T>): Promise<T> {
   });
 }
 
-const isOver = ({ until }: { until: Date | null }) =>
+export const isOver = ({ until }: { until: Date | null }) =>
   until !== null && until <= new Date();
 
 /**
@@ -142,7 +146,7 @@ async function updateBan(userId: string) {
  * Someone's ban, unless it's over. Every check looks at all their logins, so a
  * new account doesn't help, nor does moving a login to one.
  */
-export async function getBan(userId: string): Promise<Ban | null> {
+export async function getBan(userId: string): Promise<CurrentBan | null> {
   const { logins, bans } = await findBans(requireDb(), userId);
   const current = bans.find((row) => !isOver(row));
   if (!current) return null;
@@ -155,41 +159,51 @@ export async function getBan(userId: string): Promise<Ban | null> {
       console.error("Could not update a ban", error),
     );
   }
-  return { reason: current.reason, until: current.until };
+  return toBan(current);
 }
 
-export type BannedPerson = Ban & {
+const toBan = ({ reason, until, isMute }: CurrentBan): CurrentBan => ({
+  reason,
+  until,
+  isMute,
+});
+
+export type BannedPerson = CurrentBan & {
   userId: string;
   /** Null without a public profile. */
   handle: string | null;
   name: string | null;
+  role: StaffRole | null;
 };
 
-/** Everyone who's banned now, newest first. */
+/** Everyone who's banned or muted now, newest first. */
 export async function getBannedPeople(limit: number): Promise<BannedPerson[]> {
   return requireDb()
     .select({
       userId: user.id,
       reason: ban.reason,
       until: ban.until,
+      isMute: ban.isMute,
       handle: profile.handle,
       name: profile.name,
+      role: STAFF_ROLE,
     })
     .from(ban)
     .innerJoin(user, eq(user.id, ban.userId))
     .leftJoin(profile, eq(profile.userId, ban.userId))
+    .leftJoin(moderator, eq(moderator.userId, ban.userId))
     .where(isActive())
     .orderBy(desc(ban.createdAt))
     .limit(limit);
 }
 
-/** Who a moderator is about to ban. */
+/** Who a moderator is about to ban or mute. */
 export async function getPerson(userId: string) {
   const [row] = await requireDb()
     .select({
       handle: profile.handle,
       name: profile.name,
-      isModerator: sql`${moderator.userId} is not null`.mapWith(Boolean),
+      role: STAFF_ROLE,
     })
     .from(user)
     .leftJoin(profile, eq(profile.userId, user.id))
@@ -198,74 +212,153 @@ export async function getPerson(userId: string) {
   return row ?? null;
 }
 
+/** Everyone on the team, with the logins they have now. */
+async function getTeam(tx: Tx) {
+  const rows = await tx
+    .select({
+      userId: moderator.userId,
+      role: sql<StaffRole>`${STAFF_ROLE}`,
+      providerId: account.providerId,
+      accountId: account.accountId,
+    })
+    .from(moderator)
+    .leftJoin(account, eq(account.userId, moderator.userId));
+  const team = Map.groupBy(rows, ({ userId }) => userId);
+  return [...team].map(([userId, theirs]) => ({
+    userId,
+    role: theirs[0].role,
+    logins: theirs.flatMap(({ providerId, accountId }) =>
+      providerId && accountId ? loginKey(providerId, accountId) : [],
+    ),
+  }));
+}
+type Member = Awaited<ReturnType<typeof getTeam>>[number];
+type BanRow = typeof ban.$inferSelect;
+
+/** Who on the team these bans hold for, or a new one on these logins would. */
+function reachedBy(team: Member[], bans: BanRow[], logins: string[] = []) {
+  const known = new Set([...logins, ...bans.flatMap((row) => row.logins)]);
+  return team.filter(
+    (member) =>
+      bans.some(({ userId }) => userId === member.userId) ||
+      member.logins.some((login) => known.has(login)),
+  );
+}
+
+/** Why someone can't mute staff or lift that, or null if they can. */
+async function refuseMuting(tx: Tx, team: Member[], actorId: string) {
+  const role = team.find(({ userId }) => userId === actorId)?.role;
+  if (!canMute(role, false)) {
+    return "Only admins and owners can do that to staff.";
+  }
+  // Not getBan, which would wait for this change to be done.
+  const { bans } = await findBans(tx, actorId);
+  return canMute(
+    role,
+    bans.some((row) => !isOver(row)),
+  )
+    ? null
+    : "You can't do that while you're muted yourself.";
+}
+
 /**
  * Bans someone, or replaces their bans, without forgetting any login those knew
- * of. Callers check for a moderator first.
+ * of. Returns what's wrong, if anything: never bans staff, also not through a
+ * login, nor replaces a mute of theirs that way. Callers check for a moderator
+ * first.
  */
-export async function saveBan(userId: string, { reason, until }: Ban) {
-  await changeBans(async (tx) => {
+export async function saveBan(
+  userId: string,
+  { reason, until }: Ban,
+): Promise<string | null> {
+  return changeBans(async (tx) => {
     const { bans } = await findBans(tx, userId);
     const logins = await getEveryLogin(tx, userId);
+    const team = await getTeam(tx);
+    if (team.some((member) => member.userId === userId)) {
+      return "Staff can't be banned, only muted.";
+    }
+    if (reachedBy(team, bans, logins).length > 0) {
+      return "A moderator now uses a login of this account, so they'd be banned too.";
+    }
     await replaceBans(tx, bans, { userId, reason, until, logins });
+    return null;
+  });
+}
+
+/**
+ * Mutes an admin or moderator, or replaces their mute. Returns what's wrong, if
+ * anything. Checks everyone's roles itself, as those can change meanwhile.
+ */
+export async function saveMute(
+  actorId: string,
+  userId: string,
+  { reason, until }: Ban,
+): Promise<string | null> {
+  return changeBans(async (tx) => {
+    const team = await getTeam(tx);
+    const refusal = await refuseMuting(tx, team, actorId);
+    if (refusal) return refusal;
+    if (userId === actorId) return "You can't mute yourself.";
+    const role = team.find((member) => member.userId === userId)?.role;
+    if (!role) {
+      return "They aren't staff any more. Reload the page to ban them instead.";
+    }
+    if (!isGivenRole(role)) return "Owners can't be muted.";
+    const { bans } = await findBans(tx, userId);
+    const logins = await getEveryLogin(tx, userId);
+    const reached = reachedBy(team, bans, logins);
+    if (reached.some((member) => member.userId !== userId)) {
+      return "Someone else on the team now uses a login of this account, so they'd be muted too.";
+    }
+    // A mute is short, and would take the place of someone else's long ban.
+    if (bans.some((row) => !row.isMute && !isOver(row))) {
+      return "One of their logins is banned. Lift that ban first.";
+    }
+    await replaceBans(tx, bans, {
+      ...{ userId, reason, until, logins },
+      isMute: true,
+    });
+    return null;
   });
 }
 
 /** The ban on whoever used these logins, unless it's over. */
-export async function getLoginsBan(logins: string[]): Promise<Ban | null> {
+export async function getLoginsBan(
+  logins: string[],
+): Promise<CurrentBan | null> {
   if (logins.length === 0) return null;
   const bans = await selectBans(requireDb(), arrayOverlaps(ban.logins, logins));
   const current = bans.find((row) => !isOver(row));
-  return current ? { reason: current.reason, until: current.until } : null;
+  return current ? toBan(current) : null;
 }
+
+/** The same for a single login, also one that was taken off its account. */
+export const getLoginBan = (providerId: string, accountId: string) =>
+  getLoginsBan([loginKey(providerId, accountId)]);
 
 /**
- * Whether a moderator now signs in with what was once a login of this person:
- * a ban on them would hold for the moderator too.
- */
-export async function sharesModeratorLogin(userId: string): Promise<boolean> {
-  return areModeratorLogins(await getEveryLogin(requireDb(), userId));
-}
-
-/** Whether a moderator signs in with one of these. */
-async function areModeratorLogins(logins: string[]): Promise<boolean> {
-  const db = requireDb();
-  const moderators = await db.select().from(moderator);
-  const theirs = await Promise.all(
-    moderators.map(({ userId }) => getLogins(db, userId)),
-  );
-  return theirs.flat().some((login) => logins.includes(login));
-}
-
-/**
- * Bans whoever used these logins, for people who deleted their account. If
- * they already have a new one, it's banned too. Replaces their bans, like
- * saveBan. Callers check for a moderator first.
- */
-async function banLogins(logins: string[], { reason, until }: Ban) {
-  await changeBans(async (tx) => {
-    const bans = await selectBans(tx, arrayOverlaps(ban.logins, logins));
-    const userId = bans.find((row) => row.userId)?.userId ?? null;
-    await replaceBans(tx, bans, { userId, reason, until, logins });
-  });
-}
-
-/**
- * Bans someone who deleted their account, by the logins it had. Returns what's
- * wrong, if anything. Callers check for a moderator first.
+ * Bans someone who deleted their account, by the logins it had. If they already
+ * have a new one, it's banned too. Replaces their bans, like saveBan. Returns
+ * what's wrong, if anything. Callers check for a moderator first.
  */
 export async function banLeaver(
   logins: string[],
-  ban: Ban,
+  { reason, until }: Ban,
 ): Promise<string | null> {
   // Only if the account wasn't deleted by the site.
   if (logins.length === 0) {
     return "We don't know their logins, so they can't be banned.";
   }
-  if (await areModeratorLogins(logins)) {
-    return "They have a new account that is a moderator's. Moderators can't be banned.";
-  }
-  await banLogins(logins, ban);
-  return null;
+  return changeBans(async (tx) => {
+    const bans = await selectBans(tx, arrayOverlaps(ban.logins, logins));
+    if (reachedBy(await getTeam(tx), bans, logins).length > 0) {
+      return "They have a new account that is a moderator's. Moderators can't be banned.";
+    }
+    const userId = bans.find((row) => row.userId)?.userId ?? null;
+    await replaceBans(tx, bans, { userId, reason, until, logins });
+    return null;
+  });
 }
 
 async function replaceBans(
@@ -280,11 +373,40 @@ async function replaceBans(
     .values({ ...values, logins: [...new Set([...known, ...logins])] });
 }
 
-/** Lifts every ban that applies to someone. */
-export async function deleteBan(userId: string) {
-  await changeBans(async (tx) => {
-    await removeBans(tx, (await findBans(tx, userId)).bans);
+/**
+ * Lifts every ban and mute that applies to someone. Returns what's wrong, if
+ * anything: what holds for staff takes someone who can mute them. That's also
+ * how a muted moderator would lift their own through another account. Callers
+ * check for a moderator first.
+ */
+export async function deleteBan(
+  actorId: string,
+  userId: string,
+): Promise<string | null> {
+  return changeBans(async (tx) => {
+    const { bans } = await findBans(tx, userId);
+    const team = await getTeam(tx);
+    const active = bans.filter((row) => !isOver(row));
+    if (reachedBy(team, active).length > 0) {
+      const refusal = await refuseMuting(tx, team, actorId);
+      if (refusal) return refusal;
+    }
+    await removeBans(tx, bans);
+    return null;
   });
+}
+
+/**
+ * Why someone can't decide on a report or a removal, or null if they can. Staff
+ * who are muted could bring back what they wrote themselves.
+ */
+export async function refuseOwnCase(
+  userId: string,
+  writerId: string | null | undefined,
+): Promise<string | null> {
+  return userId === writerId && (await getBan(userId))
+    ? "While you're muted, someone else has to decide on what you wrote."
+    : null;
 }
 
 async function removeBans(tx: Tx, bans: { id: number }[]) {

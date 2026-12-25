@@ -38,6 +38,7 @@ describe("server actions", NEEDS_DATABASE, () => {
   let friends: typeof import("./friend-actions");
   let anilist: typeof import("./anilist");
   let timetable: typeof import("../app/api/discord/timetable/route");
+  let staff: typeof import("./staff-actions");
 
   before(async () => {
     database = await createTestDatabase();
@@ -67,6 +68,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     friends = await import("./friend-actions");
     anilist = await import("./anilist");
     timetable = await import("../app/api/discord/timetable/route");
+    staff = await import("./staff-actions");
   });
   after(() => database?.drop());
 
@@ -161,7 +163,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       assert.equal(await count("ban"), 0);
       as("mod");
       const other = await bans.banPerson("mod2", "day", "x");
-      assert.match(other.error ?? "", /Moderators can't/);
+      assert.match(other.error ?? "", /Staff can't/);
       assert.deepEqual(await bans.banPerson("bob", "day", "x"), {});
       assert.deepEqual(
         await bans.banKeptPostWriter(rows[0].id, "day", "x"),
@@ -215,6 +217,310 @@ describe("server actions", NEEDS_DATABASE, () => {
   /** What went wrong, or nothing. */
   const errorOf = (result: object) =>
     "error" in result ? String(result.error) : "";
+
+  /** Adds an owner and two admins to the two moderators. */
+  async function addTeam() {
+    for (const id of ["owner", "admin", "admin2"]) await addUser(id);
+    await query(
+      `insert into moderator (user_id, is_owner, is_admin) values
+         ('owner', true, false), ('admin', false, true), ('admin2', false, true)`,
+    );
+  }
+  const roles = async () =>
+    Object.fromEntries(
+      (
+        await query(
+          `select user_id, case when is_owner then 'owner' when is_admin then 'admin' else 'moderator' end as role
+           from moderator`,
+        )
+      ).map(({ user_id: id, role }) => [id, role]),
+    );
+
+  test("only owners choose who's staff", async () => {
+    await addTeam();
+    await query("delete from profile where user_id = 'owner'");
+    const before = await roles();
+    for (const id of [null, "ann", "mod", "admin"]) {
+      as(id);
+      const expected = id ? /Only owners/ : /signed out/;
+      for (const result of [
+        await staff.addStaffMember("bob", "admin"),
+        await staff.addStaffMember("nobody", "admin"),
+        await staff.addStaffMember("?", "admin"),
+        await staff.addStaffMember(id ?? "bob", "admin"),
+        await staff.setStaffRole("mod2", "admin"),
+        await staff.setStaffRole("mod2", null),
+        await staff.setStaffRole(id ?? "mod", "admin"),
+        await staff.setStaffRole("owner", null),
+      ]) {
+        assert.match(errorOf(result), expected, `${id}`);
+      }
+    }
+    assert.deepEqual(await roles(), before);
+
+    as("owner");
+    assert.deepEqual(await staff.addStaffMember(" @Bob ", "moderator"), {});
+    assert.deepEqual(await staff.addStaffMember("ann", "admin"), {});
+    assert.deepEqual(await staff.setStaffRole("mod", "admin"), {});
+    assert.deepEqual(await staff.setStaffRole("admin", "moderator"), {});
+    assert.deepEqual(await staff.setStaffRole("mod2", null), {});
+    assert.deepEqual(await roles(), {
+      ...{ owner: "owner", bob: "moderator", ann: "admin" },
+      ...{ mod: "admin", admin: "moderator", admin2: "admin" },
+    });
+    // It counts at once.
+    as("mod2");
+    assert.match(errorOf(await bans.banPerson("bob", "day", "x")), /Only mod/);
+  });
+
+  test("owners aren't changed on the site, and roles have to make sense", async () => {
+    await addTeam();
+    await addUser("owner2");
+    await query("insert into moderator values ('owner2', true)");
+    const before = await roles();
+    as("owner");
+    for (const role of ["moderator", "admin", null] as const) {
+      const other = await staff.setStaffRole("owner2", role);
+      assert.match(errorOf(other), /Owners can't/);
+      const own = await staff.setStaffRole("owner", role);
+      assert.match(errorOf(own), /your own/);
+    }
+    assert.match(
+      errorOf(await staff.addStaffMember("owner2", "moderator")),
+      /already/,
+    );
+    assert.match(
+      errorOf(await staff.addStaffMember("mod", "admin")),
+      /already/,
+    );
+    assert.match(
+      errorOf(await staff.setStaffRole("bob", "admin")),
+      /aren't staff/,
+    );
+    for (const name of ["nobody", "?", "", "bob'; --"]) {
+      const result = await staff.addStaffMember(name, "moderator");
+      assert.match(errorOf(result), /Nobody has/, name);
+    }
+    for (const odd of ["owner", "toString", "", undefined, 1, {}, ["admin"]]) {
+      assert.match(
+        errorOf(await staff.addStaffMember("bob", odd as "admin")),
+        /didn't work/,
+      );
+      assert.match(
+        errorOf(await staff.setStaffRole("mod", odd as "admin")),
+        /didn't work/,
+      );
+    }
+    for (const odd of [undefined, null, 1, {}, ["bob"]]) {
+      assert.ok(errorOf(await staff.addStaffMember(odd as string, "admin")));
+      assert.ok(errorOf(await staff.setStaffRole(odd as string, "admin")));
+    }
+    assert.deepEqual(await roles(), before);
+  });
+
+  test("nobody becomes staff while they're banned or muted", async () => {
+    await addTeam();
+    as("mod");
+    await bans.banPerson("bob", "forever", "x");
+    as("owner");
+    assert.match(
+      errorOf(await staff.addStaffMember("bob", "moderator")),
+      /They're banned/,
+    );
+    await bans.unbanPerson("bob");
+    assert.deepEqual(await staff.addStaffMember("bob", "moderator"), {});
+    // A mute goes on without the role, and with another one.
+    assert.deepEqual(await bans.mutePerson("bob", "week", "x"), {});
+    assert.deepEqual(await staff.setStaffRole("bob", "admin"), {});
+    as("bob");
+    assert.match(errorOf(await newTopic()), /You're muted/);
+    as("owner");
+    assert.deepEqual(await staff.setStaffRole("bob", null), {});
+    assert.match(
+      errorOf(await staff.addStaffMember("bob", "admin")),
+      /still muted/,
+    );
+    as("bob");
+    assert.match(errorOf(await newTopic()), /You're muted/);
+  });
+
+  test("only owners and admins mute staff, and never owners or themselves", async () => {
+    await addTeam();
+    for (const [id, target, expected] of [
+      [null, "mod", /Only moderators/],
+      ["ann", "mod", /Only moderators/],
+      ["mod", "mod2", /Only admins/],
+      ["mod", "admin", /Only admins/],
+      ["mod", "owner", /Only admins/],
+      ["mod", "mod", /Only admins/],
+      ["admin", "owner", /Owners can't/],
+      ["admin", "admin", /yourself/],
+      ["owner", "owner", /yourself/],
+      ["admin", "bob", /aren't staff/],
+      ["owner", "bob", /aren't staff/],
+      ["owner", "nobody", /deleted/],
+    ] as const) {
+      as(id);
+      const result = await bans.mutePerson(target, "day", "x");
+      assert.match(errorOf(result), expected, `${id} ${target}`);
+    }
+    // Being an admin or owner doesn't make a ban possible either.
+    for (const id of ["admin", "owner"]) {
+      as(id);
+      for (const target of ["mod", "admin2", "owner"]) {
+        const result = await bans.banPerson(target, "day", "x");
+        assert.match(errorOf(result), /Staff can't/);
+      }
+    }
+    as("owner");
+    for (const length of ["month", "forever", "toString", null, {}]) {
+      const result = await bans.mutePerson("mod", length as "day", "x");
+      assert.match(errorOf(result), /how long/);
+    }
+    assert.match(errorOf(await bans.mutePerson("mod", "day", " ")), /Say why/);
+    assert.ok(errorOf(await bans.mutePerson({} as string, "day", "x")));
+    assert.equal(await count("ban"), 0);
+
+    as("admin");
+    assert.deepEqual(await bans.mutePerson("mod", "hour", "x"), {});
+    assert.deepEqual(await bans.mutePerson("admin2", "day", "x"), {});
+    as("owner");
+    assert.deepEqual(await bans.mutePerson("admin", "week", "x"), {});
+    assert.deepEqual(
+      await query(
+        "select user_id, is_mute, until < now() + interval '61 minutes' as is_hour from ban order by user_id",
+      ),
+      [
+        { user_id: "admin", is_mute: true, is_hour: false },
+        { user_id: "admin2", is_mute: true, is_hour: false },
+        { user_id: "mod", is_mute: true, is_hour: true },
+      ],
+    );
+  });
+
+  test("muted staff can't lift a mute, or mute back", async () => {
+    await addTeam();
+    as("owner");
+    await bans.mutePerson("mod", "week", "x");
+    await bans.mutePerson("admin", "week", "x");
+    for (const [id, target] of [
+      [null, "mod"],
+      ["ann", "mod"],
+      ["mod", "mod"],
+      ["mod2", "mod"], // Not muted, but only a moderator.
+      ["admin", "admin"],
+      ["admin", "mod"],
+    ] as const) {
+      as(id);
+      assert.ok(errorOf(await bans.unbanPerson(target)), `${id} ${target}`);
+    }
+    as("admin");
+    for (const target of ["admin2", "mod", "mod2"]) {
+      const result = await bans.mutePerson(target, "hour", "x");
+      assert.match(errorOf(result), /muted yourself/);
+    }
+    assert.equal(await count("ban"), 2);
+    // They still have their other tools.
+    assert.deepEqual(await bans.banPerson("bob", "day", "x"), {});
+    assert.deepEqual(await bans.unbanPerson("bob"), {});
+
+    as("admin2");
+    assert.deepEqual(await bans.unbanPerson("mod"), {});
+    as("owner");
+    assert.deepEqual(await bans.unbanPerson("admin"), {});
+    assert.equal(await count("ban"), 0);
+  });
+
+  test("a role that changed while the form was open counts", async () => {
+    await addTeam();
+    await query("delete from moderator where user_id = 'mod'");
+    as("admin");
+    assert.match(
+      errorOf(await bans.mutePerson("mod", "day", "x")),
+      /aren't staff any more/,
+    );
+    await query("update moderator set is_owner = true where user_id = 'mod2'");
+    assert.match(
+      errorOf(await bans.mutePerson("mod2", "day", "x")),
+      /Owners can't/,
+    );
+    await query(
+      "update moderator set is_admin = false where user_id = 'admin'",
+    );
+    assert.match(
+      errorOf(await bans.mutePerson("admin2", "day", "x")),
+      /Only admins/,
+    );
+    as("owner");
+    await query(
+      "update moderator set is_owner = false where user_id = 'owner'",
+    );
+    assert.match(
+      errorOf(await staff.setStaffRole("mod2", null)),
+      /Only owners/,
+    );
+    assert.equal(await count("ban"), 0);
+  });
+
+  test("muted staff can't post, nor decide on what they wrote themselves", async () => {
+    await addTeam();
+    await befriend("mod", "bob");
+    const { id: messageId } = await messageData.insertMessage(
+      "mod",
+      "bob",
+      "Rude",
+      "key",
+    );
+    await messageData.reportMessage("bob", messageId, "abuse");
+    await query(
+      `insert into review (user_id, media_id, kind, body, removed_at) values
+         ('mod', 1, 'anime', 'x', now()), ('bob', 1, 'anime', 'x', now())`,
+    );
+    as("bob");
+    await newTopic();
+    const [{ id: theirs, topic_id: theirTopic }] = await query(
+      "select id, topic_id from post",
+    );
+    as("mod");
+    await newTopic();
+    const [{ id: own, topic_id: ownTopic }] = await query(
+      "select id, topic_id from post where user_id = 'mod'",
+    );
+    const [{ id: keptId }] = await query(
+      "insert into kept_post (user_id, body, is_edit, logins, reasons, reported_at) values ('mod', 'x', true, '{}', '{spam}', now()) returning id",
+    );
+    as("admin");
+    await forum.decideOnPost(own, "remove");
+    await messages.decideOnMessage(messageId, "remove");
+    await bans.mutePerson("mod", "day", "x");
+
+    as("mod");
+    assert.match(errorOf(await newTopic("announcements")), /You're muted/);
+    for (const [name, result] of Object.entries({
+      post: await forum.decideOnPost(own, "restore"),
+      message: await messages.decideOnMessage(messageId, "restore"),
+      review: await reports.decideOnReview("mod", 1, "restore"),
+      kept: await reports.finishKeptPost(keptId),
+      topic: await forum.switchTopic(ownTopic, "pin"),
+    })) {
+      assert.match(errorOf(result), /someone else/, name);
+    }
+    assert.equal(await count("post where removed_at is not null"), 1);
+    assert.equal(await count("message where removed_at is not null"), 1);
+    assert.equal(await count("review where removed_at is not null"), 2);
+    assert.equal(await count("kept_post"), 1);
+    assert.equal(await count("topic where is_pinned"), 0);
+    // What others wrote is still up to them.
+    assert.deepEqual(await reports.decideOnReview("bob", 1, "restore"), {});
+    assert.deepEqual(await forum.switchTopic(theirTopic, "pin"), {});
+    assert.deepEqual(await forum.decideOnPost(theirs, "remove"), {});
+    // As it is for whoever isn't muted.
+    as("admin");
+    await bans.unbanPerson("mod");
+    as("mod");
+    assert.deepEqual(await forum.decideOnPost(own, "restore"), {});
+    assert.deepEqual(await reports.finishKeptPost(keptId), {});
+  });
 
   test("someone who's banned can't do anything others would see", async () => {
     as("bob");
@@ -520,9 +826,9 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.deepEqual(await inTurn(), [404, 404, 200]);
   });
 
-  async function befriend() {
-    await friendData.requestFriend("ann", "bob");
-    await friendData.acceptFriend("bob", "ann");
+  async function befriend(one = "ann", other = "bob") {
+    await friendData.requestFriend(one, other);
+    await friendData.acceptFriend(other, one);
   }
 
   test("messages only go to whoever the page was made for", async () => {

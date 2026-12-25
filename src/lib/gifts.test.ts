@@ -175,10 +175,12 @@ describe("gifts", NEEDS_DATABASE, () => {
       options: [
         {
           name,
-          options: Object.entries(values).map(([name, value]): Option => ({
-            name,
-            value,
-          })),
+          options: Object.entries(values).map(
+            ([name, value]): Option => ({
+              name,
+              value,
+            }),
+          ),
         },
       ],
     });
@@ -333,6 +335,60 @@ describe("gifts", NEEDS_DATABASE, () => {
       "banned",
       "banned",
     ]);
+  });
+
+  const mute = (userId: string) =>
+    query(
+      `insert into ban (user_id, logins, reason, until, is_mute)
+       values ($1, '{}', 'x', now() + interval '1 day', true)`,
+      [userId],
+    );
+
+  test("muted admins give nothing, also not a card they looked up before", async () => {
+    const told = await send(card(ADMIN, ANN));
+    await mute("u11");
+    calls = [];
+    assert.match(await send(boxes(ADMIN, ANN)), /while you're muted/);
+    assert.match(await send(card(ADMIN, ANN)), /while you're muted/);
+    assert.match(
+      await send(press(ADMIN, buttonId(told, "give"))),
+      /while you're muted/,
+    );
+    assert.equal(await count("gift"), 0);
+    assert.equal(await count("loot_character"), 0);
+    assert.ok(calls.every(({ path }) => path.endsWith("/@original")));
+    // The mute is theirs alone, and is what others hear it called.
+    assert.match(await send(boxes(ADMIN2, ADMIN)), /is muted/);
+    assert.match(await send(boxes(ADMIN2, ANN)), /Gave/);
+    assert.match(await send(command(ADMIN, "log", {})), /they're muted/);
+  });
+
+  test("Shasho posts nothing for someone who's muted on the site", async () => {
+    const welcome = (from: string) =>
+      interaction(from, 2, {
+        name: "post",
+        options: [{ name: "message", value: "welcome" }],
+      });
+    const episodes = (from: string) =>
+      interaction(from, 2, { name: "episodes", options: [{ name: "stop" }] });
+    assert.match(await send(episodes(MOD)), /no more new episodes/);
+    const { saveMute } = await import("./ban-data");
+    const until = new Date(Date.now() + 60_000);
+    await saveMute("u13", "u14", { reason: "x", until });
+    assert.match(await send(episodes(MOD)), /while you're muted/);
+    // Taking that login off the account doesn't help.
+    await query("delete from account where user_id = 'u14'");
+    assert.match(await send(episodes(MOD)), /while you're muted/);
+    calls = [];
+    assert.match(await send(welcome(MOD)), /while you're muted/);
+    assert.ok(calls.every(({ path }) => path.endsWith("/@original")));
+    assert.deepEqual(await results(), [
+      "used",
+      "not_allowed",
+      "not_allowed",
+      "not_allowed",
+    ]);
+    assert.match(await send(episodes(STRANGER)), /no more new episodes/);
   });
 
   test("a Google login with the same id isn't a Discord account", async () => {

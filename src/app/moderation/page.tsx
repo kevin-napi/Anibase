@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
+import { BanNotice } from "@/components/ban-notice";
 import { DecisionButtons } from "@/components/decision-buttons";
 import { PostImages } from "@/components/post-images";
 import { PostText } from "@/components/post-text";
@@ -19,8 +20,8 @@ import {
   getRemovedTopics,
   type ModeratedPost,
 } from "@/lib/forum-data";
-import { banLength } from "@/lib/ban";
-import { getBannedPeople } from "@/lib/ban-data";
+import { banLength, banName } from "@/lib/ban";
+import { getBan, getBannedPeople, type BannedPerson } from "@/lib/ban-data";
 import { NO_PROFILE } from "@/lib/forum";
 import { displayTitle, humanize } from "@/lib/format";
 import { getKeptPosts, type KeptImage, type KeptPost } from "@/lib/kept-data";
@@ -36,11 +37,13 @@ import { decideOnReview, finishKeptPost } from "@/lib/report-actions";
 import {
   getRemovedReviews,
   getReportedReviews,
-  isModerator,
+  getStaffRole,
   type Decision,
   type ModeratedReview,
 } from "@/lib/report-data";
 import { REASON_LABELS, type ReportReason } from "@/lib/review";
+import { sanctionFor } from "@/lib/staff";
+import { getStaff, mayMute } from "@/lib/staff-data";
 import type { AnimeSummary, MediaKind } from "@/lib/types";
 
 export const metadata: Metadata = {
@@ -70,7 +73,8 @@ export default function ModerationPage() {
 async function Moderation() {
   const user = await getCurrentUser();
   // Looks like any missing page to everyone else.
-  if (!user || !(await isModerator(user.id))) notFound();
+  const role = user && (await getStaffRole(user.id));
+  if (!role) notFound();
 
   const [
     reported,
@@ -83,6 +87,8 @@ async function Moderation() {
     keptMessages,
     keptPosts,
     banned,
+    ban,
+    canMute,
   ] = await Promise.all([
     getReportedReviews(REPORTED),
     getRemovedReviews(REMOVED),
@@ -94,6 +100,8 @@ async function Moderation() {
     getKeptMessages(REPORTED),
     getKeptPosts(REPORTED),
     getBannedPeople(BANNED),
+    getBan(user.id),
+    mayMute(user.id),
   ]);
   const ids = [...reported, ...removed, ...keptPosts].flatMap(
     ({ mediaId }) => mediaId ?? [],
@@ -114,7 +122,26 @@ async function Moderation() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 pt-10 sm:px-6">
-      <h1 className="font-display text-4xl font-extrabold">Moderation</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-display text-4xl font-extrabold">Moderation</h1>
+        {role === "owner" && (
+          <Link
+            href="/moderation/staff"
+            className="rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink"
+          >
+            Staff
+          </Link>
+        )}
+      </div>
+      {ban && (
+        <div className="mt-6">
+          <BanNotice ban={ban} />
+          <p className="mt-3 text-muted">
+            You can still do everything here, except decide on what you wrote
+            yourself.
+          </p>
+        </div>
+      )}
 
       <h2 className="mt-10 font-display text-2xl font-bold">Reported posts</h2>
       {posts.length === 0 ? (
@@ -213,32 +240,16 @@ async function Moderation() {
         </section>
       )}
 
-      {banned.length > 0 && (
-        <section className="mt-14">
-          <h2 className="font-display text-2xl font-bold">Banned people</h2>
-          <ul className="mt-5 divide-y divide-line border-y border-line">
-            {banned.map(({ userId, name, reason, until }) => (
-              <li
-                key={userId}
-                className="flex flex-wrap items-center justify-between gap-4 py-4"
-              >
-                <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
-                  <Link
-                    href={`/moderation/ban/${userId}`}
-                    className="font-semibold hover:text-accent-ink"
-                  >
-                    {name ?? NO_PROFILE}
-                  </Link>
-                  <p className="text-muted">
-                    Banned {banLength({ reason, until })}. {reason}
-                  </p>
-                </div>
-                <UnbanButton userId={userId} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <BanList
+        title="Banned people"
+        people={banned.filter(({ isMute }) => !isMute)}
+        canMute={canMute}
+      />
+      <BanList
+        title="Muted people"
+        people={banned.filter(({ isMute }) => isMute)}
+        canMute={canMute}
+      />
 
       {removedTopics.length > 0 && (
         <section className="mt-14">
@@ -324,14 +335,77 @@ const listReasons = (reasons: { reason: ReportReason; count: number }[]) =>
     .map(({ reason, count }) => `${REASON_LABELS[reason]} (${count})`)
     .join(", ");
 
-const BanLink = ({ userId }: { userId: string }) => (
-  <Link
-    href={`/moderation/ban/${userId}`}
-    className="underline hover:text-accent-ink"
-  >
-    ban
-  </Link>
-);
+function BanList({
+  title,
+  people,
+  canMute,
+}: {
+  title: string;
+  people: BannedPerson[];
+  canMute: boolean;
+}) {
+  if (people.length === 0) return null;
+  return (
+    <section className="mt-14">
+      <h2 className="font-display text-2xl font-bold">{title}</h2>
+      <ul className="mt-5 divide-y divide-line border-y border-line">
+        {people.map((person) => (
+          <li
+            key={person.userId}
+            className="flex flex-wrap items-center justify-between gap-4 py-4"
+          >
+            <div className="min-w-0 flex-1 basis-60 wrap-anywhere">
+              <Link
+                href={`/moderation/ban/${person.userId}`}
+                className="font-semibold hover:text-accent-ink"
+              >
+                {person.name ?? NO_PROFILE}
+              </Link>
+              <p className="text-muted">
+                {banName(person)} {banLength(person)}. {person.reason}
+              </p>
+            </div>
+            {(person.role === null || canMute) && (
+              <UnbanButton userId={person.userId} isMute={person.isMute} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** What the viewer can do about someone. Asked for each item, looked up once. */
+const loadSanctions = cache(async () => {
+  const user = await getCurrentUser();
+  const [staff, canMute] = await Promise.all([
+    getStaff(),
+    user !== null && mayMute(user.id),
+  ]);
+  const roles = new Map(staff.map(({ userId, role }) => [userId, role]));
+  return (userId: string) =>
+    userId === user?.id
+      ? null
+      : sanctionFor(roles.get(userId) ?? null, canMute);
+});
+
+async function BanLink({ userId }: { userId: string }) {
+  const sanction = (await loadSanctions())(userId);
+  return (
+    sanction && (
+      <>
+        (
+        <Link
+          href={`/moderation/ban/${userId}`}
+          className="underline hover:text-accent-ink"
+        >
+          {sanction}
+        </Link>
+        )
+      </>
+    )
+  );
+}
 
 function MessageCase({
   message,
@@ -358,7 +432,7 @@ function MessageCase({
         ) : (
           "someone without a profile"
         )}{" "}
-        (<BanLink userId={userId} />)
+        <BanLink userId={userId} />
       </p>
       <p className="whitespace-pre-line wrap-anywhere">{body}</p>
       <div className="mt-5">
@@ -390,15 +464,17 @@ function KeptWriter({
       ) : (
         (name ?? "someone without a profile")
       )}{" "}
-      (
       {userId ? (
         <BanLink userId={userId} />
       ) : (
-        <Link href={banHref} className="underline hover:text-accent-ink">
-          ban
-        </Link>
+        <>
+          (
+          <Link href={banHref} className="underline hover:text-accent-ink">
+            ban
+          </Link>
+          )
+        </>
       )}
-      )
     </p>
   );
 }
@@ -518,7 +594,7 @@ function PostCase({
         ) : (
           "someone without a profile"
         )}{" "}
-        (<BanLink userId={userId} />)
+        <BanLink userId={userId} />
       </p>
       <PostText body={body} />
       <PostImages images={images} by={author?.name} />
@@ -575,7 +651,7 @@ function Case({
         ) : (
           "someone without a profile"
         )}{" "}
-        (<BanLink userId={userId} />)
+        <BanLink userId={userId} />
       </p>
     </ReviewTicket>
   );

@@ -1,15 +1,23 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { BAN_LENGTHS, MAX_BAN_REASON, type BanLength } from "@/lib/ban";
+import {
+  BAN_LENGTHS,
+  MAX_BAN_REASON,
+  MUTE_LENGTHS,
+  type BanLength,
+} from "@/lib/ban";
 import { useOnLeave } from "./use-on-leave";
 
 type Props = {
   ban: (length: BanLength, reason: string) => Promise<{ error?: string }>;
+  /** Whether there's one already. */
   isBanned: boolean;
+  /** For staff, who are muted instead. */
+  isMute?: boolean;
 };
 
-export function BanForm({ ban, isBanned }: Props) {
+export function BanForm({ ban, isBanned, isMute = false }: Props) {
   const [error, setError] = useState("");
   useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
@@ -35,18 +43,20 @@ export function BanForm({ ban, isBanned }: Props) {
       <fieldset>
         <legend className="font-semibold">How long</legend>
         <div className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
-          {Object.entries(BAN_LENGTHS).map(([key, { label }]) => (
-            <label key={key} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="length"
-                value={key}
-                required
-                className="size-5 accent-accent"
-              />
-              {label}
-            </label>
-          ))}
+          {Object.entries(isMute ? MUTE_LENGTHS : BAN_LENGTHS).map(
+            ([key, { label }]) => (
+              <label key={key} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="length"
+                  value={key}
+                  required
+                  className="size-5 accent-accent"
+                />
+                {label}
+              </label>
+            ),
+          )}
         </div>
       </fieldset>
       <label className="mt-6 block font-semibold">
@@ -63,7 +73,9 @@ export function BanForm({ ban, isBanned }: Props) {
         disabled={isPending}
         className="mt-5 rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600 disabled:opacity-60"
       >
-        {isBanned ? "Replace the ban" : "Ban them"}
+        {isBanned
+          ? `Replace the ${isMute ? "mute" : "ban"}`
+          : `${isMute ? "Mute" : "Ban"} them`}
       </button>
       <p role="alert" className="mt-3 empty:sr-only">
         {error}

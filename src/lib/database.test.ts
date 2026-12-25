@@ -32,6 +32,7 @@ describe("with a database", NEEDS_DATABASE, () => {
   let images: typeof import("./image-data");
   let reviewData: typeof import("./review-data");
   let profiles: typeof import("./profile-data");
+  let staff: typeof import("./staff-data");
 
   before(async () => {
     database = await createTestDatabase();
@@ -52,6 +53,7 @@ describe("with a database", NEEDS_DATABASE, () => {
     images = await import("./image-data");
     reviewData = await import("./review-data");
     profiles = await import("./profile-data");
+    staff = await import("./staff-data");
   });
 
   after(() => database?.drop());
@@ -123,7 +125,7 @@ describe("with a database", NEEDS_DATABASE, () => {
     await bans.saveBan("ann", forDays(-1));
     assert.equal(await reason("ann"), undefined);
     await bans.saveBan("ann", forGood);
-    await bans.deleteBan("ann");
+    await bans.deleteBan("mod", "ann");
     assert.equal(await reason("ann"), undefined);
   });
 
@@ -193,7 +195,7 @@ describe("with a database", NEEDS_DATABASE, () => {
     await signUp("ann2", "google-1");
     await bans.saveBan("ann2", forDays(1));
     assert.equal(await reason("ann"), "1 days");
-    await bans.deleteBan("ann2");
+    await bans.deleteBan("mod", "ann2");
     assert.equal(await reason("ann"), undefined);
     assert.equal(await reason("ann2"), undefined);
   });
@@ -236,6 +238,141 @@ describe("with a database", NEEDS_DATABASE, () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].reason, "For good");
     assert.equal(rows[0].logins.length, 1 + logins.length);
+  });
+
+  /** Bob is a moderator, Cat an admin and Eve an owner. */
+  async function addTeam() {
+    await signUp("bob", "discord-bob", "google-bob");
+    await signUp("cat", "discord-cat");
+    await signUp("eve", "discord-eve");
+    await pool.query(
+      `insert into moderator (user_id, is_admin, is_owner)
+       values ('bob', false, false), ('cat', true, false), ('eve', false, true)`,
+    );
+  }
+  const muted = async (id: string) => (await bans.getBan(id))?.isMute;
+
+  test("a muted moderator can't get out through another account", async () => {
+    await addTeam();
+    assert.equal(await bans.saveMute("cat", "bob", forDays(7)), null);
+    // Bob moves one of his logins to an account that isn't staff.
+    await bans.rememberLogin("bob", "google-bob", "google-bob");
+    await disconnect("bob", "google-bob");
+    await signUp("alt", "google-bob");
+    assert.equal(await muted("alt"), true);
+    assert.match((await bans.deleteBan("bob", "alt"))!, /Only admins/);
+    // Nor by having a shorter ban take its place.
+    assert.match((await bans.saveBan("alt", forDays(1)))!, /moderator now/);
+    const { rows } = await pool.query("select logins from ban");
+    const google = rows[0].logins.slice(1);
+    assert.match((await bans.banLeaver(google, forDays(1)))!, /Moderators/);
+    assert.equal(await reason("bob"), "7 days");
+    assert.equal(await muted("bob"), true);
+    assert.equal(await bans.deleteBan("cat", "alt"), null);
+    assert.equal(await reason("bob"), undefined);
+  });
+
+  test("a mute that's over doesn't come back as a ban on staff", async () => {
+    await addTeam();
+    await bans.saveMute("cat", "bob", forDays(-1));
+    await disconnect("bob", "google-bob");
+    await signUp("alt", "google-bob");
+    // It would take along the logins that the old one knew of.
+    assert.match((await bans.saveBan("alt", forGood))!, /moderator now/);
+    assert.equal(await reason("bob"), undefined);
+  });
+
+  test("a mute never reaches others on the team, or replaces a ban", async () => {
+    await addTeam();
+    // Eve now has a login that was Bob's.
+    await bans.rememberLogin("bob", "old", "old");
+    await connect("eve", "old");
+    assert.match((await bans.saveMute("cat", "bob", forDays(1)))!, /too/);
+    assert.equal(await reason("eve"), undefined);
+    await disconnect("eve", "old");
+    assert.equal(await bans.saveMute("cat", "bob", forDays(1)), null);
+    await bans.deleteBan("cat", "bob");
+
+    // Bob takes over a login that's banned.
+    await signUp("ann", "discord-1");
+    await bans.saveBan("ann", forGood);
+    await disconnect("ann", "discord-1");
+    await connect("bob", "discord-1");
+    assert.equal(await muted("bob"), false);
+    assert.match((await bans.saveMute("cat", "bob", forDays(1)))!, /banned/);
+    assert.match((await bans.deleteBan("bob", "ann"))!, /Only admins/);
+    assert.equal(await reason("ann"), "For good");
+    assert.equal(await bans.deleteBan("cat", "bob"), null);
+    assert.equal(await reason("ann"), undefined);
+  });
+
+  test("a mute outlasts the role and the account", async () => {
+    await addTeam();
+    await bans.saveMute("cat", "bob", forDays(7));
+    assert.equal(await staff.changeRole("eve", "bob", null), null);
+    assert.equal(await muted("bob"), true);
+    await deleteAccount("bob");
+    await signUp("bob2", "discord-bob");
+    assert.equal(await muted("bob2"), true);
+    // Without a role, a ban can replace it, and any moderator can lift it.
+    assert.equal(await bans.saveBan("bob2", forGood), null);
+    assert.equal(await muted("bob2"), false);
+    assert.equal(await bans.deleteBan("mod", "bob2"), null);
+    assert.equal(await reason("bob2"), undefined);
+  });
+
+  test("a role and a ban at the same moment never both go through", async () => {
+    await addTeam();
+    await signUp("ann", "discord-1");
+    await pool.query(
+      "insert into profile (user_id, handle, name) values ('ann', 'ann', 'Ann')",
+    );
+    for (let i = 0; i < 10; i++) {
+      const results = await Promise.all([
+        staff.addStaff("eve", "ann", "moderator"),
+        bans.saveBan("ann", forGood),
+      ]);
+      assert.equal(results.filter((error) => error === null).length, 1);
+      await pool.query("delete from ban");
+      await pool.query("delete from moderator where user_id = 'ann'");
+    }
+  });
+
+  test("two admins who mute each other at once don't both succeed", async () => {
+    await addTeam();
+    await signUp("dan", "discord-dan");
+    await pool.query(
+      "insert into moderator (user_id, is_admin) values ('dan', true)",
+    );
+    const results = await Promise.all([
+      bans.saveMute("cat", "dan", forDays(1)),
+      bans.saveMute("dan", "cat", forDays(1)),
+    ]);
+    assert.equal(results.filter((error) => error === null).length, 1);
+  });
+
+  test("the team is listed with roles and mutes, also without a profile", async () => {
+    await addTeam();
+    await pool.query(
+      "insert into profile (user_id, handle, name) values ('bob', 'bob', 'Bob')",
+    );
+    await bans.saveMute("eve", "bob", forDays(1));
+    await bans.saveMute("eve", "cat", forDays(-1));
+    assert.deepEqual(
+      (await staff.getStaff()).map(({ userId, role, handle, ban }) => [
+        userId,
+        role,
+        handle,
+        ban?.isMute,
+      ]),
+      [
+        ["eve", "owner", null, undefined],
+        ["cat", "admin", null, undefined],
+        ["bob", "moderator", "bob", true],
+      ],
+    );
+    const [person] = await bans.getBannedPeople(10);
+    assert.deepEqual([person.role, person.isMute], ["moderator", true]);
   });
 
   test("a block ends a friendship and stops requests both ways", async () => {
@@ -929,7 +1066,10 @@ describe("with a database", NEEDS_DATABASE, () => {
 
       // A ban finds them again under a new account, and nobody else.
       assert.equal(await kept.banPostWriter(item.id, forGood), null);
-      assert.deepEqual(await kept.getPostWriterBan(item.id), forGood);
+      assert.deepEqual(await kept.getPostWriterBan(item.id), {
+        ...forGood,
+        isMute: false,
+      });
       await signUp("bob2", "discord-bob");
       assert.equal(await reason("bob2"), "For good");
       assert.equal(await reason("ann"), undefined);
@@ -2295,7 +2435,7 @@ describe("with a database", NEEDS_DATABASE, () => {
       assert.deepEqual(await reported(), []);
       assert.deepEqual(await read("ann", "bob"), ["them: Hi"]);
       await send("bob", "ann", "You there?");
-      await bans.deleteBan("ann");
+      await bans.deleteBan("mod", "ann");
       await send("ann", "bob", "Back");
     });
 
@@ -2592,7 +2732,10 @@ describe("with a database", NEEDS_DATABASE, () => {
       await messages.reportMessage("ann", id, "abuse");
       await bans.saveBan("bob", forGood);
       await leave("bob");
-      assert.deepEqual(await messages.getWriterBan(id), forGood);
+      assert.deepEqual(await messages.getWriterBan(id), {
+        ...forGood,
+        isMute: false,
+      });
       assert.equal(await messages.getWriterBan(id + 1), null);
     });
 

@@ -591,6 +591,24 @@ export async function findPost(
   return row ?? null;
 }
 
+/** Null if it's gone. */
+export async function getPostWriter(id: number): Promise<string | null> {
+  const [row] = await requireDb()
+    .select({ userId: post.userId })
+    .from(post)
+    .where(eq(post.id, id));
+  return row?.userId ?? null;
+}
+
+/** Null if nobody started it, or they deleted their account. */
+export async function getTopicStarter(id: number): Promise<string | null> {
+  const [row] = await requireDb()
+    .select({ userId: topic.userId })
+    .from(topic)
+    .where(eq(topic.id, id));
+  return row?.userId ?? null;
+}
+
 const MINUTE = 60_000;
 const MAX_TOPICS_PER_HOUR = 5;
 const MAX_POSTS_PER_10_MINUTES = 15;

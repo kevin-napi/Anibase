@@ -14,7 +14,14 @@ export const CARD_MINUTES = 15;
 
 /** Why nothing was given. */
 export type Refusal =
-  "not_admin" | "no_account" | "self" | "banned" | "over_limit";
+  | "not_admin"
+  /** Whoever wanted to give it is. The next two are about the receiver. */
+  | "giver_muted"
+  | "banned"
+  | "muted"
+  | "no_account"
+  | "self"
+  | "over_limit";
 
 /** How something in Shasho's log ended. */
 export type LogResult =

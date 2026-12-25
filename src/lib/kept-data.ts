@@ -27,7 +27,7 @@ import {
   reviewReport,
   topic,
 } from "@/db/schema";
-import type { Ban } from "./ban";
+import type { Ban, CurrentBan } from "./ban";
 import { banLeaver, getEveryLogin, getLoginsBan } from "./ban-data";
 import type { ReportReason } from "./review";
 import type { MediaKind } from "./types";
@@ -393,7 +393,7 @@ async function getWriterLogins(id: number): Promise<string[] | null> {
 }
 
 /** The ban on whoever wrote a kept post and deleted their account. */
-export async function getPostWriterBan(id: number): Promise<Ban | null> {
+export async function getPostWriterBan(id: number): Promise<CurrentBan | null> {
   return getLoginsBan((await getWriterLogins(id)) ?? []);
 }
 

@@ -208,6 +208,10 @@ export function refusal(
       return "Nothing was given: you can't give gifts to yourself.";
     case "banned":
       return `Nothing was given: <@${receiver}> is banned on Anistub.`;
+    case "muted":
+      return `Nothing was given: <@${receiver}> is muted on Anistub.`;
+    case "giver_muted":
+      return "Nothing was given: you can't give gifts while you're muted on Anistub.";
     case "over_limit": {
       const limit = DAILY_LIMITS[kind];
       const what = kind === "boxes" ? "boxes" : "cards";
@@ -221,6 +225,8 @@ const REASONS: Partial<Record<LogResult, string>> = {
   no_account: "no Anistub account",
   self: "it was for themselves",
   banned: "banned on Anistub",
+  muted: "muted on Anistub",
+  giver_muted: "they're muted on Anistub",
   over_limit: "over the daily limit",
   not_allowed: "not allowed",
 };

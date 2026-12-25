@@ -47,6 +47,8 @@ import { plainText } from "@/lib/post-text";
 import { getUnseen } from "@/lib/notification-data";
 import { getOwnProfile, pictureUrls } from "@/lib/profile-data";
 import { isModerator } from "@/lib/report-data";
+import { sanctionFor } from "@/lib/staff";
+import { mayMute } from "@/lib/staff-data";
 
 type Props = PageProps<"/forum/topic/[id]">;
 
@@ -91,12 +93,13 @@ async function TopicDetails({ params, searchParams }: Props) {
   const page = pageFrom((await searchParams).page, lastPage);
 
   const user = await getCurrentUser();
-  const [posts, poll, profile, isStaff, ban, blocked, ratings] =
+  const [posts, poll, profile, isStaff, canMute, ban, blocked, ratings] =
     await Promise.all([
       loadPosts(id, page),
       getPoll(id, user?.id),
       user && getOwnProfile(user.id),
       user !== null && isModerator(user.id),
+      user !== null && mayMute(user.id),
       user && getBan(user.id),
       user ? getBlocked(user.id) : [],
       topic.episode && getRatings(id, user?.id),
@@ -157,7 +160,8 @@ async function TopicDetails({ params, searchParams }: Props) {
         canEdit={!ban && (isStaff || (isOwner && !isLocked))}
       />
 
-      {isStaff && (
+      {/* Muted staff leave their own topics to others. */}
+      {isStaff && !(ban && isOwner) && (
         <div className="mt-5">
           <DecisionButtons
             decide={switchTopic.bind(null, id)}
@@ -238,6 +242,7 @@ async function TopicDetails({ params, searchParams }: Props) {
               canReply={profile !== null && !isLocked && !ban}
               isBlocked={blockedIds.has(post.userId)}
               isStaff={isStaff}
+              canMute={canMute}
               signInHref={signInHref}
             />
           ))}
@@ -287,6 +292,7 @@ function PostCard({
   canReply,
   isBlocked,
   isStaff,
+  canMute,
   signInHref,
 }: {
   post: Post;
@@ -297,10 +303,12 @@ function PostCard({
   canReply: boolean;
   isBlocked: boolean;
   isStaff: boolean;
+  canMute: boolean;
   signInHref: string | null;
 }) {
   const { id, author, body, images, isOpening, isRemoved } = post;
   const isOwn = post.userId === userId;
+  const sanction = isStaff && !isOwn ? sanctionFor(post.role, canMute) : null;
   const now = new Date();
   const name = author?.name ?? NO_PROFILE;
   const content = (
@@ -338,12 +346,12 @@ function PostCard({
           {post.userId === topic.userId && (
             <p className="text-sm text-muted">Started this topic</p>
           )}
-          {isStaff && !isOwn && (
+          {sanction && (
             <Link
               href={`/moderation/ban/${post.userId}`}
               className="text-sm text-muted underline hover:text-accent-ink"
             >
-              Ban
+              {sanction === "mute" ? "Mute" : "Ban"}
             </Link>
           )}
         </div>
