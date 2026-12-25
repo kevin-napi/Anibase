@@ -4,11 +4,11 @@ import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { MediaFacts } from "@/components/media-facts";
 import { CutImage } from "@/components/ticket";
 import { UserTiles } from "@/components/user-tiles";
 import { searchEverything, type Everything } from "@/lib/anilist";
 import type { MediaCard } from "@/lib/browse";
-import { scoreSummary } from "@/lib/format";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { searchProfiles } from "@/lib/friend-data";
@@ -207,9 +207,7 @@ function MediaCards({ kind, items }: MediaCardsProps) {
           key={item.id}
           anime={item}
           kind={kind}
-          meta={[item.seasonYear, scoreSummary(item)]
-            .filter(Boolean)
-            .join(", ")}
+          meta={<MediaFacts media={item} year={item.seasonYear} />}
         />
       ))}
     </div>

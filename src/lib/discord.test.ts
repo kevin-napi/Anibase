@@ -544,7 +544,7 @@ test("a card says what's known, without spoilers or styling", () => {
     );
   const told = JSON.stringify(card());
   assert.match(told, /TV · 28 episodes · Fall 2023 · Finished/);
-  assert.match(told, /91%/);
+  assert.match(told, /\*\*9\.1\*\* out of 10/);
   assert.match(told, /An elf\. @everyone a"/);
   assert.doesNotMatch(told, /dies|airs/);
   assert.equal(card().components[0].accent_color, 0xd6f1c9);

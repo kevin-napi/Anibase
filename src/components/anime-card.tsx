@@ -1,4 +1,5 @@
 import Image from "next/image";
+import type { ReactNode } from "react";
 import { accentStyle } from "@/lib/accent";
 import { displayTitle } from "@/lib/format";
 import type { Cover, MediaKind, Title } from "@/lib/types";
@@ -8,7 +9,7 @@ import Link from "./quiet-link";
 type Props = {
   anime: { id: number; title: Title; coverImage: Cover; genres?: string[] };
   kind?: MediaKind;
-  meta?: string;
+  meta?: ReactNode;
 };
 
 export function AnimeCard({ anime, kind = "anime", meta }: Props) {

@@ -272,6 +272,19 @@ body {
   background: var(--tint);
 }
 
+/* The outline of a tiny ticket around a score, notches included. */
+.score-ticket {
+  border: 1px solid;
+  border-radius: 4px;
+  background:
+    radial-gradient(circle 4px at 0 50%, currentColor 90%, #0000) border-box,
+    radial-gradient(circle 4px at 100% 50%, currentColor 90%, #0000) border-box;
+  mask:
+    radial-gradient(circle 3px at 0 50%, #0000 90%, #000) border-box,
+    radial-gradient(circle 3px at 100% 50%, #0000 90%, #000) border-box;
+  mask-composite: intersect;
+}
+
 /* A genre ticket has one notch, where its name tears off. */
 .genre-ticket {
   mask: radial-gradient(circle 8px at 0 70%, #0000 95%, #000);

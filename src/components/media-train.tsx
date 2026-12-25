@@ -1,9 +1,10 @@
 import Image from "next/image";
 import type { BrowseRow, MediaCard } from "@/lib/browse";
-import { displayTitle, scoreSummary } from "@/lib/format";
+import { displayTitle } from "@/lib/format";
 import { searchHref } from "@/lib/search";
 import { smallCover } from "@/lib/image-sizes";
 import type { MediaKind } from "@/lib/types";
+import { MediaFacts } from "./media-facts";
 import { TrainSlider } from "./train-slider";
 import Link from "./quiet-link";
 
@@ -107,8 +108,8 @@ function Window({
           <span className="line-clamp-2 text-sm leading-snug font-semibold group-hover:text-accent-ink">
             {displayTitle(media.title)}
           </span>
-          <span className="mt-0.5 block truncate text-sm text-muted">
-            {scoreSummary(media)}
+          <span className="mt-1 block text-sm text-muted">
+            <MediaFacts media={media} />
           </span>
         </span>
       </Link>

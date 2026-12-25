@@ -107,11 +107,11 @@ test("an anime page's stub fits where the show is in its run", () => {
   // Its page counts down to the next episode elsewhere.
   assert.deepEqual(
     stub({ status: "RELEASING", nextAiringEpisode: next, averageScore: 70 }),
-    ["AniList score", "70%", "Releasing"],
+    ["AniList score", "7.0", "Releasing"],
   );
   assert.deepEqual(stub({ status: "FINISHED", averageScore: 86 }), [
     "AniList score",
-    "86%",
+    "8.6",
     "Finished",
   ]);
   assert.equal(stub({ status: "FINISHED", averageScore: null })[1], "?");

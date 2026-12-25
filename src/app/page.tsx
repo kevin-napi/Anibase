@@ -5,6 +5,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { HomeSection, NothingListed } from "@/components/home-section";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
+import { MediaFacts } from "@/components/media-facts";
 import { SeasonPicker } from "@/components/season-picker";
 import { SeasonTickets } from "@/components/season-tickets";
 import { Welcome } from "@/components/welcome";
@@ -17,7 +18,7 @@ import {
   displayTitle,
   nextSeason,
   plainDescription,
-  scoreSummary,
+  outOfTen,
 } from "@/lib/format";
 import { searchHref } from "@/lib/search";
 import { monthOf } from "@/lib/spotlight";
@@ -78,7 +79,7 @@ async function Home() {
                 <AnimeCard
                   key={anime.id}
                   anime={anime}
-                  meta={scoreSummary(anime)}
+                  meta={<MediaFacts media={anime} />}
                 />
               ))}
             </div>
@@ -134,7 +135,9 @@ function Featured({ anime }: { anime: AnimeSummary }) {
           stub={{
             top: "Trending",
             main: "No. 1",
-            bottom: scoreSummary(anime),
+            bottom: anime.averageScore
+              ? `Rated ${outOfTen(anime.averageScore)}`
+              : "Not rated yet",
           }}
         />
       </div>
@@ -169,7 +172,9 @@ function Chart({ anime }: { anime: AnimeSummary[] }) {
                 {displayTitle(item.title)}
               </Link>
             </h3>
-            <p className="mt-1 text-sm text-muted">{scoreSummary(item)}</p>
+            <p className="mt-1 text-sm text-muted">
+              <MediaFacts media={item} />
+            </p>
           </div>
           <span
             aria-hidden

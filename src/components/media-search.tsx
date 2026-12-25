@@ -5,8 +5,9 @@ import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { MediaFacts } from "@/components/media-facts";
 import { getOtherThemes, searchMedia, type SearchResults } from "@/lib/anilist";
-import { humanize, scoreSummary } from "@/lib/format";
+import { humanize } from "@/lib/format";
 import type { OptionGroup } from "@/lib/options";
 import {
   FIRST_YEAR,
@@ -243,9 +244,7 @@ async function Results({ kind, filters, theme }: ResultsProps) {
               key={item.id}
               anime={item}
               kind={kind}
-              meta={[item.seasonYear, scoreSummary(item)]
-                .filter(Boolean)
-                .join(", ")}
+              meta={<MediaFacts media={item} year={item.seasonYear} />}
             />
           ))}
         </div>

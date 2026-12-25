@@ -3,7 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { getTop } from "@/lib/anilist";
-import { displayTitle, humanize } from "@/lib/format";
+import { displayTitle, humanize, outOfTen } from "@/lib/format";
 import { smallCover } from "@/lib/image-sizes";
 import { mediaLength } from "@/lib/list";
 import {
@@ -241,8 +241,8 @@ function Row({ kind, media, rank, note, isEarly }: RowProps) {
       )}
       {score !== null && (
         <>
-          <span className="sr-only">Score: {score}%</span>
-          <Flaps text={`${score}%`} />
+          <span className="sr-only">Score: {outOfTen(score)} out of 10</span>
+          <Flaps text={outOfTen(score)} />
         </>
       )}
     </li>
@@ -260,7 +260,7 @@ function Flaps({ text, className = "" }: { text: string; className?: string }) {
         <span
           key={index}
           style={{ animationDelay: `${index * 70}ms` }}
-          className={`flap h-7 w-4.5 place-items-center rounded-sm sm:h-10 sm:w-7 ${letter === "%" ? "grid max-[26rem]:hidden" : "grid"}`}
+          className={`flap grid h-7 place-items-center rounded-sm sm:h-10 ${letter === "." ? "w-2.5 sm:w-3.5" : "w-4.5 sm:w-7"}`}
         >
           {letter}
         </span>

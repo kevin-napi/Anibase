@@ -1,4 +1,4 @@
-import type { AnimeSummary, Season, Title } from "./types";
+import type { Season, Title } from "./types";
 
 const SEASONS: Season[] = ["WINTER", "SPRING", "SUMMER", "FALL"];
 const ACRONYMS = new Set(["TV", "OVA", "ONA"]);
@@ -64,15 +64,9 @@ export function parseId(id: string): number | null {
   return /^[1-9]\d{0,8}$/.test(id) ? Number(id) : null;
 }
 
-/** "87%, TV" */
-export function scoreSummary({
-  averageScore,
-  format,
-}: Pick<AnimeSummary, "averageScore" | "format">): string {
-  return [averageScore && `${averageScore}%`, format && humanize(format)]
-    .filter(Boolean)
-    .join(", ");
-}
+/** AniList's scores go up to 100, ours to 10: 87 -> "8.7", 100 -> "10". */
+export const outOfTen = (score: number): string =>
+  score === 100 ? "10" : (score / 10).toFixed(1);
 
 /** AniList text mixes in HTML, Markdown and ~!spoiler!~ markers. */
 export function plainDescription(description: string | null): string {

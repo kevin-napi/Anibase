@@ -3,7 +3,12 @@
  * https://discord.com/developers/docs/components/reference
  */
 
-import { displayTitle, humanize, plainDescription } from "./format.ts";
+import {
+  displayTitle,
+  humanize,
+  outOfTen,
+  plainDescription,
+} from "./format.ts";
 import type { LookedUp } from "./look-up.ts";
 import { MAX_QUERY, searchHref } from "./search.ts";
 import { MEDIA_KINDS, type Airing, type MediaKind } from "./types.ts";
@@ -294,7 +299,7 @@ export function mediaCard(
     [
       `## ${escapeMarkdown(displayTitle(media.title))}`,
       facts.join(" · "),
-      averageScore && `**${averageScore}%** average score`,
+      averageScore && `**${outOfTen(averageScore)}** out of 10 on AniList`,
       media.genres.length > 0 && `-# ${media.genres.join(", ")}`,
       // Discord counts down in everyone's own time zone.
       next &&

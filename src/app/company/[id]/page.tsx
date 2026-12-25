@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { MediaFacts } from "@/components/media-facts";
 import { LoadError } from "@/components/load-error";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { getCompany, MAX_PEOPLE_PAGE } from "@/lib/anilist";
-import { parseId, scoreSummary } from "@/lib/format";
+import { parseId } from "@/lib/format";
 import { favouritesStub } from "@/lib/ticket";
 import type { CompanyDetail } from "@/lib/types";
 import { PageSign } from "@/components/page-links";
@@ -102,9 +103,7 @@ async function Company({ params, searchParams }: Props) {
               <AnimeCard
                 key={item.id}
                 anime={item}
-                meta={[item.seasonYear, scoreSummary(item)]
-                  .filter(Boolean)
-                  .join(", ")}
+                meta={<MediaFacts media={item} year={item.seasonYear} />}
               />
             ))}
           </div>

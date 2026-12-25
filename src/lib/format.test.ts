@@ -8,6 +8,7 @@ import {
   humanize,
   initial,
   nextSeason,
+  outOfTen,
   plainDescription,
   seasonName,
   timeUntil,
@@ -31,6 +32,10 @@ test("titles fall back from English to romaji", () => {
 test("enum values become readable", () => {
   assert.equal(humanize("NOT_YET_RELEASED"), "Not yet released");
   assert.equal(humanize("TV_SHORT"), "TV short");
+});
+
+test("scores are out of 10", () => {
+  assert.deepEqual([65, 70, 7, 100].map(outOfTen), ["6.5", "7.0", "0.7", "10"]);
 });
 
 test("descriptions lose markup, entities and spoilers", () => {

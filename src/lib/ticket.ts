@@ -1,4 +1,4 @@
-import { humanize, shortDate } from "./format.ts";
+import { humanize, outOfTen, shortDate } from "./format.ts";
 import { premieresAt } from "./premiere.ts";
 import type { MediaDetail, AnimePreview } from "./types";
 
@@ -95,7 +95,7 @@ export function scoreStub({
 }: Pick<MediaDetail, "averageScore" | "status">): Stub {
   return {
     top: "AniList score",
-    main: averageScore ? `${averageScore}%` : "?",
+    main: averageScore ? outOfTen(averageScore) : "?",
     bottom: averageScore ? humanize(status ?? "") : "No score yet",
   };
 }

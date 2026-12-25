@@ -11,7 +11,6 @@ import {
   searchTheme,
 } from "@/lib/anilist";
 import { browseHref } from "@/lib/browse";
-import { scoreSummary } from "@/lib/format";
 import { MAX_QUERY, parseQuery, searchHref } from "@/lib/search";
 import {
   findStop,
@@ -26,6 +25,7 @@ import {
 } from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
 import { AnimeCard, CARD_GRID } from "./anime-card";
+import { MediaFacts } from "@/components/media-facts";
 import { PageSign } from "./page-links";
 
 const WIDTH = "mx-auto max-w-7xl px-4 pt-8 sm:px-6";
@@ -302,9 +302,7 @@ async function Results({ kind, theme, fit, page, q }: ResultsProps) {
               key={item.id}
               anime={item}
               kind={kind}
-              meta={[item.seasonYear, scoreSummary(item)]
-                .filter(Boolean)
-                .join(", ")}
+              meta={<MediaFacts media={item} year={item.seasonYear} />}
             />
           ))}
         </div>
