@@ -25,7 +25,7 @@ import {
 } from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
 import { AnimeCard, CARD_GRID } from "./anime-card";
-import { MediaFacts } from "@/components/media-facts";
+import { ScoreLine } from "@/components/score-line";
 import { PageSign } from "./page-links";
 
 const WIDTH = "mx-auto max-w-7xl px-4 pt-8 sm:px-6";
@@ -302,7 +302,7 @@ async function Results({ kind, theme, fit, page, q }: ResultsProps) {
               key={item.id}
               anime={item}
               kind={kind}
-              meta={<MediaFacts media={item} year={item.seasonYear} />}
+              meta={<ScoreLine media={item} year={item.seasonYear} />}
             />
           ))}
         </div>

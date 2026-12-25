@@ -7,26 +7,26 @@ type Props = {
 };
 
 /** The score on a tiny ticket, then "2013 · TV". */
-export function MediaFacts({ media, year }: Props) {
+export function ScoreLine({ media, year }: Props) {
   const { averageScore, format } = media;
   const facts = [year, format && humanize(format)].filter(Boolean).join(" · ");
   if (!averageScore && !facts) return null;
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {averageScore !== null && averageScore > 0 && (
-        <span className="score-ticket flex items-center gap-1 px-2 text-xs leading-4.5 font-bold text-accent-ink tabular-nums">
+        <span className="score-ticket flex shrink-0 items-center gap-1 px-2 text-xs leading-4.5 font-bold text-accent-ink tabular-nums">
           <Star className="size-3" />
           <span className="sr-only">Score: </span>
           {outOfTen(averageScore)}
           <span className="sr-only"> out of 10. </span>
         </span>
       )}
-      {facts && <span>{facts}</span>}
+      {facts && <span className="min-w-0 truncate">{facts}</span>}
     </span>
   );
 }
 
-export function Star({ className }: { className: string }) {
+function Star({ className }: { className: string }) {
   return (
     <svg
       aria-hidden

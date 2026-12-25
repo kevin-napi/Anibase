@@ -5,7 +5,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { HomeSection, NothingListed } from "@/components/home-section";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
-import { MediaFacts } from "@/components/media-facts";
+import { ScoreLine } from "@/components/score-line";
 import { SeasonPicker } from "@/components/season-picker";
 import { SeasonTickets } from "@/components/season-tickets";
 import { Welcome } from "@/components/welcome";
@@ -79,7 +79,7 @@ async function Home() {
                 <AnimeCard
                   key={anime.id}
                   anime={anime}
-                  meta={<MediaFacts media={anime} />}
+                  meta={<ScoreLine media={anime} />}
                 />
               ))}
             </div>
@@ -173,7 +173,7 @@ function Chart({ anime }: { anime: AnimeSummary[] }) {
               </Link>
             </h3>
             <p className="mt-1 text-sm text-muted">
-              <MediaFacts media={item} />
+              <ScoreLine media={item} />
             </p>
           </div>
           <span

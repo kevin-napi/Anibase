@@ -4,7 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
-import { MediaFacts } from "@/components/media-facts";
+import { ScoreLine } from "@/components/score-line";
 import { CutImage } from "@/components/ticket";
 import { UserTiles } from "@/components/user-tiles";
 import { searchEverything, type Everything } from "@/lib/anilist";
@@ -207,7 +207,7 @@ function MediaCards({ kind, items }: MediaCardsProps) {
           key={item.id}
           anime={item}
           kind={kind}
-          meta={<MediaFacts media={item} year={item.seasonYear} />}
+          meta={<ScoreLine media={item} year={item.seasonYear} />}
         />
       ))}
     </div>
