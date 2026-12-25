@@ -20,6 +20,7 @@ import { ReportButton } from "@/components/report-button";
 import { ReviewTicket } from "@/components/review-ticket";
 import { SimilarityBar } from "@/components/similarity-bar";
 import { StampRow } from "@/components/stamps";
+import { TICKET_BUTTON, TicketLabel } from "@/components/ticket-button";
 import { accentStyle } from "@/lib/accent";
 import {
   getKnownCharacters,
@@ -200,9 +201,12 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
           <Passport
             left={
               <>
-                <div className="flex gap-4 sm:gap-6">
-                  <PassportPhoto name={name} image={picture} />
-                  <div className="min-w-0 flex-1">
+                {/* On phones there's no room for the buttons next to the photo. */}
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-4 sm:gap-x-6">
+                  <div className="sm:row-span-2">
+                    <PassportPhoto name={name} image={picture} />
+                  </div>
+                  <div>
                     <h1 className="font-display text-2xl leading-tight font-extrabold wrap-anywhere sm:text-4xl xl:text-5xl">
                       {name}
                     </h1>
@@ -211,13 +215,75 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                       {role && <StaffBadge role={role} />}
                     </p>
                   </div>
+                  <div className="col-span-2 mt-4 flex flex-wrap content-start gap-2 sm:col-span-1 sm:col-start-2">
+                    {showList && recent.length > 0 && (
+                      <QuietLink
+                        href={`/u/${profile.handle}/list`}
+                        className={TICKET_BUTTON}
+                      >
+                        <TicketLabel icon="list">See full list</TicketLabel>
+                      </QuietLink>
+                    )}
+                    {isOwn ? (
+                      <>
+                        <Link href="/account/profile" className={TICKET_BUTTON}>
+                          <TicketLabel icon="edit">Edit profile</TicketLabel>
+                        </Link>
+                        <Link href="/friends" className={TICKET_BUTTON}>
+                          <TicketLabel icon="friends">Your friends</TicketLabel>
+                        </Link>
+                      </>
+                    ) : friendship &&
+                      (visitorProfile || friendship !== "none") ? (
+                      <>
+                        {friendship === "friends" && (
+                          <Link
+                            href={conversationHref(userId)}
+                            className={TICKET_BUTTON}
+                          >
+                            <TicketLabel icon="message">
+                              Message<span className="sr-only"> {name}</span>
+                            </TicketLabel>
+                          </Link>
+                        )}
+                        <FriendButtons
+                          handle={profile.handle}
+                          name={name}
+                          friendship={friendship}
+                          isTickets
+                        />
+                      </>
+                    ) : (
+                      <Link
+                        href={
+                          viewer
+                            ? "/friends"
+                            : `/sign-in?next=/u/${profile.handle}`
+                        }
+                        className={TICKET_BUTTON}
+                      >
+                        <TicketLabel icon="add">Add friend</TicketLabel>
+                      </Link>
+                    )}
+                    {visitor && friendship !== "blocked" && (
+                      <BlockButton handle={profile.handle} name={name} />
+                    )}
+                    {isStaff && (
+                      <Link
+                        href={`/moderation/ban/${userId}`}
+                        className={TICKET_BUTTON}
+                      >
+                        <TicketLabel icon="ban">Ban</TicketLabel>
+                      </Link>
+                    )}
+                    {friendship === "blocked" && (
+                      <p className="basis-full text-muted">
+                        You blocked {name}.
+                      </p>
+                    )}
+                  </div>
                 </div>
                 {facts.list && <Numbers stats={facts.list} />}
-                {showList && recent.length > 0 && (
-                  <p className="mt-5">
-                    <FullListLink handle={profile.handle} isMain />
-                  </p>
-                )}
                 {bio && (
                   <p className="mt-5 max-w-prose whitespace-pre-line wrap-anywhere">
                     {bio}
@@ -232,67 +298,6 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                     />
                   </div>
                 )}
-                <div className="mt-5">
-                  {isOwn ? (
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-                      <Link href="/account/profile" className={BUTTON}>
-                        Edit profile
-                      </Link>
-                      <Link
-                        href="/friends"
-                        className="underline hover:text-accent-ink"
-                      >
-                        Your friends
-                      </Link>
-                    </div>
-                  ) : friendship &&
-                    (visitorProfile || friendship !== "none") ? (
-                    <div className="flex flex-wrap gap-3">
-                      {friendship === "friends" && (
-                        <Link
-                          href={conversationHref(userId)}
-                          className={`self-start ${BUTTON}`}
-                        >
-                          Message<span className="sr-only"> {name}</span>
-                        </Link>
-                      )}
-                      <FriendButtons
-                        handle={profile.handle}
-                        name={name}
-                        friendship={friendship}
-                      />
-                    </div>
-                  ) : (
-                    <Link
-                      href={
-                        viewer
-                          ? "/friends"
-                          : `/sign-in?next=/u/${profile.handle}`
-                      }
-                      className={BUTTON}
-                    >
-                      Add friend
-                    </Link>
-                  )}
-                  {friendship === "blocked" && (
-                    <p className="mt-3 text-muted">You blocked {name}.</p>
-                  )}
-                  {visitor && (
-                    <div className="mt-4 flex gap-5">
-                      {friendship !== "blocked" && (
-                        <BlockButton handle={profile.handle} name={name} />
-                      )}
-                      {isStaff && (
-                        <Link
-                          href={`/moderation/ban/${userId}`}
-                          className="text-sm text-muted underline hover:text-accent-ink"
-                        >
-                          Ban
-                        </Link>
-                      )}
-                    </div>
-                  )}
-                </div>
                 <MachineZone
                   name={name}
                   handle={profile.handle}
@@ -347,7 +352,12 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
               <h2 className="font-display text-2xl font-bold">
                 Recently updated
               </h2>
-              <FullListLink handle={profile.handle} />
+              <QuietLink
+                href={`/u/${profile.handle}/list`}
+                className="inline-block rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink"
+              >
+                See full list
+              </QuietLink>
             </div>
             <div className={CARD_GRID}>
               {recent.flatMap(({ kind, mediaId, status, score }) => {
@@ -437,25 +447,6 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
     </article>
   );
 }
-
-const FullListLink = ({
-  handle,
-  isMain = false,
-}: {
-  handle: string;
-  isMain?: boolean;
-}) => (
-  <QuietLink
-    href={`/u/${handle}/list`}
-    className={`inline-block rounded-md px-4 py-2 font-semibold ${
-      isMain
-        ? "bg-accent text-ink hover:bg-fg hover:text-page"
-        : "border border-line hover:border-accent hover:text-accent-ink"
-    }`}
-  >
-    See full list
-  </QuietLink>
-);
 
 function Numbers({ stats }: { stats: ListStats }) {
   const numbers = [

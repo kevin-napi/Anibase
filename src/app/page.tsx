@@ -67,21 +67,6 @@ async function Home() {
           </section>
         )}
         <Section
-          title="Also trending"
-          href="/search?sort=trending"
-          isEmpty={others.length <= CHART_SIZE}
-        >
-          <div className={CARD_GRID}>
-            {others.slice(CHART_SIZE).map((anime) => (
-              <AnimeCard
-                key={anime.id}
-                anime={anime}
-                meta={scoreSummary(anime)}
-              />
-            ))}
-          </div>
-        </Section>
-        <Section
           title="This season"
           href={searchHref(current)}
           isEmpty={!data.season.length}
@@ -93,6 +78,21 @@ async function Home() {
                 key={anime.id}
                 anime={anime}
                 stub={seasonStub(anime)}
+              />
+            ))}
+          </div>
+        </Section>
+        <Section
+          title="Also trending"
+          href="/search?sort=trending"
+          isEmpty={others.length <= CHART_SIZE}
+        >
+          <div className={CARD_GRID}>
+            {others.slice(CHART_SIZE).map((anime) => (
+              <AnimeCard
+                key={anime.id}
+                anime={anime}
+                meta={scoreSummary(anime)}
               />
             ))}
           </div>

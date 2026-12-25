@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { changeFriend } from "@/lib/friend-actions";
 import type { FriendAction, Friendship } from "@/lib/friends";
+import { TICKET_BUTTON, TicketLabel, type IconName } from "./ticket-button";
 import { useOnLeave } from "./use-on-leave";
 
 const PRIMARY =
@@ -12,16 +13,34 @@ const PLAIN =
 
 const CHOICES: Record<
   Friendship,
-  { action: FriendAction; label: string; className: string }[]
+  { action: FriendAction; label: string; className: string; icon: IconName }[]
 > = {
-  none: [{ action: "request", label: "Add friend", className: PRIMARY }],
-  sent: [{ action: "remove", label: "Cancel request", className: PLAIN }],
-  received: [
-    { action: "accept", label: "Accept", className: PRIMARY },
-    { action: "remove", label: "Decline", className: PLAIN },
+  none: [
+    { action: "request", label: "Add friend", className: PRIMARY, icon: "add" },
   ],
-  friends: [{ action: "remove", label: "Remove friend", className: PLAIN }],
-  blocked: [{ action: "unblock", label: "Unblock", className: PLAIN }],
+  sent: [
+    {
+      action: "remove",
+      label: "Cancel request",
+      className: PLAIN,
+      icon: "decline",
+    },
+  ],
+  received: [
+    { action: "accept", label: "Accept", className: PRIMARY, icon: "accept" },
+    { action: "remove", label: "Decline", className: PLAIN, icon: "decline" },
+  ],
+  friends: [
+    {
+      action: "remove",
+      label: "Remove friend",
+      className: PLAIN,
+      icon: "remove",
+    },
+  ],
+  blocked: [
+    { action: "unblock", label: "Unblock", className: PLAIN, icon: "unblock" },
+  ],
 };
 
 export function BlockButton({
@@ -47,25 +66,34 @@ export function BlockButton({
   }
 
   return (
-    <div>
-      <button
-        disabled={isPending}
-        onClick={run}
-        className="text-sm text-muted underline hover:text-accent-ink"
-      >
-        Block<span className="sr-only"> {name}</span>
+    <div className="contents">
+      <button disabled={isPending} onClick={run} className={TICKET_BUTTON}>
+        <TicketLabel icon="block">
+          Block<span className="sr-only"> {name}</span>
+        </TicketLabel>
       </button>
-      <p role="alert" className="mt-2 text-sm empty:sr-only">
+      <p role="alert" className="basis-full text-sm empty:sr-only">
         {error}
       </p>
     </div>
   );
 }
 
-type Props = { handle: string; name: string; friendship: Friendship };
+type Props = {
+  handle: string;
+  name: string;
+  friendship: Friendship;
+  /** As small tickets, in the row of buttons they're put in. */
+  isTickets?: boolean;
+};
 
 /** What someone can do about another person, given how they know each other. */
-export function FriendButtons({ handle, name, friendship }: Props) {
+export function FriendButtons({
+  handle,
+  name,
+  friendship,
+  isTickets = false,
+}: Props) {
   const [error, setError] = useState("");
   useOnLeave(() => setError(""));
   const [isPending, startTransition] = useTransition();
@@ -86,21 +114,33 @@ export function FriendButtons({ handle, name, friendship }: Props) {
   }
 
   return (
-    <div>
-      <div className="flex flex-wrap gap-3">
-        {CHOICES[friendship].map(({ action, label, className }) => (
+    <div className={isTickets ? "contents" : ""}>
+      <div className={isTickets ? "contents" : "flex flex-wrap gap-3"}>
+        {CHOICES[friendship].map(({ action, label, className, icon }) => (
           <button
             key={label}
             disabled={isPending}
             onClick={() => run(action)}
-            className={className}
+            className={isTickets ? TICKET_BUTTON : className}
           >
-            {label}
-            <span className="sr-only">: {name}</span>
+            {isTickets ? (
+              <TicketLabel icon={icon}>
+                {label}
+                <span className="sr-only">: {name}</span>
+              </TicketLabel>
+            ) : (
+              <>
+                {label}
+                <span className="sr-only">: {name}</span>
+              </>
+            )}
           </button>
         ))}
       </div>
-      <p role="alert" className="mt-2 text-sm empty:sr-only">
+      <p
+        role="alert"
+        className={`text-sm empty:sr-only ${isTickets ? "basis-full" : "mt-2"}`}
+      >
         {error}
       </p>
     </div>
