@@ -10,9 +10,12 @@ export type OptionGroup = { name?: string; options: Option[] };
 const plain = (text: string) =>
   text
     .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
+    // Accents, but not the marks that make another letter in other scripts.
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/['’]/g, "") // "dont" finds "Don't".
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .trim();
 
 const squash = (text: string) => text.replaceAll(" ", "");
@@ -26,22 +29,29 @@ function rank(name: string, typed: string): number | null {
   return squash(text).includes(squash(typed)) ? 3 : null;
 }
 
+/** Scripts that don't put spaces between words, or where a letter says a lot. */
+const DENSE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+
 /**
- * Whether what someone typed is part of a title: the start of a word, or any
- * part if it's long enough to mean something. The words can be in any order.
+ * Tells whether what someone typed is part of a title: the start of a word, or
+ * any part if it's long enough to mean something. The words can be in any order.
  */
-export function fitsTitle(title: string, typed: string): boolean {
-  const text = plain(title);
-  const words = plain(typed).split(" ");
-  if (words[0] === "") return false;
-  // "rezero" finds "Re:ZERO".
-  if (squash(text).startsWith(words.join(""))) return true;
-  return words.every(
-    (word) =>
-      ` ${text}`.includes(` ${word}`) ||
-      // One Japanese character can be a whole word.
-      ((word.length >= 3 || /[^\x00-\x7f]/.test(word)) && text.includes(word)),
-  );
+export function titleMatcher(typed: string): (title: string) => boolean {
+  const words = plain(typed).split(" ").filter(Boolean);
+  if (words.length === 0) return () => false;
+  const joined = words.join("");
+  const isTelling = words.map((word) => word.length >= 3 || DENSE.test(word));
+  return (title) => {
+    const text = plain(title);
+    // "rezero" finds "Re:ZERO".
+    if (squash(text).startsWith(joined)) return true;
+    return words.every(
+      (word, i) =>
+        ` ${text}`.includes(` ${word}`) ||
+        (isTelling[i] && text.includes(word)),
+    );
+  };
 }
 
 /** The options that fit what someone typed, best first. */

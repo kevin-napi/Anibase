@@ -1265,52 +1265,75 @@ describe("server actions", NEEDS_DATABASE, () => {
 
   test("a theme's search finds parts of words, and goes on where that ends", async () => {
     const show = (id: number, english: string, isMediaSpoiler = false) => ({
-      ...{ id, synonyms: [], tags: [{ name: "Robot", isMediaSpoiler }] },
+      ...{ id, synonyms: null, tags: [{ name: "Robot", isMediaSpoiler }] },
       title: { romaji: null, english, native: null },
     });
-    const many = Array.from({ length: 40 }, (_, i) =>
+    const many = Array.from({ length: 38 }, (_, i) =>
       show(i + 1, `Cyberia ${i}`),
     );
-    const popular = [show(98, "Cyberpunk", true), ...many, show(99, "Other")];
+    const other = {
+      ...show(39, "Other"),
+      title: { romaji: null, english: "Other", native: "サイバー" },
+    };
+    const alias = { ...show(40, "Alias"), synonyms: ["Cyberalias"] };
     let isListDown = false;
-    const asked: { page?: number; search?: string }[] = [];
+    let isSearchDown = false;
+    const asked: { page: number; search: string; without?: number[] }[] = [];
     mock.method(console, "error", () => {});
     mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
       const { query: text, variables } = JSON.parse(String(init.body));
+      assert.match(text, /isAdult: false/);
       if (/page4: Page/.test(text)) {
         if (isListDown) return new Response("", { status: 500 });
+        const page1 = { media: [show(98, "Cyberpunk", true), ...many] };
+        const page2 = { media: [other, alias] };
         const none = { media: [] };
-        const data = { page1: { media: popular }, page2: none, page3: none };
-        return Response.json({ data: { ...data, page4: none } });
+        const data = { page1, page2, page3: none, page4: none };
+        return Response.json({ data });
       }
+      if (isSearchDown) return new Response("", { status: 500 });
       asked.push(variables);
-      const media = [show(1, "Cyberia 0"), show(100 + variables.page, "Cyber")];
+      const media = [show(100 + variables.page, "Cyber")];
       const pageInfo = { hasNextPage: variables.page < 2 };
       return Response.json({ data: { Page: { pageInfo, media } } });
     });
-    wait();
-    const search = async (page: number) => {
-      const it = await anilist.searchTheme("anime", "Robot", 75, page, "Cyber");
+    const search = async (page: number, q = "Cyber") => {
+      wait();
+      const it = await anilist.searchTheme("anime", "Robot", 75, page, q);
       return { ids: it.results.map(({ id }) => id), next: it.hasNextPage };
     };
-    const first = Array.from({ length: 36 }, (_, i) => i + 1);
-    assert.deepEqual(await search(1), { ids: first, next: true });
+    const ours = [...many.map(({ id }) => id), 40];
+    const firstPage = { ids: ours.slice(0, 36), next: true };
+    assert.deepEqual(await search(1), firstPage);
     assert.equal(asked.length, 0);
-    assert.deepEqual(await search(2), {
-      ids: [37, 38, 39, 40, 101],
-      next: true,
-    });
+    assert.deepEqual(await search(2), { ids: [37, 38, 40, 101], next: true });
     assert.deepEqual(await search(3), { ids: [102], next: false });
     assert.deepEqual(
-      asked.map(({ page, search }) => [page, search]),
+      asked.map(({ page, search, without }) => [page, search, without]),
       [
-        [1, "cyber"],
-        [2, "cyber"],
+        [1, "cyber", ours],
+        [2, "cyber", ours],
       ],
     );
-    // Without our list, AniList's search is still better than nothing.
+    wait();
+    // Only what a card shows is passed on.
+    const native = await anilist.searchTheme("anime", "Robot", 75, 1, "サイ");
+    assert.deepEqual(native.results[0], {
+      id: 39,
+      title: { romaji: null, english: "Other" },
+    });
+    // Nothing of ours: AniList would read an empty list as a filter.
+    assert.deepEqual(await search(1, "zz"), { ids: [101], next: true });
+    assert.ok(!("without" in asked.at(-1)!));
+
+    // Either of the two is better than nothing.
+    isSearchDown = true;
+    assert.deepEqual(await search(1), firstPage);
+    assert.deepEqual(await search(2), { ids: [37, 38, 40], next: false });
+    await assert.rejects(search(3));
+    isSearchDown = false;
     isListDown = true;
-    assert.deepEqual(await search(1), { ids: [1, 101], next: true });
+    assert.deepEqual(await search(1), { ids: [101], next: true });
   });
 
   test("too many friend requests get an explanation", async () => {

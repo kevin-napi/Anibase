@@ -12,7 +12,7 @@ import { companyAnime, toCompanies, type StudioNode } from "./companies";
 import { displayTitle, nextSeason, type SeasonOfYear } from "./format";
 import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
-import { fitsTitle } from "./options";
+import { titleMatcher } from "./options";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { toSpotlights, type Spotlight, type SpotlightShow } from "./spotlight";
 import {
@@ -788,22 +788,24 @@ export async function getTheme(
   page: number,
   /** Part of a title. In lower case, so that casings share what's cached. */
   q?: string,
+  /** Titles to leave out. */
+  without?: number[],
 ): Promise<{ results: MediaCard[]; hasNextPage: boolean }> {
   "use cache: remote";
   cacheLife("hours");
 
   type Media = MediaCard & Pick<MediaDetail, "tags">;
   const data = await query<{ Page: PageInfo & { media: Media[] } }>(
-    `query ($type: MediaType, $tag: [String], $fit: Int, $page: Int, $search: String) {
+    `query ($type: MediaType, $tag: [String], $fit: Int, $page: Int, $search: String, $without: [Int]) {
       Page(page: $page, perPage: ${THEME_PAGE}) {
         pageInfo { hasNextPage }
-        media(type: $type, isAdult: false, search: $search, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
+        media(type: $type, isAdult: false, search: $search, id_not_in: $without, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
           ${CARD_FIELDS}
           tags { name isMediaSpoiler }
         }
       }
     }`,
-    { type: kind.toUpperCase(), tag: [tag], fit, page, search: q },
+    { type: kind.toUpperCase(), tag: [tag], fit, page, search: q, without },
   );
   if (!data) throw new Error("AniList returned no results");
   return {
@@ -829,7 +831,7 @@ async function getThemeTitles(
   type Media = MediaCard &
     Pick<MediaDetail, "tags"> & {
       title: { native: string | null };
-      synonyms: string[];
+      synonyms: string[] | null;
     };
   const pages = [1, 2, 3, 4];
   const data = await query<Record<string, { media: Media[] }>>(
@@ -856,7 +858,9 @@ async function getThemeTitles(
     const { romaji, english, native } = card.title;
     return {
       card: { ...card, title: { romaji, english } },
-      names: [romaji, english, native, ...synonyms].filter((it) => it !== null),
+      names: [romaji, english, native, ...(synonyms ?? [])].filter(
+        (it) => it !== null,
+      ),
     };
   });
 }
@@ -878,25 +882,35 @@ export async function searchTheme(
     console.error("Only AniList searches this theme now", error);
     return [];
   });
+  const isMatch = titleMatcher(q);
   const ours = titles
-    .filter(({ names }) => names.some((name) => fitsTitle(name, q)))
+    .filter(({ names }) => names.some(isMatch))
     .map(({ card }) => card);
   const onPage = ours.slice((page - 1) * THEME_PAGE, page * THEME_PAGE);
   const ourPages = Math.max(1, Math.ceil(ours.length / THEME_PAGE));
   if (page < ourPages) return { results: onPage, hasNextPage: true };
 
-  const theirs = await getTheme(
-    kind,
-    tag,
-    fit,
-    page - ourPages + 1,
-    q.toLowerCase(),
-  );
-  const known = new Set(ours.map(({ id }) => id));
-  return {
-    results: [...onPage, ...theirs.results.filter(({ id }) => !known.has(id))],
-    hasNextPage: theirs.hasNextPage && page < MAX_THEME_PAGE,
-  };
+  // Without ours, or whole pages of theirs could be what people saw already.
+  const known = ours.map(({ id }) => id);
+  try {
+    const theirs = await getTheme(
+      kind,
+      tag,
+      fit,
+      page - ourPages + 1,
+      q.toLowerCase(),
+      known.length > 0 ? known : undefined,
+    );
+    return {
+      results: [...onPage, ...theirs.results],
+      hasNextPage: theirs.hasNextPage && page < MAX_THEME_PAGE,
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (onPage.length === 0) throw error;
+    console.error("Only our own list is searched now", error);
+    return { results: onPage, hasNextPage: false };
+  }
 }
 
 /** Everything a title can be tagged with, besides our own themes. */
