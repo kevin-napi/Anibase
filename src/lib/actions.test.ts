@@ -138,64 +138,79 @@ describe("server actions", NEEDS_DATABASE, () => {
   const newTopic = (board = "anime") =>
     forum.startTopic(board, { title: "Hello", post, poll: null });
 
-  test("only moderators ban, and never each other", async () => {
-    const { rows } = await database.pool.query(
-      "insert into kept_post (body, is_edit, logins, reasons, reported_at) values ('x', false, '{l}', '{spam}', now()) returning id",
-    );
-    for (const id of [null, "ann"]) {
-      as(id);
-      for (const result of [
-        await bans.banPerson("bob", "day", "x"),
-        await bans.unbanPerson("bob"),
-        await bans.banMessageWriter(1, "day", "x"),
+  for (const role of ["moderator", "admin"]) {
+    test(`only moderators ban, and never each other (${role})`, async () => {
+      // The other one is the opposite.
+      await query("update moderator set is_admin = (user_id = 'mod') = $1", [
+        role === "admin",
+      ]);
+      const { rows } = await database.pool.query(
+        "insert into kept_post (body, is_edit, logins, reasons, reported_at) values ('x', false, '{l}', '{spam}', now()) returning id",
+      );
+      for (const id of [null, "ann"]) {
+        as(id);
+        for (const result of [
+          await bans.banPerson("bob", "day", "x"),
+          await bans.unbanPerson("bob"),
+          await bans.banMessageWriter(1, "day", "x"),
+          await bans.banKeptPostWriter(rows[0].id, "day", "x"),
+        ]) {
+          assert.match(result.error ?? "", /Only moderators/);
+        }
+      }
+      assert.equal(await count("ban"), 0);
+      as("mod");
+      const other = await bans.banPerson("mod2", "day", "x");
+      assert.match(other.error ?? "", /Moderators can't/);
+      assert.deepEqual(await bans.banPerson("bob", "day", "x"), {});
+      assert.deepEqual(
         await bans.banKeptPostWriter(rows[0].id, "day", "x"),
-      ]) {
-        assert.match(result.error ?? "", /Only moderators/);
-      }
-    }
-    assert.equal(await count("ban"), 0);
-    as("mod");
-    const other = await bans.banPerson("mod2", "day", "x");
-    assert.match(other.error ?? "", /Moderators can't/);
-    assert.deepEqual(await bans.banPerson("bob", "day", "x"), {});
-    assert.deepEqual(await bans.banKeptPostWriter(rows[0].id, "day", "x"), {});
-    as("bob");
-    const topic = await newTopic();
-    assert.match(("error" in topic && topic.error) || "", /banned/);
-    as("mod");
-    assert.deepEqual(await bans.unbanPerson("bob"), {});
-    as("bob");
-    assert.ok("href" in (await newTopic()));
-  });
+        {},
+      );
+      as("bob");
+      const topic = await newTopic();
+      assert.match(("error" in topic && topic.error) || "", /banned/);
+      as("mod");
+      assert.deepEqual(await bans.unbanPerson("bob"), {});
+      as("bob");
+      assert.ok("href" in (await newTopic()));
+    });
+  }
 
-  test("only moderators settle reports, and staff boards are theirs", async () => {
-    as("bob");
-    const staff = await newTopic("announcements");
-    assert.match(("error" in staff && staff.error) || "", /Only moderators/);
-    await newTopic();
-    const [{ id, topic_id: topicId }] = await query("select * from post");
-    for (const person of [null, "ann"]) {
-      as(person);
-      for (const result of [
-        await forum.decideOnPost(id, "remove"),
-        await forum.switchTopic(topicId, "lock"),
-        await messages.decideOnMessage(1, "keep"),
-        await reports.decideOnReview("bob", 1, "remove"),
-        await reports.finishKeptPost(1),
-      ]) {
-        assert.ok("error" in result && result.error);
+  for (const role of ["moderator", "admin"]) {
+    test(`only moderators settle reports, and staff boards are theirs (${role})`, async () => {
+      // The other one is the opposite.
+      await query("update moderator set is_admin = (user_id = 'mod') = $1", [
+        role === "admin",
+      ]);
+      as("bob");
+      const staff = await newTopic("announcements");
+      assert.match(("error" in staff && staff.error) || "", /Only moderators/);
+      await newTopic();
+      const [{ id, topic_id: topicId }] = await query("select * from post");
+      for (const person of [null, "ann"]) {
+        as(person);
+        for (const result of [
+          await forum.decideOnPost(id, "remove"),
+          await forum.switchTopic(topicId, "lock"),
+          await messages.decideOnMessage(1, "keep"),
+          await reports.decideOnReview("bob", 1, "remove"),
+          await reports.finishKeptPost(1),
+        ]) {
+          assert.ok("error" in result && result.error);
+        }
       }
-    }
-    as("ann");
-    const edit = await forum.editPost(id, { body: "hacked", images: [] });
-    assert.match(("error" in edit && edit.error) || "", /can't be changed/);
-    const [before] = await forumData.getPosts(topicId, 1);
-    assert.equal(before.body, "Hello");
-    as("mod");
-    await forum.decideOnPost(id, "remove");
-    const [after] = await forumData.getPosts(topicId, 1);
-    assert.equal(after.body, "");
-  });
+      as("ann");
+      const edit = await forum.editPost(id, { body: "hacked", images: [] });
+      assert.match(("error" in edit && edit.error) || "", /can't be changed/);
+      const [before] = await forumData.getPosts(topicId, 1);
+      assert.equal(before.body, "Hello");
+      as("mod");
+      await forum.decideOnPost(id, "remove");
+      const [after] = await forumData.getPosts(topicId, 1);
+      assert.equal(after.body, "");
+    });
+  }
 
   /** What went wrong, or nothing. */
   const errorOf = (result: object) =>

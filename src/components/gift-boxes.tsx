@@ -15,7 +15,7 @@ type Props = {
 
 const keyOf = ({ giftId, box }: GiftBox) => `${giftId}:${box}`;
 
-/** Boxes that moderators gave, opened one at a time. */
+/** Boxes that admins gave, opened one at a time. */
 export function GiftBoxes({ next }: Props) {
   const [opened, setOpened] = useState<{
     key: string;

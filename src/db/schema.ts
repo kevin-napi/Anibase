@@ -206,7 +206,7 @@ export const lootCharacter = pgTable(
       onDelete: "cascade",
     }),
     giftBox: smallint("gift_box"),
-    /** Picked by a moderator, so it says nothing about someone's luck. */
+    /** Picked by an admin, so it says nothing about someone's luck. */
     isPicked: boolean("is_picked").notNull().default(false),
     /** Set once traded away. Kept, so the day's box still shows its cards. */
     tradedAt: timestamptz("traded_at"),
@@ -302,6 +302,8 @@ export const moderator = pgTable("moderator", {
     .references(() => user.id, { onDelete: "cascade" }),
   /** Changes their badge, and lifts the limits on gifts: see lib/gifts.ts. */
   isOwner: boolean("is_owner").notNull().default(false),
+  /** Lets them give gifts, and changes their badge. */
+  isAdmin: boolean("is_admin").notNull().default(false),
 });
 
 /** Who can't post for now. */

@@ -85,7 +85,7 @@ function readCard(options: Option[] | undefined): CardGift | null {
   return { receiver, character, rarity, note: readNote(options) };
 }
 
-/** Tells only the receiver. Returns how that went, for the moderator. */
+/** Tells only the receiver. Returns how that went, for the admin. */
 async function tell(
   api: Api,
   { channel }: Interaction,
@@ -138,7 +138,7 @@ const INCOMPLETE = note(
 );
 const EXPIRED = "That took too long. Use `/gift card` again.";
 
-/** Answers /gift and its buttons. All of it is for the moderator only. */
+/** Answers /gift and its buttons. All of it is for the admin only. */
 export function answerGift(
   interaction: Interaction,
   gifts: Gifts | undefined,
@@ -170,7 +170,7 @@ export function answerGift(
       const page = await getGiftLog(caller, { person, before });
       return page
         ? giftLog(page.entries, page.hasOlder, person)
-        : "Only Anistub's moderators can see that.";
+        : "Only Anistub's admins can see that.";
     }, options);
 
   if (type === 2) {

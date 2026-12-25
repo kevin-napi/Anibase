@@ -118,23 +118,23 @@ don't open private channels.
 
 ### Gifts
 
-Moderators can give boxes and cards in our own Discord server, with `/gift boxes`,
+Admins can give boxes and cards in our own Discord server, with `/gift boxes`,
 `/gift card` and `/gift log`. Set `DISCORD_SERVER_ID` to that server's id where the
 site is hosted, and Shasho adds the command there within minutes. Without it, there
 are no gifts and no log.
 
-- **Who:** the `moderator` table decides, not Discord, so moderators need their
-  Discord account connected on Anistub. Discord only shows the command to people who
+- **Who:** admins and owners, not other moderators. The `moderator` table decides
+  that, not Discord, so they need their Discord account connected on Anistub. Discord only shows the command to people who
   can manage the server; Server Settings, Integrations can show it to a role too.
-- **Limits:** 10 boxes and 5 cards a day for each moderator, and nothing for
+- **Limits:** 10 boxes and 5 cards a day for each admin, and nothing for
   themselves (`src/lib/gifts.ts`). Owners have no limits.
-- **In private:** only the moderator sees her answers. She tells the receiver in a
+- **In private:** only the admin sees her answers. She tells the receiver in a
   private message, without saying who gave it. If they don't take those, she makes a
   private thread with them in the channel where the command was used. For that she
   needs Create Private Threads and Send Messages in Threads, and they have to be able
   to see that channel. People with Manage Threads can see private threads too.
 - **Odds and stamps:** gift boxes have the odds of a daily box, and don't count for
-  the streak. Cards that a moderator picked can be traded in and count as found, but
+  the streak. Cards that an admin picked can be traded in and count as found, but
   not for the headliner stamp or the odds check.
 - **The log:** `bot_log` has every gift, also refused ones, and every use of `/post`
   and `/episodes` in that server. Deleting messages or accounts doesn't change it, and
@@ -257,9 +257,11 @@ of their own, 30 MB for each writer (see `src/lib/kept-data.ts`).
 Moderators settle reported reviews, posts and messages at `/moderation`, can pin
 and close forum topics, and can ban people from posting for a while or for good.
 To make someone one, add their user id to the `moderator` table of that database.
-With `is_owner` their badge says Owner, and they can give gifts without limits, also
-to themselves. Otherwise they can do the same things as other moderators. One person can send 20 reports a day (`REPORTS_PER_DAY` in
-`src/lib/review.ts`).
+With `is_admin` they're an admin, who can also give gifts (see "Gifts"). With
+`is_owner` they're an owner, who can give them without limits, also to themselves.
+Each has a badge of their own, and otherwise they can all do the same things. Nobody
+in the table can be banned. One person can send 20 reports a day (`REPORTS_PER_DAY`
+in `src/lib/review.ts`).
 
 Bans outlast deleted accounts by keeping a code of the logins made with
 `BETTER_AUTH_SECRET`, so changing that secret lets people who delete their

@@ -8,7 +8,7 @@ const DAY = 24 * 60 * 60 * 1000;
 /**
  * Deletes what has no use any more: expired sign-ins, with the IP address and
  * browser in them, when people reported things or sent friend requests, and what
- * moderators did with Shasho over a year ago.
+ * people did with Shasho's commands for the server over a year ago.
  */
 export async function cleanUp(now = new Date()): Promise<void> {
   const db = getDb();

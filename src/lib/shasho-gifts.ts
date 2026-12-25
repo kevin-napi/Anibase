@@ -95,7 +95,7 @@ export const GIFT_COMMAND = {
     {
       type: 1,
       name: "log",
-      description: "See what was given, and what moderators did with Shasho",
+      description: "See what was given, and who used Shasho to run the server",
       options: [person("Only what they gave or got", false)],
     },
   ],
@@ -133,7 +133,7 @@ const MAX_CHOICES = 25;
 const MAX_LABEL = 100;
 const label = (value: string) => value.slice(0, MAX_LABEL).toWellFormed();
 
-/** Shows a moderator the card before they give it. */
+/** Shows an admin the card before they give it. */
 export function cardPreview(
   logId: number,
   { receiver, rarity, note }: CardGift,
@@ -183,7 +183,7 @@ export function giftNews(site: string, what: string, note: string): Message {
   ]);
 }
 
-/** Tells a moderator why nothing was given. */
+/** Tells whoever asked why nothing was given. */
 export function refusal(
   why: Refusal,
   {
@@ -200,8 +200,8 @@ export function refusal(
   now = new Date(),
 ): string {
   switch (why) {
-    case "not_moderator":
-      return "Only Anistub's moderators can do that. If you are one, connect this Discord account in your account settings on Anistub.";
+    case "not_admin":
+      return "Only Anistub's admins can do that. If you are one, connect this Discord account in your account settings on Anistub.";
     case "no_account":
       return `Nothing was given: <@${receiver}> has no Anistub account with this Discord connected. They can sign in with Discord on ${site}, or connect it in their account settings.`;
     case "self":
@@ -217,7 +217,7 @@ export function refusal(
 }
 
 const REASONS: Partial<Record<LogResult, string>> = {
-  not_moderator: "they're not a moderator",
+  not_admin: "they're not an admin",
   no_account: "no Anistub account",
   self: "it was for themselves",
   banned: "banned on Anistub",
@@ -247,7 +247,7 @@ function logLine(entry: LogEntry): string {
     .join("\n");
 }
 
-/** A page of the log, for moderators only. */
+/** A page of the log, for admins only. */
 export function giftLog(
   entries: LogEntry[],
   hasOlder: boolean,

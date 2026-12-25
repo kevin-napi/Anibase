@@ -73,11 +73,11 @@ export default function PrivacyPage() {
             command deletes them.
           </li>
           <li>
-            <b>If a moderator gives you something in our Discord server:</b>{" "}
-            what it was, the note with it, who gave it, when and in which
-            channel, with your Discord ID and theirs. We keep the same when a
-            gift is refused, and when someone uses the bot&apos;s commands for
-            running that server. This log is there to prevent abuse.
+            <b>If an admin gives you something in our Discord server:</b> what
+            it was, the note with it, who gave it, when and in which channel,
+            with your Discord ID and theirs. We keep the same when a gift is
+            refused, and when someone uses the bot&apos;s commands for running
+            that server. This log is there to prevent abuse.
           </li>
         </List>
         <p>
@@ -123,7 +123,10 @@ export default function PrivacyPage() {
             <b>Moderators:</b> what people report. For messages, that&apos;s
             only the reported one and not the rest of the conversation. We
             don&apos;t tell anyone who reported them. They can also still see
-            what they removed, with its pictures, and the log of gifts and bot
+            what they removed, with its pictures.
+          </li>
+          <li>
+            <b>Admins:</b> what moderators can see, and the log of gifts and bot
             commands from our Discord server.
           </li>
           <li>

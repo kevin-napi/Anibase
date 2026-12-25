@@ -757,7 +757,7 @@ describe("with a database", NEEDS_DATABASE, () => {
       assert.deepEqual([reply.body, reply.isRemoved], ["", true]);
     });
 
-    test("owners and moderators have a badge, and nobody else", async () => {
+    test("owners, admins and moderators have a badge, and nobody else", async () => {
       await pool.query(
         "insert into profile (user_id, handle, name) values ('ann', 'ann', 'Ann') on conflict do nothing",
       );
@@ -774,6 +774,10 @@ describe("with a database", NEEDS_DATABASE, () => {
 
       await pool.query("insert into moderator (user_id) values ('ann')");
       assert.deepEqual(await roles(), Array(3).fill("moderator"));
+      assert.equal(await reviews.isModerator("ann"), true);
+
+      await pool.query("update moderator set is_admin = true");
+      assert.deepEqual(await roles(), Array(3).fill("admin"));
       assert.equal(await reviews.isModerator("ann"), true);
 
       await pool.query("update moderator set is_owner = true");

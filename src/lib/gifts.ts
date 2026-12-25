@@ -1,20 +1,20 @@
 import type { Rarity } from "./loot.ts";
 
-/** What moderators can give away with Shasho: see "Gifts" in README.md. */
+/** What admins can give away with Shasho: see "Gifts" in README.md. */
 export const GIFTS = ["boxes", "card"] as const;
 export type GiftKind = (typeof GIFTS)[number];
 
 /** In one gift. The database checks this too. */
 export const MAX_BOXES = 10;
 export const MAX_NOTE = 200;
-/** What a moderator can give a day, starting at midnight UTC. */
+/** What an admin can give a day, starting at midnight UTC. */
 export const DAILY_LIMITS: Record<GiftKind, number> = { boxes: 10, card: 5 };
 /** How long a card can be looked at before it's given. In minutes. */
 export const CARD_MINUTES = 15;
 
 /** Why nothing was given. */
 export type Refusal =
-  "not_moderator" | "no_account" | "self" | "banned" | "over_limit";
+  "not_admin" | "no_account" | "self" | "banned" | "over_limit";
 
 /** How something in Shasho's log ended. */
 export type LogResult =

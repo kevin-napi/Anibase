@@ -183,6 +183,13 @@
       "when": 1798180618679,
       "tag": "0025_gifts",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798180818250,
+      "tag": "0026_admin",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ import {
 } from "./gifts";
 import { boxDay, type Candidate, type Rarity } from "./loot";
 import { addPickedCard, type Transaction } from "./loot-data";
+import { canGive, STAFF_ROLE, type StaffRole } from "./staff";
 
 // What Shasho's commands do to the database. Callers must have checked that the
 // request comes from Discord, and from our own server.
@@ -43,14 +44,17 @@ async function findUserId(
   return row?.userId ?? null;
 }
 
-const getStaff = async (db: Db | Transaction, userId: string | null) => {
-  if (!userId) return undefined;
+async function getRole(
+  db: Db | Transaction,
+  userId: string | null,
+): Promise<StaffRole | null> {
+  if (!userId) return null;
   const [row] = await db
-    .select({ isOwner: moderator.isOwner })
+    .select({ role: STAFF_ROLE })
     .from(moderator)
     .where(eq(moderator.userId, userId));
-  return row;
-};
+  return row?.role ?? null;
+}
 
 async function isBanned(discordId: string): Promise<boolean> {
   const userId = await findUserId(requireDb(), discordId);
@@ -95,18 +99,18 @@ async function judge(
     sql`select pg_advisory_xact_lock(hashtextextended(${`gift ${actorId}`}, 0))`,
   );
   const receiverId = await findUserId(tx, receiver);
-  const staff = await getStaff(tx, actorId);
+  const role = await getRole(tx, actorId);
   const verdict = (refusal: Refusal | null, left = 0): Verdict => ({
     actorId,
     receiverId,
     refusal,
     left,
   });
-  if (!actorId || !staff) return verdict("not_moderator");
+  if (!actorId || !canGive(role)) return verdict("not_admin");
   if (!receiverId) return verdict("no_account");
-  if (receiverId === actorId && !staff.isOwner) return verdict("self");
+  if (receiverId === actorId && role !== "owner") return verdict("self");
   if (isReceiverBanned) return verdict("banned");
-  if (staff.isOwner) return verdict(null);
+  if (role === "owner") return verdict(null);
   const given = await countGiven(tx, actorId, kind);
   const left = Math.max(0, DAILY_LIMITS[kind] - given);
   return verdict(amount > left ? "over_limit" : null, left);
@@ -312,7 +316,7 @@ export const LOG_PAGE = 5;
 
 /**
  * What happened, newest first: from an entry on, and only to or by one person
- * if there is one. Null if the caller isn't a moderator.
+ * if there is one. Null if the caller isn't an admin.
  */
 export async function getGiftLog(
   caller: Caller,
@@ -320,10 +324,10 @@ export async function getGiftLog(
 ): Promise<{ entries: LogEntry[]; hasOlder: boolean } | null> {
   const db = requireDb();
   const actorUserId = await findUserId(db, caller.discordId);
-  const isAllowed = (await getStaff(db, actorUserId)) !== undefined;
+  const isAllowed = canGive(await getRole(db, actorUserId));
   await log(db, caller, {
     command: "gift log",
-    result: isAllowed ? "viewed" : "not_moderator",
+    result: isAllowed ? "viewed" : "not_admin",
     actorUserId,
     receiverDiscordId: person,
   });

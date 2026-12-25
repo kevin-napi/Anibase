@@ -15,7 +15,8 @@ import { GIFT_COMMAND, readGiftPress } from "./shasho-gifts";
 
 // Everything from what Discord sends us to what's in the database.
 
-const [MOD, MOD2, OWNER, ANN, STRANGER] = ["11", "12", "13", "21", "99"];
+const [ADMIN, ADMIN2, OWNER, MOD] = ["11", "12", "13", "14"];
+const [ANN, STRANGER] = ["21", "99"];
 const SERVER = "900";
 const DAY = boxDay(new Date());
 
@@ -82,7 +83,7 @@ describe("gifts", NEEDS_DATABASE, () => {
 
   beforeEach(async () => {
     await query('truncate "user", ban, bot_log cascade');
-    for (const id of [MOD, MOD2, OWNER, ANN]) {
+    for (const id of [ADMIN, ADMIN2, OWNER, MOD, ANN]) {
       await query(
         `insert into "user" (id, name, email, email_verified)
          values ('u' || $1::text, 'x', $1 || '@test.invalid', true)`,
@@ -95,7 +96,8 @@ describe("gifts", NEEDS_DATABASE, () => {
       );
     }
     await query(
-      "insert into moderator values ('u11', false), ('u12', false), ('u13', true)",
+      `insert into moderator (user_id, is_owner, is_admin) values
+         ('u11', false, true), ('u12', false, true), ('u13', true, false), ('u14', false, false)`,
     );
     calls = [];
     refuses = null;
@@ -215,7 +217,7 @@ describe("gifts", NEEDS_DATABASE, () => {
     new RegExp(`gift:${action}:[\\d:]+`).exec(told)![0];
 
   test("boxes arrive, and only the receiver hears about it", async () => {
-    const it = boxes(MOD, ANN, 3, "Thanks\n*all* @everyone");
+    const it = boxes(ADMIN, ANN, 3, "Thanks\n*all* @everyone");
     // Hidden from the start: Discord can't hide it afterwards.
     assert.deepEqual(answer(it, options).body, {
       type: 5,
@@ -257,7 +259,7 @@ describe("gifts", NEEDS_DATABASE, () => {
     assert.deepEqual(row, {
       command: "gift boxes",
       result: "given",
-      actor_discord_id: MOD,
+      actor_discord_id: ADMIN,
       actor_user_id: "u11",
       receiver_discord_id: ANN,
       receiver_user_id: "u21",
@@ -269,7 +271,7 @@ describe("gifts", NEEDS_DATABASE, () => {
 
   test("closed private messages mean a private thread, never the channel", async () => {
     refuses = /^\/channels\/700\//;
-    const it = boxes(MOD, ANN);
+    const it = boxes(ADMIN, ANN);
     it.channel = { id: "6", type: 11, parent_id: "5" };
     assert.match(await send(it), /private thread: <#800>/);
     const thread = calls.find(({ path }) => path.endsWith("/threads"))!;
@@ -285,16 +287,16 @@ describe("gifts", NEEDS_DATABASE, () => {
     const sent = calls.find(({ path }) => path === "/channels/800/messages")!;
     assert.deepEqual(sent.body.allowed_mentions, { parse: [], users: [ANN] });
 
-    // With neither, the moderator hears that, and nothing goes public.
+    // With neither, the admin hears that, and nothing goes public.
     calls = [];
     refuses = /^\/channels\//;
-    assert.match(await send(boxes(MOD, ANN)), /couldn't tell them/);
+    assert.match(await send(boxes(ADMIN, ANN)), /couldn't tell them/);
     assert.equal(await count("gift"), 2);
   });
 
   test("a thread that nobody could be added to is taken away", async () => {
     refuses = /^\/channels\/700\/|thread-members/;
-    assert.match(await send(boxes(MOD, ANN)), /couldn't tell them/);
+    assert.match(await send(boxes(ADMIN, ANN)), /couldn't tell them/);
     assert.ok(
       calls.some(
         ({ method, path }) => method === "DELETE" && path === "/channels/800",
@@ -304,23 +306,27 @@ describe("gifts", NEEDS_DATABASE, () => {
   });
 
   test("refuses who shouldn't give or get anything, and logs it", async () => {
-    // Someone who can manage the server isn't a moderator yet.
-    assert.match(await send(boxes(ANN, MOD)), /Only Anistub's moderators/);
-    assert.match(await send(card(STRANGER, ANN)), /Only Anistub's moderators/);
-    assert.match(await send(boxes(MOD, STRANGER)), /no Anistub account/);
-    assert.match(await send(boxes(MOD, MOD)), /to yourself/);
-    assert.match(await send(card(MOD, MOD)), /to yourself/);
+    // Neither managing the server nor being a moderator is enough.
+    assert.match(await send(boxes(MOD, ANN)), /Only Anistub's admins/);
+    assert.match(await send(card(MOD, ANN)), /Only Anistub's admins/);
+    assert.match(await send(boxes(ANN, ADMIN)), /Only Anistub's admins/);
+    assert.match(await send(card(STRANGER, ANN)), /Only Anistub's admins/);
+    assert.match(await send(boxes(ADMIN, STRANGER)), /no Anistub account/);
+    assert.match(await send(boxes(ADMIN, ADMIN)), /to yourself/);
+    assert.match(await send(card(ADMIN, ADMIN)), /to yourself/);
     await query(
       "insert into ban (user_id, logins, reason) values ('u21', '{}', 'x')",
     );
-    assert.match(await send(boxes(MOD, ANN)), /is banned/);
+    assert.match(await send(boxes(ADMIN, ANN)), /is banned/);
     assert.match(await send(card(OWNER, ANN)), /is banned/);
     assert.equal(await count("gift"), 0);
     assert.equal(await count("loot_character"), 0);
     assert.ok(calls.every(({ path }) => path.endsWith("/@original")));
     assert.deepEqual(await results(), [
-      "not_moderator",
-      "not_moderator",
+      "not_admin",
+      "not_admin",
+      "not_admin",
+      "not_admin",
       "no_account",
       "self",
       "self",
@@ -331,59 +337,59 @@ describe("gifts", NEEDS_DATABASE, () => {
 
   test("a Google login with the same id isn't a Discord account", async () => {
     await query("update account set provider_id = 'google' where id = '11'");
-    assert.match(await send(boxes(MOD, ANN)), /Only Anistub's moderators/);
+    assert.match(await send(boxes(ADMIN, ANN)), /Only Anistub's admins/);
   });
 
   test("only works in our own server, and with numbers that make sense", async () => {
-    const other = { ...boxes(MOD, ANN), guild_id: "901" };
+    const other = { ...boxes(ADMIN, ANN), guild_id: "901" };
     assert.match(await send(other), /own server/);
     assert.match(
-      await send(boxes(MOD, ANN), { ...options, gifts: undefined }),
+      await send(boxes(ADMIN, ANN), { ...options, gifts: undefined }),
       /own server/,
     );
     for (const amount of [0, -1, 11, 1.5, "x"]) {
-      const it = boxes(MOD, ANN, amount as number);
+      const it = boxes(ADMIN, ANN, amount as number);
       assert.match(await send(it), /missing/, `${amount}`);
     }
-    assert.match(await send(boxes(MOD, "1/../2")), /missing/);
-    assert.match(await send(card(MOD, ANN, "legendary")), /missing/);
+    assert.match(await send(boxes(ADMIN, "1/../2")), /missing/);
+    assert.match(await send(card(ADMIN, ANN, "legendary")), /missing/);
     assert.equal(await count("bot_log"), 0);
   });
 
   test("ten boxes and five cards a day, also all at once", async () => {
     await Promise.all(
-      Array.from({ length: 5 }, () => send(boxes(MOD, ANN, 3))),
+      Array.from({ length: 5 }, () => send(boxes(ADMIN, ANN, 3))),
     );
     assert.equal(await count("gift"), 3);
-    assert.match(await send(boxes(MOD, ANN, 2)), /have 1 left/);
-    await send(boxes(MOD, ANN, 1));
+    assert.match(await send(boxes(ADMIN, ANN, 2)), /have 1 left/);
+    await send(boxes(ADMIN, ANN, 1));
     assert.equal(await count("gift"), 4);
-    // Another moderator has their own, and cards count separately.
-    await send(boxes(MOD2, ANN, 10));
+    // Another admin has their own, and cards count separately.
+    await send(boxes(ADMIN2, ANN, 10));
     assert.equal(await count("gift"), 5);
 
     // Looked up before, given all at once.
     const previews = [];
-    for (let i = 0; i < 7; i++) previews.push(await send(card(MOD, ANN)));
+    for (let i = 0; i < 7; i++) previews.push(await send(card(ADMIN, ANN)));
     await Promise.all(
-      previews.map((told) => send(press(MOD, buttonId(told, "give")))),
+      previews.map((told) => send(press(ADMIN, buttonId(told, "give")))),
     );
     assert.equal(await count("loot_character"), 5);
-    assert.match(await send(card(MOD, ANN)), /5 cards a day/);
+    assert.match(await send(card(ADMIN, ANN)), /5 cards a day/);
 
     await query(
       "update bot_log set created_at = created_at - interval '1 day'",
     );
-    await send(boxes(MOD, ANN, 10));
+    await send(boxes(ADMIN, ANN, 10));
     assert.equal(await count("gift"), 6);
   });
 
   test("a card counts for the day it's given on", async () => {
-    const told = await send(card(MOD, ANN));
+    const told = await send(card(ADMIN, ANN));
     await query(
       "update bot_log set created_at = now() - interval '10 minutes'",
     );
-    await send(press(MOD, buttonId(told, "give")));
+    await send(press(ADMIN, buttonId(told, "give")));
     const [row] = await query(
       "select created_at > now() - interval '1 minute' as is_new from bot_log",
     );
@@ -397,7 +403,7 @@ describe("gifts", NEEDS_DATABASE, () => {
   });
 
   test("the same request only counts once", async () => {
-    const it = boxes(MOD, ANN, 2);
+    const it = boxes(ADMIN, ANN, 2);
     await Promise.all([send(it), send(it), send(it)]);
     assert.equal(await count("gift"), 1);
     assert.equal(await count("bot_log"), 1);
@@ -405,20 +411,20 @@ describe("gifts", NEEDS_DATABASE, () => {
   });
 
   test("a card is shown first, and then given once", async () => {
-    const told = await send(card(MOD, ANN));
+    const told = await send(card(ADMIN, ANN));
     assert.match(told, /Rei \\\\\*40\\\\\*/);
     assert.match(told, /Someone else with that name/);
     assert.doesNotMatch(told, /41/); // Without a picture, there's no card.
     assert.equal(await count("loot_character"), 0);
 
-    const other = await send(press(MOD, buttonId(told, "pick"), ["42"]));
+    const other = await send(press(ADMIN, buttonId(told, "pick"), ["42"]));
     const id = buttonId(other, "give");
     assert.match(id, /:42$/);
-    const give = press(MOD, id);
+    const give = press(ADMIN, id);
     assert.deepEqual(answer(give, options).body, { type: 6 });
     calls = [];
-    await Promise.all([send(give), send(press(MOD, id))]);
-    await send(press(MOD, id));
+    await Promise.all([send(give), send(press(ADMIN, id))]);
+    await send(press(ADMIN, id));
     assert.deepEqual(
       await query(
         "select user_id, slot, character_id, rarity, trade, is_picked from loot_character",
@@ -442,31 +448,31 @@ describe("gifts", NEEDS_DATABASE, () => {
   });
 
   test("nobody else's card, no old one, and no made-up character", async () => {
-    const id = buttonId(await send(card(MOD, ANN)), "give");
-    assert.match(await send(press(MOD2, id)), /too long/);
+    const id = buttonId(await send(card(ADMIN, ANN)), "give");
+    assert.match(await send(press(ADMIN2, id)), /too long/);
     assert.match(
-      await send(press(MOD, id.replace(/\d+$/, "41"))),
+      await send(press(ADMIN, id.replace(/\d+$/, "41"))),
       /doesn't have that character/,
     );
     await query(
       "update bot_log set created_at = now() - interval '16 minutes'",
     );
-    assert.match(await send(press(MOD, id)), /too long/);
-    assert.match(await send(press(MOD, "gift:give:1")), /too long/);
-    assert.match(await send(press(MOD, "gift:cancel")), /nothing was given/);
+    assert.match(await send(press(ADMIN, id)), /too long/);
+    assert.match(await send(press(ADMIN, "gift:give:1")), /too long/);
+    assert.match(await send(press(ADMIN, "gift:cancel")), /nothing was given/);
     assert.equal(await count("loot_character"), 0);
   });
 
-  test("a moderator who's one no more can't give what they looked up", async () => {
-    const id = buttonId(await send(card(MOD, ANN)), "give");
-    await query("delete from moderator where user_id = 'u11'");
-    assert.match(await send(press(MOD, id)), /Only Anistub's moderators/);
-    assert.deepEqual(await results(), ["not_moderator"]);
+  test("an admin who's one no more can't give what they looked up", async () => {
+    const id = buttonId(await send(card(ADMIN, ANN)), "give");
+    await query("update moderator set is_admin = false where user_id = 'u11'");
+    assert.match(await send(press(ADMIN, id)), /Only Anistub's admins/);
+    assert.deepEqual(await results(), ["not_admin"]);
     assert.equal(await count("loot_character"), 0);
   });
 
   test("a name that nobody has says so", async () => {
-    const it = command(MOD, "card", {
+    const it = command(ADMIN, "card", {
       person: ANN,
       character: "zzqq",
       rarity: "balcony",
@@ -475,7 +481,7 @@ describe("gifts", NEEDS_DATABASE, () => {
   });
 
   test("a gift box opens once, and leaves the daily box and streak alone", async () => {
-    await send(boxes(MOD, ANN, 2));
+    await send(boxes(ADMIN, ANN, 2));
     const next = (await lootData.getNextGiftBox("u21"))!;
     assert.deepEqual([next.box, next.amount], [1, 2]);
     const open = (box: number, user = "u21") =>
@@ -514,7 +520,7 @@ describe("gifts", NEEDS_DATABASE, () => {
   });
 
   test("gifts can be traded in, once the daily box is open", async () => {
-    await send(boxes(MOD, ANN));
+    await send(boxes(ADMIN, ANN));
     const { giftId } = (await lootData.getNextGiftBox("u21"))!;
     await lootData.openGiftBox("u21", DAY, giftId, 1);
     const cards = Array.from({ length: 10 }, (_, slot) => ({ day: DAY, slot }));
@@ -533,7 +539,7 @@ describe("gifts", NEEDS_DATABASE, () => {
     await query(
       "insert into profile (user_id, handle, name) values ('u21', 'ann', 'Ann')",
     );
-    await send(press(MOD, buttonId(await send(card(MOD, ANN)), "give")));
+    await send(press(ADMIN, buttonId(await send(card(ADMIN, ANN)), "give")));
     const { getProfileByHandle } = await import("./profile-data");
     const facts = async () => {
       const owner = (await getProfileByHandle("ann"))!;
@@ -552,37 +558,39 @@ describe("gifts", NEEDS_DATABASE, () => {
     assert.equal((await facts())?.headliners, 1);
   });
 
-  test("the log is for moderators, and has pages", async () => {
-    for (let i = 0; i < 6; i++) await send(boxes(MOD, ANN, 1, `n${i}`));
-    await send(boxes(MOD2, MOD2));
-    await send(card(MOD, ANN)); // Only looked at.
+  test("the log is for admins, and has pages", async () => {
+    for (let i = 0; i < 6; i++) await send(boxes(ADMIN, ANN, 1, `n${i}`));
+    await send(boxes(ADMIN2, ADMIN2));
+    await send(card(ADMIN, ANN)); // Only looked at.
     const { giftId } = (await lootData.getNextGiftBox("u21"))!;
     await lootData.openGiftBox("u21", DAY, giftId, 1);
 
-    const told = await send(command(MOD2, "log", {}));
+    const told = await send(command(ADMIN2, "log", {}));
     assert.match(told, /tried to give <@12>.*Refused: it was for themselves/);
     assert.match(told, /<@11> gave <@21> \*\*1 gift box\*\*, 0 opened/);
     assert.match(told, /n5.*n4.*n3.*n2/);
     assert.doesNotMatch(told, /n1|Rei/);
-    const older = await send(press(MOD2, buttonId(told, "older")));
+    const older = await send(press(ADMIN2, buttonId(told, "older")));
     assert.match(older, /n1.*n0/);
     assert.match(older, /1 opened/);
     assert.doesNotMatch(older, /n2|gift:older/);
 
-    const about = await send(command(MOD2, "log", { person: ANN }));
+    const about = await send(command(ADMIN2, "log", { person: ANN }));
     assert.doesNotMatch(about, /themselves/);
     assert.match(buttonId(about, "older"), /:21$/);
 
-    assert.match(await send(command(ANN, "log", {})), /Only Anistub's/);
+    for (const who of [ANN, MOD]) {
+      assert.match(await send(command(who, "log", {})), /Only Anistub's/);
+    }
     assert.match(
       await send(press(ANN, buttonId(told, "older"))),
       /Only Anistub's/,
     );
-    assert.equal((await results()).at(-1), "not_moderator");
+    assert.equal((await results()).at(-1), "not_admin");
   });
 
   test("logs /post and /episodes before they run, also refused ones", async () => {
-    const stop = interaction(MOD, 2, {
+    const stop = interaction(ADMIN, 2, {
       name: "episodes",
       options: [{ name: "stop" }],
     });
@@ -602,7 +610,7 @@ describe("gifts", NEEDS_DATABASE, () => {
         {
           command: "episodes stop",
           result: "used",
-          actor_discord_id: MOD,
+          actor_discord_id: ADMIN,
           actor_user_id: "u11",
         },
         {
@@ -614,7 +622,7 @@ describe("gifts", NEEDS_DATABASE, () => {
       ],
     );
     assert.match(
-      await send(command(MOD, "log", {})),
+      await send(command(ADMIN, "log", {})),
       /tried `\/post rules`.*Refused: not allowed.*used `\/episodes stop`/,
     );
 
@@ -643,7 +651,7 @@ describe("gifts", NEEDS_DATABASE, () => {
     assert.equal(await count("bot_log"), 1);
     await query("delete from bot_log");
 
-    await send(boxes(MOD, ANN));
+    await send(boxes(ADMIN, ANN));
     await query(`delete from "user" where id in ('u11', 'u21')`);
     assert.equal(await count("gift"), 0);
     assert.deepEqual(
@@ -652,7 +660,7 @@ describe("gifts", NEEDS_DATABASE, () => {
       ),
       [
         {
-          actor_discord_id: MOD,
+          actor_discord_id: ADMIN,
           actor_user_id: null,
           receiver_discord_id: ANN,
           receiver_user_id: null,
@@ -669,7 +677,7 @@ describe("gifts", NEEDS_DATABASE, () => {
   });
 
   test("only our own server learns /gift", async () => {
-    await answer({ ...press(MOD, ""), type: 1 }, options).later!();
+    await answer({ ...press(ADMIN, ""), type: 1 }, options).later!();
     assert.deepEqual(
       calls.map(({ path }) => path),
       ["/applications/1/commands", "/applications/1/guilds/900/commands"],

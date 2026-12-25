@@ -369,7 +369,7 @@ async function ensureDay(tx: Transaction, userId: string, day: string) {
     .onConflictDoNothing();
 }
 
-/** Adds a card that a moderator picked: see lib/gift-data.ts. */
+/** Adds a card that an admin picked: see lib/gift-data.ts. */
 export async function addPickedCard(
   tx: Transaction,
   userId: string,

@@ -42,7 +42,7 @@ export async function getStaffRole(userId: string): Promise<StaffRole | null> {
   return row?.role ?? null;
 }
 
-/** Owners are moderators too. */
+/** Owners and admins are moderators too. */
 export const isModerator = async (userId: string): Promise<boolean> =>
   (await getStaffRole(userId)) !== null;
 
