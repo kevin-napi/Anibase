@@ -10,6 +10,7 @@ import {
   parseTop,
   rankOf,
   TOP_LISTS,
+  TOP_PAGE_SIZE,
   TOP_PAGES,
   topHref,
   type TopList,
@@ -149,7 +150,9 @@ function BoardFrame({ title, isLoading = false, children }: FrameProps) {
       aria-label={title}
       className="board mt-6 rounded-xl bg-town px-3 pt-4 pb-2 text-fg shadow-[0_5px_0_var(--color-line)] sm:px-6 sm:pt-5 sm:pb-4"
     >
-      <h2 className="min-h-9 pb-3 font-semibold text-sun">{title}</h2>
+      <div className="min-h-9 pb-3 font-semibold text-sun">
+        {title && <h2>{title}</h2>}
+      </div>
       {isLoading ? (
         <div role="status" className="h-[60rem] border-t border-line">
           <span className="sr-only">Loading the list</span>
@@ -182,12 +185,22 @@ function Row({ kind, media, rank, note, isEarly }: RowProps) {
   const { averageScore: score } = media;
   const length = mediaLength(kind, media);
   const unit = kind === "anime" ? "episodes" : "chapters";
+  const year = media.startDate?.year;
+  const facts = [
+    ...(media.format ? [{ text: humanize(media.format), isExtra: false }] : []),
+    ...(year ? [{ text: String(year), isExtra: false }] : []),
+    // Last, as phones have no room for it.
+    ...(length !== null && length > 1
+      ? [{ text: `${length} ${unit}`, isExtra: true }]
+      : []),
+  ];
   return (
-    <li className="group relative flex items-center gap-2.5 border-t border-line py-2.5 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 sm:gap-5">
-      {/* The list has the number already, for screen readers. */}
+    <li className="group relative flex items-center gap-2.5 border-t border-line py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 sm:gap-5">
+      <span className="sr-only">Number {rank}</span>
+      {/* The page with the 100 has room for three plates in every row. */}
       <Flaps
         text={String(rank).padStart(2, "0")}
-        className="text-sun sm:w-24"
+        className={`text-sun sm:w-24 ${rank > rankOf(TOP_PAGES - 1, TOP_PAGE_SIZE - 1) ? "min-w-14.5" : ""}`}
       />
       <span
         className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden rounded-sm bg-panel sm:w-12"
@@ -214,14 +227,12 @@ function Row({ kind, media, rank, note, isEarly }: RowProps) {
           </Link>
         </p>
         <p className="mt-0.5 text-sm text-muted">
-          {media.format && humanize(media.format)}
-          {length !== null && length > 1 && (
-            <span className="max-sm:hidden">
-              {" "}
-              · {length} {unit}
+          {facts.map(({ text, isExtra }, index) => (
+            <span key={text} className={isExtra ? "max-sm:hidden" : undefined}>
+              {index > 0 && " · "}
+              {text}
             </span>
-          )}
-          {media.startDate?.year && ` · ${media.startDate.year}`}
+          ))}
         </p>
         {note && <p className="text-sm text-muted md:hidden">{note}</p>}
       </div>
