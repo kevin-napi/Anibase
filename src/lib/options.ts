@@ -9,7 +9,7 @@ export type OptionGroup = { name?: string; options: Option[] };
 
 const plain = (text: string) =>
   text
-    .normalize("NFD")
+    .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")

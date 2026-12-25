@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
 import { matchOptions, type Option, type OptionGroup } from "@/lib/options";
 
 const ANY: Option = { value: "", label: "Any" };
@@ -33,22 +40,38 @@ export function FilterSelect({
   const [chosen, setChosen] = useState(value);
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const [active, setActive] = useState(0);
+  // By value, as the options can change while the list is open.
+  const [active, setActive] = useState(value);
 
   const all = required ? groups : [{ options: [ANY] }, ...groups];
   const everything = all.flatMap(({ options }) => options);
   // Best matches first while typing, so without their groups.
+  const matches = (text: string) =>
+    matchOptions(
+      [...groups.flatMap(({ options }) => options), ...(required ? [] : [ANY])],
+      text,
+    );
   const shown: OptionGroup[] =
-    open && typed.trim() ? [{ options: matchOptions(everything, typed) }] : all;
+    open && typed.trim() ? [{ options: matches(typed) }] : all;
   const options = shown.flatMap((group) => group.options);
   const current = everything.find((it) => it.value === chosen) ?? everything[0];
+  const activeIndex = options.findIndex((it) => it.value === active);
   // What's highlighted counts, so that "Search" also works with the list open.
-  const pending = (open && options[active]) || current;
+  const pending = (open && options[activeIndex]) || current;
 
-  function show(text = "") {
+  function show(text = "", highlighted = current) {
     setOpen(true);
     setTyped(text);
-    setActive(text.trim() ? 0 : everything.indexOf(current));
+    setActive((text.trim() ? matches(text)[0] : highlighted)?.value ?? "");
+  }
+
+  function onChange(event: ChangeEvent<HTMLInputElement>) {
+    const text = event.target.value;
+    if (open) return show(text);
+    // Only what's new, and not the option that was there. Emptying the field
+    // clears the filter.
+    const { data } = event.nativeEvent as InputEvent;
+    show(data ?? text, everything[0]);
   }
 
   function choose(option: Option) {
@@ -59,13 +82,15 @@ export function FilterSelect({
 
   function onKeyDown(event: KeyboardEvent) {
     // While someone is still composing a character, the keys are for that.
-    if (event.nativeEvent.isComposing) return;
+    // Safari only says so with its key code.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) {
       event.preventDefault();
       if (!open) show();
       else if (options.length > 0) {
-        setActive((active + step + options.length) % options.length);
+        const next = (activeIndex + step + options.length) % options.length;
+        setActive(options[next].value);
       }
     } else if (open && event.key === "Enter") {
       event.preventDefault();
@@ -86,6 +111,12 @@ export function FilterSelect({
     if (at.top < box.top) list.scrollTop -= box.top - at.top;
     else if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
   }, [open, active, typed]);
+
+  // What someone typed before the page was ready went nowhere.
+  useEffect(() => {
+    const input = inputRef.current;
+    if (input) input.value = input.defaultValue;
+  }, []);
 
   // Typing again right after choosing should replace the old one.
   useEffect(() => {
@@ -125,7 +156,7 @@ export function FilterSelect({
           aria-controls={open ? `${id}-list` : undefined}
           aria-autocomplete="list"
           aria-activedescendant={
-            open && options[active] ? `${id}-${active}` : undefined
+            open && activeIndex >= 0 ? `${id}-${activeIndex}` : undefined
           }
           autoComplete="off"
           autoCorrect="off"
@@ -134,8 +165,12 @@ export function FilterSelect({
           maxLength={50}
           value={open ? typed : current.label}
           placeholder={current.label}
-          onChange={(event) => show(event.target.value)}
-          onClick={() => !open && show()}
+          onChange={onChange}
+          onFocus={(event) => event.target.select()}
+          onClick={() => {
+            if (!open) show();
+            else if (!typed) choose(current);
+          }}
           onKeyDown={onKeyDown}
           onBlur={() => open && choose(pending)}
           className="block w-full text-ellipsis rounded-md border border-line bg-panel py-2 pr-8 pl-3 text-base text-fg placeholder:text-muted"
@@ -168,13 +203,14 @@ export function FilterSelect({
                   key={option.value}
                   id={`${id}-${before + i}`}
                   role="option"
-                  aria-selected={before + i === active}
+                  aria-selected={before + i === activeIndex}
                   onClick={() => {
-                    choose(option);
-                    // Puts a phone's keyboard away.
+                    // Puts a phone's keyboard away. Before choosing, as leaving
+                    // the field chooses what's highlighted.
                     if (matchMedia("(pointer: coarse)").matches) {
                       inputRef.current?.blur();
                     }
+                    choose(option);
                   }}
                   className="cursor-pointer rounded px-2 py-1.5 wrap-anywhere hover:bg-line aria-selected:bg-accent aria-selected:text-ink"
                 >

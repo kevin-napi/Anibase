@@ -20,6 +20,8 @@ test("typing narrows the options, best first", () => {
   assert.deepEqual(find("SCIFI"), ["Sci-Fi"]);
   assert.deepEqual(find("sci fi"), ["Sci-Fi"]);
   assert.deepEqual(find("cafe"), ["Café"]);
+  // Full-width, as Japanese keyboards type.
+  assert.deepEqual(find("ｄｒａｍａ"), ["Drama", "Melodrama"]);
   assert.deepEqual(
     find("  "),
     options.map((it) => it.label),
