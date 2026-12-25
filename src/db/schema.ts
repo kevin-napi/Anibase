@@ -296,7 +296,10 @@ export const reviewReport = pgTable(
   ],
 );
 
-/** People who can act on reports. Rows are only ever changed by hand. */
+/**
+ * People who can act on reports. Owners give the other roles at
+ * /moderation/staff, and are only ever made by hand.
+ */
 export const moderator = pgTable("moderator", {
   userId: text("user_id")
     .primaryKey()

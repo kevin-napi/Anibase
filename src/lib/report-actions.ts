@@ -2,8 +2,9 @@
 
 import { refresh } from "next/cache";
 import { getCurrentUser } from "./auth";
+import { refuseOwnCase } from "./ban-data";
 import { isRowId } from "./forum";
-import { forgetKeptPost } from "./kept-data";
+import { forgetKeptPost, getKeptPost } from "./kept-data";
 import { isMediaId } from "./list";
 import { decide, DECISIONS, isModerator, type Decision } from "./report-data";
 
@@ -24,6 +25,8 @@ export async function decideOnReview(
     ) {
       return { error: "That didn't work. Reload the page and try again." };
     }
+    const refusal = await refuseOwnCase(user.id, userId);
+    if (refusal) return { error: refusal };
     await decide(userId, mediaId, decision);
     refresh();
     return {};
@@ -43,6 +46,11 @@ export async function finishKeptPost(id: number): Promise<{ error?: string }> {
     if (!isRowId(id)) {
       return { error: "That didn't work. Reload the page and try again." };
     }
+    const refusal = await refuseOwnCase(
+      user.id,
+      (await getKeptPost(id))?.userId,
+    );
+    if (refusal) return { error: refusal };
     await forgetKeptPost(id);
     refresh();
     return {};

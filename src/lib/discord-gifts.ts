@@ -41,6 +41,7 @@ export type Gifts = {
       | "findCharacters"
       | "getGiftLog"
       | "logCommand"
+      | "isMuted"
     >
   >;
 };

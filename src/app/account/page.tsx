@@ -195,7 +195,7 @@ async function Account({
           log of gifts and bot commands from our Discord server keeps Discord
           IDs for a year. It can&apos;t be undone.
           {ban &&
-            " Until your ban ends, we keep a scrambled code of your logins, so that a new account is banned too."}
+            ` Until your ${ban.isMute ? "mute" : "ban"} ends, we keep a scrambled code of your logins, so that a new account is ${ban.isMute ? "muted" : "banned"} too.`}
         </p>
         <LeaveForm action={deleteAccount} className="mt-4">
           <button className="rounded-md bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-600">

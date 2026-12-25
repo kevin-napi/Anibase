@@ -381,9 +381,19 @@ export function answer(
     ...reply(note(why)),
     ...(gifts?.server === guild && { later: () => log("not_allowed") }),
   });
-  /** Nothing happens unless it could be written down first. */
+  /**
+   * Nothing happens unless it could be written down first. In our own server,
+   * whoever is muted on the site can't have her post instead.
+   */
   const run = (work: Work) =>
     replyLater(interaction, api, async () => {
+      if (gifts?.server === guild) {
+        const { isMuted } = await gifts.load();
+        if (await isMuted(member.user.id)) {
+          await log("not_allowed");
+          return "You can't use that while you're muted or banned on Anistub.";
+        }
+      }
       await log("used");
       return work();
     });

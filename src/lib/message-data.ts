@@ -30,7 +30,7 @@ import {
   profile,
   user,
 } from "@/db/schema";
-import { banMessage, type Ban } from "./ban";
+import { banMessage, type Ban, type CurrentBan } from "./ban";
 import { banLeaver, getBan, getEveryLogin, getLoginsBan } from "./ban-data";
 import { NO_PROFILE } from "./forum";
 import {
@@ -644,8 +644,24 @@ async function getWriterLogins(id: number): Promise<string[] | null> {
   return row?.logins ?? null;
 }
 
+/** Who wrote a message, or a kept one. Null if they're gone. */
+export async function getMessageWriter(id: number): Promise<string | null> {
+  const db = requireDb();
+  const [[sent], [kept]] = await Promise.all([
+    db
+      .select({ userId: message.userId })
+      .from(message)
+      .where(eq(message.id, id)),
+    db
+      .select({ userId: keptMessage.userId })
+      .from(keptMessage)
+      .where(eq(keptMessage.messageId, id)),
+  ]);
+  return sent?.userId ?? kept?.userId ?? null;
+}
+
 /** The ban on whoever wrote a kept message and deleted their account. */
-export async function getWriterBan(id: number): Promise<Ban | null> {
+export async function getWriterBan(id: number): Promise<CurrentBan | null> {
   return getLoginsBan((await getWriterLogins(id)) ?? []);
 }
 

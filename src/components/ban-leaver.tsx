@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { banLength, type Ban, type BanLength } from "@/lib/ban";
+import { banLength, banName, type BanLength, type CurrentBan } from "@/lib/ban";
 import { BanForm } from "./ban-form";
 
 type Props = {
   name: string | null;
-  current: Ban | null;
+  current: CurrentBan | null;
   ban: (length: BanLength, reason: string) => Promise<{ error?: string }>;
 };
 
@@ -26,14 +26,16 @@ export function BanLeaver({ name, current, ban }: Props) {
       </p>
       {current && (
         <p className="mb-8 wrap-anywhere">
-          <span className="font-semibold">Banned {banLength(current)}.</span>{" "}
+          <span className="font-semibold">
+            {banName(current)} {banLength(current)}.
+          </span>{" "}
           {current.reason}
         </p>
       )}
       <BanForm
         key={String(current?.until)}
         ban={ban}
-        isBanned={current !== null}
+        isBanned={current !== null && !current.isMute}
       />
     </>
   );

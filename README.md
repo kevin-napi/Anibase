@@ -123,8 +123,9 @@ Admins can give boxes and cards in our own Discord server, with `/gift boxes`,
 site is hosted, and Shasho adds the command there within minutes. Without it, there
 are no gifts and no log.
 
-- **Who:** admins and owners, not other moderators. The `moderator` table decides
-  that, not Discord, so they need their Discord account connected on Anistub.
+- **Who:** admins and owners, not other moderators, and nobody while they're muted.
+  The `moderator` table decides that, not Discord, so they need their Discord
+  account connected on Anistub.
   Discord only shows the command to people who can manage the server; Server Settings,
   Integrations can show it to a role too.
 - **Limits:** 10 boxes and 5 cards a day for each admin, and nothing for
@@ -267,12 +268,24 @@ of their own, 30 MB for each writer (see `src/lib/kept-data.ts`).
 
 Moderators settle reported reviews, posts and messages at `/moderation`, can pin
 and close forum topics, and can ban people from posting for a while or for good.
-To make someone one, add their user id to the `moderator` table of that database.
-With `is_admin` they're an admin, who can also give gifts (see "Gifts"). With
-`is_owner` they're an owner, who can give them without limits, also to themselves.
-Each has a badge of their own, and otherwise they can all do the same things. Nobody
-in the table can be banned. One person can send 20 reports a day (`REPORTS_PER_DAY`
-in `src/lib/review.ts`).
+One person can send 20 reports a day (`REPORTS_PER_DAY` in `src/lib/review.ts`).
+
+There are three roles, each with a badge of its own. The rules are in
+`src/lib/staff.ts`, `src/lib/staff-data.ts` and `src/lib/ban-data.ts`.
+
+- **Moderators** can do all of the above.
+- **Admins** can also give gifts (see "Gifts") and mute staff.
+- **Owners** can also give gifts without limits, even to themselves, and choose the
+  moderators and admins at `/moderation/staff`. To make someone an owner, add their
+  user id to the `moderator` table of that database, with `is_owner`.
+
+Nobody can ban staff. Owners and admins can mute admins and moderators for an hour,
+a day or a week, but never an owner or themselves. A mute does what a ban does, and
+is a row in `ban` with `is_mute`. Muted staff keep their moderation tools, but can't
+decide on what they wrote themselves, give gifts, or use `/post` and `/episodes` in
+our own Discord server. Only owners and admins who aren't muted can lift the mute of
+someone on the team. It goes on if they lose their role, and then any moderator can
+lift it.
 
 Bans outlast deleted accounts by keeping a code of the logins made with
 `BETTER_AUTH_SECRET`, so changing that secret lets people who delete their

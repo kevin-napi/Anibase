@@ -3,7 +3,8 @@ import { and, desc, eq, gte, lt, notInArray, or, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db";
 import { account, botLog, gift, moderator } from "@/db/schema";
 import { getCharactersByIds, searchCharacters } from "./anilist";
-import { getBan } from "./ban-data";
+import type { CurrentBan } from "./ban";
+import { getBan, getLoginBan } from "./ban-data";
 import {
   CARD_MINUTES,
   DAILY_LIMITS,
@@ -56,9 +57,31 @@ async function getRole(
   return row?.role ?? null;
 }
 
-async function isBanned(discordId: string): Promise<boolean> {
+/** Also finds the ban of someone who took their Discord login off. */
+async function findBan(discordId: string): Promise<CurrentBan | null> {
   const userId = await findUserId(requireDb(), discordId);
-  return userId !== null && (await getBan(userId)) !== null;
+  return (
+    (userId && (await getBan(userId))) ||
+    (await getLoginBan("discord", discordId))
+  );
+}
+
+/** Whether someone is muted or banned on the site. */
+export const isMuted = async (discordId: string): Promise<boolean> =>
+  (await findBan(discordId)) !== null;
+
+type GiftBans = { isGiverMuted: boolean; ofReceiver: CurrentBan | null };
+
+/** Looked up before judge, which holds on to its place in line meanwhile. */
+async function findGiftBans(
+  { discordId }: Caller,
+  receiver: string,
+): Promise<GiftBans> {
+  const [isGiverMuted, ofReceiver] = await Promise.all([
+    isMuted(discordId),
+    findBan(receiver),
+  ]);
+  return { isGiverMuted, ofReceiver };
 }
 
 /** How many of these someone gave since midnight UTC. */
@@ -91,7 +114,7 @@ async function judge(
   receiver: string,
   kind: GiftKind,
   amount: number,
-  isReceiverBanned: boolean,
+  { isGiverMuted, ofReceiver }: GiftBans,
 ): Promise<Verdict> {
   const actorId = await findUserId(tx, caller);
   // So that two at once can't both use what's left for today.
@@ -107,9 +130,11 @@ async function judge(
     left,
   });
   if (!actorId || !canGive(role)) return verdict("not_admin");
+  // A gift comes with a note, so it would be a way to write to people.
+  if (isGiverMuted) return verdict("giver_muted");
   if (!receiverId) return verdict("no_account");
   if (receiverId === actorId && role !== "owner") return verdict("self");
-  if (isReceiverBanned) return verdict("banned");
+  if (ofReceiver) return verdict(ofReceiver.isMute ? "muted" : "banned");
   if (role === "owner") return verdict(null);
   const given = await countGiven(tx, actorId, kind);
   const left = Math.max(0, DAILY_LIMITS[kind] - given);
@@ -143,7 +168,7 @@ export async function giveBoxes(
   caller: Caller,
   { receiver, amount, note }: BoxesGift,
 ): Promise<{ result: "given" } | Refused | Repeat> {
-  const isReceiverBanned = await isBanned(receiver);
+  const bans = await findGiftBans(caller, receiver);
   return requireDb().transaction(async (tx) => {
     const { actorId, receiverId, refusal, left } = await judge(
       tx,
@@ -151,7 +176,7 @@ export async function giveBoxes(
       receiver,
       "boxes",
       amount,
-      isReceiverBanned,
+      bans,
     );
     const logId = await log(tx, caller, {
       command: "gift boxes",
@@ -178,7 +203,7 @@ export async function askCard(
   caller: Caller,
   { receiver, character, rarity, note }: CardGift,
 ): Promise<{ result: "asked"; logId: number } | Refused | Repeat> {
-  const isReceiverBanned = await isBanned(receiver);
+  const bans = await findGiftBans(caller, receiver);
   return requireDb().transaction(async (tx) => {
     const { actorId, receiverId, refusal, left } = await judge(
       tx,
@@ -186,7 +211,7 @@ export async function askCard(
       receiver,
       "card",
       1,
-      isReceiverBanned,
+      bans,
     );
     const logId = await log(tx, caller, {
       command: "gift card",
@@ -247,7 +272,7 @@ export async function giveCard(
   characterId: number,
 ): Promise<CardResult> {
   const asked = await getAskedCard(caller, logId);
-  const [character, isReceiverBanned] = asked
+  const [character, bans] = asked
     ? await Promise.all([
         getCharactersByIds([characterId]).then(
           (all) => all.get(characterId),
@@ -256,9 +281,9 @@ export async function giveCard(
             return undefined;
           },
         ),
-        isBanned(asked.receiver),
+        findGiftBans(caller, asked.receiver),
       ])
-    : [undefined, false];
+    : [];
   if (asked && !character) return { result: "unknown_character" };
   return requireDb().transaction(async (tx) => {
     const [row] = await tx
@@ -268,7 +293,8 @@ export async function giveCard(
       .for("update");
     if (!row) return { result: "expired" };
     if (row.result !== "asked") return { result: "repeat" };
-    if (!row.isFresh || !asked || !character) return { result: "expired" };
+    if (!row.isFresh || !asked || !character || !bans)
+      return { result: "expired" };
 
     const { receiver, rarity } = asked;
     const { actorId, receiverId, refusal, left } = await judge(
@@ -277,7 +303,7 @@ export async function giveCard(
       receiver,
       "card",
       1,
-      isReceiverBanned,
+      bans,
     );
     await tx
       .update(botLog)

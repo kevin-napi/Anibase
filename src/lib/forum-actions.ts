@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { getCurrentUser, type CurrentUser } from "./auth";
 import { banMessage } from "./ban";
-import { getBan } from "./ban-data";
+import { getBan, refuseOwnCase } from "./ban-data";
 import { isScore } from "./episodes";
 import {
   areRowIds,
@@ -22,6 +22,8 @@ import {
   decidePost,
   deletePost,
   findPost,
+  getPostWriter,
+  getTopicStarter,
   insertReply,
   insertTopic,
   PostError,
@@ -250,6 +252,8 @@ export async function decideOnPost(
   return run(async (user) => {
     if (!(await isModerator(user.id))) return NOT_MODERATOR;
     if (!isRowId(postId) || !DECISIONS.includes(decision)) return BAD_REQUEST;
+    const refusal = await refuseOwnCase(user.id, await getPostWriter(postId));
+    if (refusal) return { error: refusal };
     await decidePost(postId, decision);
   });
 }
@@ -269,6 +273,11 @@ export async function switchTopic(
   return run(async (user) => {
     if (!(await isModerator(user.id))) return NOT_MODERATOR;
     if (!isRowId(topicId)) return BAD_REQUEST;
+    const refusal = await refuseOwnCase(
+      user.id,
+      await getTopicStarter(topicId),
+    );
+    if (refusal) return { error: refusal };
     switch (action) {
       case "pin":
       case "unpin":

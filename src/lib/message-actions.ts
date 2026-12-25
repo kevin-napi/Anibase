@@ -2,9 +2,15 @@
 
 import { refresh } from "next/cache";
 import { getCurrentUser } from "./auth";
+import { refuseOwnCase } from "./ban-data";
 import { isRowId } from "./forum";
 import { PostError } from "./forum-data";
-import { decideMessage, insertMessage, reportMessage } from "./message-data";
+import {
+  decideMessage,
+  getMessageWriter,
+  insertMessage,
+  reportMessage,
+} from "./message-data";
 import { isUserId, parseMessage, type Message } from "./messages";
 import { isModerator } from "./report-data";
 import { isReportReason, type ReportReason } from "./review";
@@ -80,6 +86,11 @@ export async function decideOnMessage(
     if (!isRowId(messageId) || !DECISIONS.includes(decision)) {
       return BAD_REQUEST;
     }
+    const refusal = await refuseOwnCase(
+      user.id,
+      await getMessageWriter(messageId),
+    );
+    if (refusal) return { error: refusal };
     await decideMessage(messageId, decision);
     refresh();
     return {};
