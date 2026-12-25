@@ -519,7 +519,7 @@ const SORT_ORDERS: Record<SearchFilters["sort"], string> = {
 
 export type SearchResults = { results: MediaCard[]; hasNextPage: boolean };
 
-/** AniList takes this many ids to leave out, and nobody clicks on for longer. */
+/** With 50 of AniList's, it takes this many ids. Nobody clicks on for longer. */
 const MAX_OWN = 200;
 
 export async function searchMedia(
@@ -575,7 +575,11 @@ export async function searchMedia(
   const rest = { ...lowered, page: page - ourPages + 1 };
   const without = good.map(({ id }) => id);
   try {
-    const more = await cachedSearch(kind, rest, theme, { size, without });
+    const more = await cachedSearch(kind, rest, theme, {
+      size,
+      // AniList would read an empty list as a filter.
+      without: without.length > 0 ? without : undefined,
+    });
     return {
       results: [...onPage, ...more.results],
       hasNextPage: more.hasNextPage && page < lastPage(size),
@@ -684,7 +688,8 @@ async function cachedSearch(
       ...yearFilter(kind, year),
       format,
       status,
-      sort: SORT_ORDERS[sort],
+      // The id settles ties, so that nothing changes pages.
+      sort: [SORT_ORDERS[sort], "ID"],
     },
   );
   if (!data) throw new Error("AniList returned no results");

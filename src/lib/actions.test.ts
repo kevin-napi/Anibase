@@ -1325,6 +1325,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     });
     assert.deepEqual(await search(3), { ids: ids(134, 160), next: false });
     assert.equal((asked[1].without as number[]).length, 39 + 50);
+    assert.deepEqual([asked[1].tag, asked[1].perPage], [["Robot"], 36]);
     // The rest can fail by itself.
     isRestDown = true;
     assert.deepEqual(await search(3), { ids: ids(134, 150), next: false });
@@ -1458,13 +1459,19 @@ describe("server actions", NEEDS_DATABASE, () => {
       asked.map(({ sort, page, only, search }) => [sort, page, only, search]);
     await search({ sort: "score", genre: "Drama", page: 2 });
     assert.deepEqual(orders(), [
-      ["POPULARITY_DESC", 1, undefined, "cyber"],
-      ["SCORE_DESC", 2, [1, 3, 50], undefined],
+      [["POPULARITY_DESC", "ID"], 1, undefined, "cyber"],
+      [["SCORE_DESC", "ID"], 2, [1, 3, 50], undefined],
     ]);
     // Unless there are too many: the best could be any of them.
     pageInfo.hasNextPage = true;
     await search({ sort: "score", page: 2 });
-    assert.deepEqual(orders()[1], ["SCORE_DESC", 2, undefined, "cyber"]);
+    assert.deepEqual(orders()[1], [
+      ["SCORE_DESC", "ID"],
+      2,
+      undefined,
+      "cyber",
+    ]);
+    assert.ok(!("without" in asked[1]));
     pageInfo.hasNextPage = false;
 
     // With a theme, only its titles, and none that it would spoil.
