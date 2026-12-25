@@ -85,3 +85,12 @@ export function timeUntil(
   if (hours > 0) return `${hours}h ${minutes}m`;
   return `${minutes}m`;
 }
+
+/** "Sat, Dec 26", where the reader is unless a time zone is given. */
+export const shortDate = (date: Date, timeZone?: string): string =>
+  date.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone,
+  });

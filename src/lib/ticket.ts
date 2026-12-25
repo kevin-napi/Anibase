@@ -1,4 +1,4 @@
-import { humanize, timeUntil } from "./format.ts";
+import { humanize, shortDate } from "./format.ts";
 import type { MediaDetail, AnimePreview } from "./types";
 
 /** Three lines on a ticket's stub; the middle one is printed large. */
@@ -9,36 +9,9 @@ const monthName = (month: number, style: "long" | "short") =>
     Date.UTC(2000, month - 1),
   );
 
-/** Where the story comes from: "original story", "from a light novel". */
-export function sourceCredit(source: string | null): string | null {
-  switch (source) {
-    case null:
-    case "OTHER":
-      return null;
-    case "ORIGINAL":
-      return "original story";
-    case "ANIME":
-      return "from an anime";
-    case "LIVE_ACTION":
-      return "from a live-action story";
-    default:
-      return `from a ${humanize(source).toLowerCase()}`;
-  }
-}
-
-/** The next episode of a show that is on air. */
-export function airingStub(
-  { nextAiringEpisode: next, episodes }: AnimePreview,
-  now: number = Date.now(),
-): Stub {
-  if (!next) return { top: "Next episode", main: "TBA", bottom: "" };
-  const wait = timeUntil(next.airingAt, now);
-  return {
-    top: next.episode === episodes ? "Finale" : "Episode",
-    main: String(next.episode),
-    bottom: wait ? `in ${wait}` : "out now",
-  };
-}
+/** Where the story comes from: "Light novel", "Original". */
+export const sourceName = (source: string | null): string | null =>
+  source && source !== "OTHER" ? humanize(source) : null;
 
 /** The premiere of a show that hasn't started, as precisely as it's known. */
 export function premiereStub({
@@ -67,10 +40,35 @@ export function premiereStub({
   };
 }
 
-/** The next episode or, before the first one, the premiere. */
-export function seasonStub(anime: AnimePreview, now?: number): Stub {
-  if (anime.status === "NOT_YET_RELEASED") return premiereStub(anime);
-  return airingStub(anime, now);
+type NextDate = {
+  label: string;
+  /** In seconds if it's a moment, as its day depends on where someone is. */
+  day: string | number;
+};
+
+/** When a show's next episode airs or, before the first one, its premiere. */
+export function nextDate(
+  anime: AnimePreview,
+  now: number = Date.now(),
+): NextDate {
+  if (anime.status === "NOT_YET_RELEASED") {
+    const { year, month, day } = anime.startDate;
+    if (year && month && day) {
+      const date = new Date(Date.UTC(year, month - 1, day));
+      return { label: "Premieres", day: shortDate(date, "UTC") };
+    }
+    const { top, main, bottom } = premiereStub(anime);
+    // Only a month, only a season, or nothing.
+    if (main !== "TBA") return { label: top, day: `${main} ${bottom}` };
+    return { label: top, day: bottom || main };
+  }
+  const { nextAiringEpisode: next, episodes } = anime;
+  if (!next) return { label: "Next episode", day: "TBA" };
+  const isLast = next.episode === episodes;
+  return {
+    label: isLast ? `Finale, ep. ${next.episode}` : `Episode ${next.episode}`,
+    day: next.airingAt * 1000 > now ? next.airingAt : "Out now",
+  };
 }
 
 /** An anime page's stub: the premiere, or once it's out, the score. */

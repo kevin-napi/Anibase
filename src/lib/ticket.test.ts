@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { shortDate } from "./format.ts";
 import {
-  airingStub,
   communityStub,
   detailStub,
   favouritesStub,
+  nextDate,
   premiereStub,
-  seasonStub,
-  sourceCredit,
+  sourceName,
 } from "./ticket.ts";
 import type { MediaDetail, AnimePreview } from "./types";
 
@@ -21,32 +21,40 @@ const anime = (values: Partial<AnimePreview>) =>
     ...values,
   }) as AnimePreview;
 
-test("a season's anime show their premiere until they start", () => {
-  const show = {
-    nextAiringEpisode: { episode: 1, airingAt: 27 * 3600 },
-    startDate: { year: 2027, month: 1, day: 10 },
-  };
-  const stub = (status: string) => seasonStub(anime({ ...show, status }), 0);
-  assert.deepEqual(stub("NOT_YET_RELEASED"), {
-    top: "January",
-    main: "10",
-    bottom: "2027",
-  });
-  assert.equal(stub("RELEASING").bottom, "in 1d 3h");
+test("tickets show the premiere until a show starts", () => {
+  const day = (year: number | null, month: number | null, day: number | null) =>
+    Object.values(
+      nextDate(
+        anime({
+          status: "NOT_YET_RELEASED",
+          nextAiringEpisode: { episode: 1, airingAt: 27 * 3600 },
+          startDate: { year, month, day },
+        }),
+        0,
+      ),
+    );
+  assert.deepEqual(day(2027, 1, 9), ["Premieres", "Sat, Jan 9"]);
+  assert.deepEqual(day(2027, 1, null), ["Premieres", "Jan 2027"]);
+  assert.deepEqual(day(2027, null, null), ["Premieres", "Winter 2027"]);
+  const unknown = anime({ status: "NOT_YET_RELEASED", season: null });
+  assert.equal(nextDate(unknown).day, "TBA");
 });
 
-test("airing stubs show the next episode and countdown", () => {
+test("tickets show when the next episode airs", () => {
   const next = { episode: 5, airingAt: 27 * 3600 };
-  assert.deepEqual(airingStub(anime({ nextAiringEpisode: next }), 0), {
-    top: "Episode",
-    main: "5",
-    bottom: "in 1d 3h",
-  });
-  const last = { ...next, episode: 12 };
-  assert.equal(airingStub(anime({ nextAiringEpisode: last }), 0).top, "Finale");
-  const late = airingStub(anime({ nextAiringEpisode: next }), 28 * 3600_000);
-  assert.equal(late.bottom, "out now");
-  assert.equal(airingStub(anime({})).main, "TBA");
+  const date = (values: Partial<AnimePreview>, now = 0) =>
+    Object.values(nextDate(anime({ status: "RELEASING", ...values }), now));
+  const airs = { nextAiringEpisode: next };
+  assert.deepEqual(date(airs), ["Episode 5", next.airingAt]);
+  assert.deepEqual(date(airs, 28 * 3600_000), ["Episode 5", "Out now"]);
+  assert.equal(date({ ...airs, episodes: 5 })[0], "Finale, ep. 5");
+  assert.deepEqual(date({}), ["Next episode", "TBA"]);
+});
+
+test("short dates follow the time zone", () => {
+  const date = new Date("2026-12-26T02:00:00Z");
+  assert.equal(shortDate(date, "UTC"), "Sat, Dec 26");
+  assert.equal(shortDate(date, "America/New_York"), "Fri, Dec 25");
 });
 
 test("premiere stubs are as precise as the known date", () => {
@@ -60,11 +68,10 @@ test("premiere stubs are as precise as the known date", () => {
   assert.deepEqual(stub(2027, null, null), ["Premieres", "TBA", "Winter 2027"]);
 });
 
-test("source credits read naturally and skip unknown sources", () => {
-  assert.equal(sourceCredit("LIGHT_NOVEL"), "from a light novel");
-  assert.equal(sourceCredit("ORIGINAL"), "original story");
-  assert.equal(sourceCredit("OTHER"), null);
-  assert.equal(sourceCredit(null), null);
+test("source names skip unknown sources", () => {
+  assert.equal(sourceName("LIGHT_NOVEL"), "Light novel");
+  assert.equal(sourceName("OTHER"), null);
+  assert.equal(sourceName(null), null);
 });
 
 test("an anime page's stub fits where the show is in its run", () => {

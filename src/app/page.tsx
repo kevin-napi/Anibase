@@ -19,12 +19,14 @@ import {
   scoreSummary,
 } from "@/lib/format";
 import { searchHref } from "@/lib/search";
-import { premiereStub, seasonStub } from "@/lib/ticket";
 import { smallCover } from "@/lib/image-sizes";
 import type { AnimeSummary } from "@/lib/types";
 import { loadWelcome } from "@/lib/welcome-data";
 
-const TICKET_GRID = "grid grid-cols-1 gap-6 lg:grid-cols-2";
+const TICKET_GRID = "grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3";
+
+const seasonName = ({ season, year }: ReturnType<typeof currentSeason>) =>
+  `${humanize(season)} ${year}`;
 
 export default function HomePage() {
   return (
@@ -49,6 +51,8 @@ async function Home() {
   }
   const [featured, ...others] = data.trending;
   const current = currentSeason(now);
+  const next = nextSeason(current);
+  const { popular } = data;
 
   return (
     <>
@@ -77,7 +81,8 @@ async function Home() {
               <AnimeTicket
                 key={anime.id}
                 anime={anime}
-                stub={seasonStub(anime)}
+                rank={popular.season.indexOf(anime.id) + 1}
+                season={seasonName(current)}
               />
             ))}
           </div>
@@ -99,7 +104,7 @@ async function Home() {
         </Section>
         <Section
           title="Coming next season"
-          href={searchHref(nextSeason(current))}
+          href={searchHref(next)}
           isEmpty={!data.upcoming.length}
         >
           <div className={TICKET_GRID}>
@@ -107,7 +112,8 @@ async function Home() {
               <AnimeTicket
                 key={anime.id}
                 anime={anime}
-                stub={premiereStub(anime)}
+                rank={popular.upcoming.indexOf(anime.id) + 1}
+                season={seasonName(next)}
               />
             ))}
           </div>
@@ -223,7 +229,7 @@ function Seasons({ current }: { current: AnimeSeason }) {
             href={searchHref(season)}
             className={`rounded-full px-4 py-1.5 text-sm font-semibold hover:bg-fg hover:text-page ${isCurrent ? "bg-accent text-ink" : "bg-panel"}`}
           >
-            {humanize(season.season)} {season.year}
+            {seasonName(season)}
           </Link>
         );
       })}

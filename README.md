@@ -63,6 +63,7 @@ Ideas for later, in no order:
   profiles, similarity, and the daily box
 - A private contact address on the privacy page (`src/app/privacy/page.tsx`),
   which only points to the public feedback board for now
+- A filter for themes on the search pages, next to the one for genres
 - Posts from X shown on the site
 - Shasho on the site too, as a bot that sends new users a welcome message
 
