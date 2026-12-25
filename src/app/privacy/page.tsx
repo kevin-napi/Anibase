@@ -319,7 +319,7 @@ export default function PrivacyPage() {
           around and keep their list, but not post, vote, rate episodes, review,
           report, send messages, add friends or change their profile. Owners and
           admins can mute others who help run Anistub, for a week at most, which
-          does the same. Whoever is banned or muted can't give gifts on Discord
+          does the same. Whoever is banned or muted can&apos;t give gifts on Discord
           or have Shasho post on our server either. We can also change the site,
           or stop running it.
         </p>
