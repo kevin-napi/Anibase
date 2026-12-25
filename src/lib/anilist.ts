@@ -784,22 +784,24 @@ export async function getTheme(
   /** How well it has to fit, in percent. */
   fit: number,
   page: number,
+  /** Part of a title. In lower case, so that casings share what's cached. */
+  q?: string,
 ): Promise<{ results: MediaCard[]; hasNextPage: boolean }> {
   "use cache: remote";
   cacheLife("hours");
 
   type Media = MediaCard & Pick<MediaDetail, "tags">;
   const data = await query<{ Page: PageInfo & { media: Media[] } }>(
-    `query ($type: MediaType, $tag: [String], $fit: Int, $page: Int) {
+    `query ($type: MediaType, $tag: [String], $fit: Int, $page: Int, $search: String) {
       Page(page: $page, perPage: ${THEME_PAGE}) {
         pageInfo { hasNextPage }
-        media(type: $type, isAdult: false, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
+        media(type: $type, isAdult: false, search: $search, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
           ${CARD_FIELDS}
           tags { name isMediaSpoiler }
         }
       }
     }`,
-    { type: kind.toUpperCase(), tag: [tag], fit, page },
+    { type: kind.toUpperCase(), tag: [tag], fit, page, search: q },
   );
   if (!data) throw new Error("AniList returned no results");
   return {

@@ -57,6 +57,10 @@ test("tags lead to their theme, if there is one", () => {
   assert.equal(tagSlug("4-koma"), "4-koma");
   assert.equal(themeHref("manga", "cooking"), "/manga/themes/cooking");
   assert.equal(themeHref("anime", "work", 2), "/anime/themes/work?page=2");
+  assert.equal(
+    themeHref("anime", "work", 2, "K-ON! & co"),
+    "/anime/themes/work?q=K-ON%21+%26+co&page=2",
+  );
 });
 
 test("other tags have a page, but not those that give a story away", () => {

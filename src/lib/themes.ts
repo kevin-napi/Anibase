@@ -263,8 +263,13 @@ export const MIN_FIT = 75;
 export const MIN_TAG_FIT = 60;
 
 export const themesHref = (kind: MediaKind) => `/${kind}/themes`;
-export const themeHref = (kind: MediaKind, slug: string, page = 1) =>
-  `/${kind}/themes/${slug}${page > 1 ? `?page=${page}` : ""}`;
+export function themeHref(kind: MediaKind, slug: string, page = 1, q = "") {
+  const params = new URLSearchParams({
+    ...(q && { q }),
+    ...(page > 1 && { page: String(page) }),
+  });
+  return `/${kind}/themes/${slug}${params.size > 0 ? `?${params}` : ""}`;
+}
 
 export type ThemeStop = {
   theme: Theme;

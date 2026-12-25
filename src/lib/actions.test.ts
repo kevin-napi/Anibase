@@ -1255,6 +1255,12 @@ describe("server actions", NEEDS_DATABASE, () => {
     // Without one, AniList would read even a null as a filter.
     await anilist.searchMedia("anime", { sort: "popular", page: 1 });
     assert.ok(!("tag" in asked[1]) && !("fit" in asked[1]));
+    // The same on a theme's own page, with or without part of a title.
+    const page = await anilist.getTheme("anime", "Elf", 60, 1, "frieren");
+    assert.deepEqual(page.results, [{ id: 1 }]);
+    assert.deepEqual([asked[2].tag, asked[2].search], [["Elf"], "frieren"]);
+    await anilist.getTheme("anime", "Elf", 60, 1);
+    assert.ok(!("search" in asked[3]));
   });
 
   test("too many friend requests get an explanation", async () => {

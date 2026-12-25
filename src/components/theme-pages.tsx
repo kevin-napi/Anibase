@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
@@ -6,6 +7,7 @@ import { Suspense } from "react";
 import { getOtherThemes, getTheme, MAX_THEME_PAGE } from "@/lib/anilist";
 import { browseHref } from "@/lib/browse";
 import { scoreSummary } from "@/lib/format";
+import { MAX_QUERY, parseQuery, searchHref } from "@/lib/search";
 import {
   findStop,
   MIN_FIT,
@@ -152,7 +154,9 @@ async function ThemeStation({ kind, params, searchParams }: ThemeProps) {
   }
   if (!found) notFound();
   const { theme, stop, fit } = found;
-  const page = parsePage((await searchParams).page);
+  const query = await searchParams;
+  const page = parsePage(query.page);
+  const q = parseQuery(query.q);
   return (
     <>
       {stop ? (
@@ -160,8 +164,30 @@ async function ThemeStation({ kind, params, searchParams }: ThemeProps) {
       ) : (
         <TagSign kind={kind} theme={theme} />
       )}
-      <Suspense key={page} fallback={<CardsSkeleton />}>
-        <Results kind={kind} theme={theme} fit={fit} page={page} />
+      <Form
+        // Starts over with what the address says, after going back or forward.
+        key={q}
+        action={themeHref(kind, theme.slug)}
+        role="search"
+        aria-label={`${theme.name} ${kind}`}
+        className="mt-6 flex gap-3"
+      >
+        <input
+          type="search"
+          name="q"
+          defaultValue={q}
+          maxLength={MAX_QUERY}
+          autoComplete="off"
+          aria-label={`Search ${theme.name} ${kind} by title`}
+          placeholder={`Search ${theme.name} ${kind}`}
+          className="min-w-0 flex-1 rounded-md border border-line bg-panel px-4 py-2.5 text-ellipsis placeholder:text-muted"
+        />
+        <button className="rounded-md bg-accent px-5 py-2.5 font-semibold text-ink hover:bg-fg hover:text-page">
+          Search
+        </button>
+      </Form>
+      <Suspense key={`${page} ${q}`} fallback={<CardsSkeleton />}>
+        <Results kind={kind} theme={theme} fit={fit} page={page} q={q} />
       </Suspense>
     </>
   );
@@ -241,13 +267,21 @@ type ResultsProps = {
   theme: Theme;
   fit: number;
   page: number;
+  /** Part of a title. Empty for everything with the theme. */
+  q: string;
 };
 
-async function Results({ kind, theme, fit, page }: ResultsProps) {
+async function Results({ kind, theme, fit, page, q }: ResultsProps) {
   await connection();
   let data: Awaited<ReturnType<typeof getTheme>>;
   try {
-    data = await getTheme(kind, theme.tag, fit, page);
+    data = await getTheme(
+      kind,
+      theme.tag,
+      fit,
+      page,
+      q.toLowerCase() || undefined,
+    );
   } catch (error) {
     unstable_rethrow(error);
     console.error(error);
@@ -273,17 +307,26 @@ async function Results({ kind, theme, fit, page }: ResultsProps) {
           ))}
         </div>
       ) : (
-        <p>
-          {page > 1 || hasNextPage
-            ? "There's nothing on this page."
-            : `There's no ${kind} with this theme yet.`}
+        <p className="wrap-anywhere">
+          {page > 1 || hasNextPage ? (
+            "There's nothing on this page."
+          ) : q ? (
+            <>
+              No {kind} here has “{q}” in its title.{" "}
+              <Link href={searchHref({ q }, kind)} className={LINK}>
+                Search all {kind} instead
+              </Link>
+            </>
+          ) : (
+            `There's no ${kind} with this theme yet.`
+          )}
         </p>
       )}
       <PageSign
         className="mt-10"
         page={page}
-        previous={page > 1 && themeHref(kind, theme.slug, page - 1)}
-        next={hasNextPage && themeHref(kind, theme.slug, page + 1)}
+        previous={page > 1 && themeHref(kind, theme.slug, page - 1, q)}
+        next={hasNextPage && themeHref(kind, theme.slug, page + 1, q)}
       />
     </section>
   );
