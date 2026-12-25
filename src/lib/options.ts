@@ -27,7 +27,10 @@ function rank(name: string, typed: string): number | null {
 }
 
 /** The options that fit what someone typed, best first. */
-export function matchOptions(options: Option[], text: string): Option[] {
+export function matchOptions<T extends Option>(
+  options: T[],
+  text: string,
+): T[] {
   const typed = plain(text);
   if (!typed) return text.trim() ? [] : options;
   return options

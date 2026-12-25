@@ -9,6 +9,7 @@ import {
   type MediaCard,
 } from "@/lib/browse";
 import type { MediaKind } from "@/lib/types";
+import { BrowseSearch } from "./browse-search";
 import { GenreTickets } from "./genre-tickets";
 import { MediaTrain } from "./media-train";
 import { Clouds } from "./scenery";
@@ -37,9 +38,12 @@ type Props = {
 export function BrowsePage({ kind, searchParams }: Props) {
   return (
     <>
-      <div className="relative isolate overflow-hidden bg-sky">
-        <Clouds />
-        <div className="mx-auto flex max-w-7xl items-start justify-between gap-4 px-4 pt-6 pb-20 sm:px-6 sm:pb-28 holiday:pt-10">
+      <div className="relative">
+        {/* Only the clouds are cut off: the search box opens over the tickets. */}
+        <div className="absolute inset-0 isolate overflow-hidden bg-sky">
+          <Clouds />
+        </div>
+        <div className="relative mx-auto grid max-w-7xl grid-cols-[1fr_auto] items-start gap-x-4 gap-y-5 px-4 pt-6 pb-20 sm:grid-rows-[auto_1fr] sm:px-6 sm:pb-28 holiday:pt-10">
           <div>
             <h1 className="font-display text-3xl leading-none font-extrabold sm:text-5xl">
               Browse {kind}
@@ -48,7 +52,13 @@ export function BrowsePage({ kind, searchParams }: Props) {
               Every genre is a ticket to somewhere else. Where to?
             </p>
           </div>
-          <SurpriseMachine kind={kind} />
+          {/* Phones have no room for it beside the machine. */}
+          <div className="max-sm:col-span-2 max-sm:row-start-2">
+            <BrowseSearch kind={kind} />
+          </div>
+          <div className="sm:col-start-2 sm:row-span-2 sm:row-start-1">
+            <SurpriseMachine kind={kind} />
+          </div>
         </div>
       </div>
       <div className="relative -mt-12 space-y-14 sm:-mt-16">
