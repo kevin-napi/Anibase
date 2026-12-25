@@ -1449,6 +1449,10 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.deepEqual(asked[0].tag, ["Robot"]);
     await search({ sort: "score" }, robot);
     assert.deepEqual([asked[0].tag, asked[1].only], [["Robot"], [2, 3]]);
+    pageInfo.hasNextPage = true;
+    assert.deepEqual(await search({ sort: "score" }, robot), [3]);
+    assert.deepEqual(asked[1].tag, ["Robot"]);
+    pageInfo.hasNextPage = false;
     popular[0].tags[0].isMediaSpoiler = false;
     found[1].tags[0].isMediaSpoiler = false;
     // Its list still loads when the popular ones have to wait.
@@ -1463,6 +1467,15 @@ describe("server actions", NEEDS_DATABASE, () => {
     lists = [];
     await anilist.warmUpSearch();
     assert.deepEqual(lists, ["page1", "page5"]);
+
+    // A title that both find shows once.
+    wait();
+    const [, theirs] = found;
+    found[1] = show(1, "Cyberpunk");
+    const both = await anilist.searchEverything("cyber", 6);
+    const shown = both.anime.items.map(({ id }) => id);
+    assert.deepEqual([shown, both.anime.hasMore], [[51, 1, 3, 2], false]);
+    found[1] = theirs;
 
     // Without a title, there's nothing for us to look through.
     lists = [];
