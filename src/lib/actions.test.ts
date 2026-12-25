@@ -1280,6 +1280,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     let isSearchDown = false;
     const asked: { page: number; search: string; without?: number[] }[] = [];
     mock.method(console, "error", () => {});
+    mock.method(console, "warn", () => {});
     mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
       const { query: text, variables } = JSON.parse(String(init.body));
       assert.match(text, /isAdult: false/);
@@ -1343,6 +1344,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       ...{ status: "FINISHED", season: "FALL", startDate: { year: 2019 } },
       title: { romaji: null, english, native: null },
       synonyms: ["Same"],
+      tags: [{ name: "Robot", isMediaSpoiler: false }],
       ...more,
     });
     const popular = [
@@ -1352,13 +1354,14 @@ describe("server actions", NEEDS_DATABASE, () => {
       show(4, "Other", { season: "WINTER" }),
     ];
     const found = [show(3, "Cyber City"), show(50, "The Cyber")];
+    const pageInfo = { hasNextPage: false };
     let isSearchDown = false;
     let asked: Record<string, unknown>[] = [];
-    let lists = 0;
+    let lists: string[] = [];
     mock.method(console, "error", () => {});
+    mock.method(console, "warn", () => {});
     mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
       const { query: text, variables } = JSON.parse(String(init.body));
-      const pageInfo = { hasNextPage: false };
       const none = { pageInfo, media: [] };
       if (/characters: Page/.test(text)) {
         const people = { characters: [], staff: [], studios: [], pageInfo };
@@ -1368,7 +1371,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       }
       const chunk = /\b(page\d+): Page/.exec(text)?.[1];
       if (chunk) {
-        lists++;
+        lists.push(chunk);
         // The second list only repeats a title.
         const pages = [...text.matchAll(/\b(page\d+): Page/g)].map(
           ([, name]) => [name, none],
@@ -1404,7 +1407,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.deepEqual(await search(), [1, 3, 2, 50]);
     assert.deepEqual([asked[0].search, asked[0].without], ["cyber", [1, 3, 2]]);
     // The third would leave too little for other searches.
-    assert.equal(lists, 2);
+    assert.deepEqual(lists, ["page1", "page5"]);
 
     // Ours fit the filters too. AniList filters its own.
     const ours = async (filters: object) => {
@@ -1417,38 +1420,54 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.deepEqual(await ours({ status: "RELEASING" }), [3]);
     assert.equal(await ours({ season: "WINTER" }), undefined);
 
+    // Manga have no season year.
+    wait();
+    asked = [];
+    const old = { q: "cyber", year: 2019, sort: "popular", page: 1 } as const;
+    await anilist.searchMedia("manga", old);
+    assert.deepEqual(asked[0].without, [1, 3, 2]);
+
     // In another order, AniList sorts all of them together.
-    await search({ sort: "score", genre: "Drama" });
-    assert.deepEqual(
-      asked.map(({ sort, only, without, search, perPage }) => ({
-        ...{ sort, only, without, search, perPage },
-      })),
-      [
-        {
-          ...{ sort: "POPULARITY_DESC", search: "cyber", perPage: 50 },
-          ...{ only: undefined, without: undefined },
-        },
-        {
-          ...{ sort: "SCORE_DESC", search: undefined, perPage: 24 },
-          ...{ only: [1, 3, 50], without: undefined },
-        },
-        {
-          ...{ sort: "SCORE_DESC", search: "cyber", perPage: 24 },
-          ...{ only: undefined, without: [1, 3, 50] },
-        },
-      ],
-    );
+    const orders = () =>
+      asked.map(({ sort, page, only, search }) => [sort, page, only, search]);
+    await search({ sort: "score", genre: "Drama", page: 2 });
+    assert.deepEqual(orders(), [
+      ["POPULARITY_DESC", 1, undefined, "cyber"],
+      ["SCORE_DESC", 2, [1, 3, 50], undefined],
+    ]);
+    // Unless there are too many: the best could be any of them.
+    pageInfo.hasNextPage = true;
+    await search({ sort: "score", page: 2 });
+    assert.deepEqual(orders()[1], ["SCORE_DESC", 2, undefined, "cyber"]);
+    pageInfo.hasNextPage = false;
+
+    // With a theme, only its titles, and none that it would spoil.
+    popular[0].tags[0].isMediaSpoiler = true;
+    found[1].tags[0].isMediaSpoiler = true;
+    const robot = { tag: "Robot", fit: 60 };
+    assert.deepEqual(await search({}, robot), [3, 2]);
+    assert.deepEqual(asked[0].tag, ["Robot"]);
+    await search({ sort: "score" }, robot);
+    assert.deepEqual([asked[0].tag, asked[1].only], [["Robot"], [2, 3]]);
+    popular[0].tags[0].isMediaSpoiler = false;
+    found[1].tags[0].isMediaSpoiler = false;
+    // Its list still loads when the popular ones have to wait.
+    wait();
+    await anilist.warmUpSearch(); // Leaves 22.
+    lists = [];
+    await anilist.searchTheme("anime", "Robot", 60, 1, "cyber");
+    assert.equal(lists.length, 1);
 
     // The timer job loads what there's room for.
     wait();
-    lists = 0;
+    lists = [];
     await anilist.warmUpSearch();
-    assert.equal(lists, 2);
+    assert.deepEqual(lists, ["page1", "page5"]);
 
     // Without a title, there's nothing for us to look through.
-    lists = 0;
+    lists = [];
     await search({ q: undefined });
-    assert.deepEqual([lists, asked.length], [0, 1]);
+    assert.deepEqual([lists.length, asked.length], [0, 1]);
 
     // Everything at once: a title's whole name goes first, known or not.
     wait();
@@ -1481,8 +1500,12 @@ describe("server actions", NEEDS_DATABASE, () => {
       "update session set expires_at = now() - interval '1 minute' where user_id = 'ann'",
     );
     const before = await count("session");
+    const warn = mock.method(console, "warn", () => {});
+    wait();
     await timetable.POST();
     assert.equal(await count("session"), before - 1);
+    // It loads the titles for searches too, which this AniList doesn't have.
+    assert.match(String(warn.mock.calls[0]?.arguments[0]), /some titles/);
   });
 
   test("nobody asks AniList again until it's ready", async () => {

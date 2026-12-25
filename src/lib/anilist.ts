@@ -536,28 +536,28 @@ export async function searchMedia(
   const matches = (await findOwn(kind, theme, q))
     .filter((title) => fitsFilters(kind, title, filters))
     .slice(0, MAX_OWN);
-  let ours = matches.map(({ card }) => card);
-  let show: ((page: number) => Promise<MediaCard[]>) | undefined;
+  const ours = matches.map(({ card }) => card);
   if (sort !== "popular" && ours.length > 0) {
-    // AniList sorts ours together with what people most likely mean of its own.
+    // Another order needs all of theirs, or the best could be missing. With
+    // more than fit in one request, there's only what AniList finds.
     const theirs = await cachedSearch(
       kind,
       { ...lowered, sort: "popular", page: 1 },
       theme,
       { size: MAX_IDS },
     );
-    const all = new Map([...ours, ...theirs.results].map((it) => [it.id, it]));
-    ours = [...all.values()];
-    const only = [...all.keys()].sort((a, b) => a - b);
-    show = async (page) =>
-      (await cachedSearch(kind, { sort, page }, null, { only })).results;
+    if (theirs.hasNextPage) return cachedSearch(kind, lowered, theme);
+    const ids = new Set([...ours, ...theirs.results].map(({ id }) => id));
+    // These went through the filters and lost their spoilers already.
+    return cachedSearch(kind, { sort, page }, null, {
+      only: [...ids].sort((a, b) => a - b),
+    });
   }
   return oursFirst({
     ours,
     page,
     size: PAGE_SIZE,
     maxPage: MAX_PAGE,
-    show,
     theirs: (page, without) =>
       cachedSearch(kind, { ...lowered, page }, theme, { without }),
   });
@@ -585,8 +585,6 @@ type OursFirst = {
   page: number;
   size: number;
   maxPage: number;
-  /** A page of ours, if it needs another order. */
-  show?: (page: number) => Promise<MediaCard[]>;
   theirs: (page: number, without?: number[]) => Promise<SearchResults>;
 };
 
@@ -596,14 +594,10 @@ async function oursFirst({
   page,
   size,
   maxPage,
-  show = async (page) => ours.slice((page - 1) * size, page * size),
   theirs,
 }: OursFirst): Promise<SearchResults> {
   const ourPages = Math.max(1, Math.ceil(ours.length / size));
-  const onPage =
-    ours.length > 0 && page <= ourPages
-      ? await show(page)
-      : ([] as MediaCard[]);
+  const onPage = ours.slice((page - 1) * size, page * size);
   if (page < ourPages) return { results: onPage, hasNextPage: true };
 
   // Without ours, or whole pages of theirs could be what people saw already.
@@ -924,7 +918,8 @@ type OwnTitle = Pick<MediaDetail, "status" | "season"> & {
 
 /**
  * The most popular titles, or those with a tag: 200 at a time, from chunk 0.
- * Counts as 4 requests, so not when that leaves too little for other searches.
+ * Counts as 4 requests, so not when that leaves too little for the rest. The
+ * popular ones can wait longer, as they load again and again.
  */
 async function getOwnTitles(
   kind: MediaKind,
@@ -964,10 +959,14 @@ async function getOwnTitles(
       tag: theme ? [theme.tag] : undefined,
       fit: theme?.fit,
     },
-    "most",
+    theme ? "some" : "most",
   );
   if (!data) throw new Error("AniList returned no titles");
   const media = pages.flatMap((page) => data[`page${page}`].media);
+  // An empty answer would stay for a day. A theme can have no titles.
+  if (!theme && media.length === 0) {
+    throw new Error("AniList returned no popular titles");
+  }
   return (theme ? withoutTags(media, theme.tag) : media).map(
     ({ synonyms, status, season, startDate, ...card }) => {
       const { romaji, english, native } = card.title;
@@ -994,10 +993,8 @@ async function loadOwn(
     Array.from({ length: theme ? 1 : POPULAR_CHUNKS }, (_, chunk) =>
       getOwnTitles(kind, theme, chunk).catch((error) => {
         unstable_rethrow(error);
-        // Waiting for the next minute is nothing special.
-        if (!(error instanceof AniListError && error.status === 429)) {
-          console.error("A search misses some of our own titles", error);
-        }
+        // Usual until all have loaded: there's not always room to ask.
+        console.warn("A search misses some titles", error.message);
         return [];
       }),
     ),
@@ -1007,8 +1004,7 @@ async function loadOwn(
 
 /** Loads popular titles ahead, so that searches find them right away. */
 export async function warmUpSearch(): Promise<void> {
-  await loadOwn("anime", null);
-  await loadOwn("manga", null);
+  await Promise.all([loadOwn("anime", null), loadOwn("manga", null)]);
 }
 
 /**
