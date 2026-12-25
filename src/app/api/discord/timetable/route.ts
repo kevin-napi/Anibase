@@ -51,10 +51,14 @@ async function attempt(
 }
 
 async function announce(): Promise<number> {
-  const { DISCORD_BOT_TOKEN: token, BETTER_AUTH_URL: site } = process.env;
+  const {
+    DISCORD_BOT_TOKEN: token,
+    BETTER_AUTH_URL: site,
+    DISCORD_SERVER_ID: server,
+  } = process.env;
   if (!token || !site) return 0; // Shasho is not set up.
   if (!knowsCommands) {
-    await addMissingCommands(token).then(
+    await addMissingCommands(token, server || undefined).then(
       () => (knowsCommands = true),
       (error) => console.error("Could not add Shasho's commands", error),
     );

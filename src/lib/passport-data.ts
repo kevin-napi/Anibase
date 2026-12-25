@@ -181,13 +181,14 @@ async function getCollectionFacts(userId: string): Promise<CollectionFacts> {
       ),
     })
     .from(lootBox)
-    .where(eq(lootBox.userId, userId))
+    // Days with only gifts don't make a streak.
+    .where(and(eq(lootBox.userId, userId), isNotNull(lootBox.openedAt)))
     .as("boxes");
   const cards = db
     .select({
       characters: countDistinct(lootCharacter.characterId).as("characters"),
       headliners: count(
-        sql`case when ${lootCharacter.rarity} = 'headliner' then 1 end`,
+        sql`case when ${lootCharacter.rarity} = 'headliner' and not ${lootCharacter.isPicked} then 1 end`,
       ).as("headliners"),
     })
     .from(lootCharacter)

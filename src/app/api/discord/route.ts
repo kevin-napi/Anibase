@@ -5,7 +5,8 @@ import { answer, isFromDiscord, type Interaction } from "@/lib/discord";
 
 /** Where Discord tells us what people press and type: see lib/shasho.ts. */
 export async function POST(request: Request) {
-  const { DISCORD_BOT_PUBLIC_KEY, DISCORD_BOT_TOKEN } = process.env;
+  const { DISCORD_BOT_PUBLIC_KEY, DISCORD_BOT_TOKEN, DISCORD_SERVER_ID } =
+    process.env;
   if (!DISCORD_BOT_PUBLIC_KEY || !DISCORD_BOT_TOKEN) {
     return new Response("Shasho is not set up", { status: 503 });
   }
@@ -23,6 +24,9 @@ export async function POST(request: Request) {
       const { lookUp } = await import("@/lib/anilist");
       return lookUp(kind, q);
     },
+    gifts: DISCORD_SERVER_ID
+      ? { server: DISCORD_SERVER_ID, load: () => import("@/lib/gift-data") }
+      : undefined,
     channels: {
       save: saveEpisodeChannel,
       remove: deleteEpisodeChannel,

@@ -2,7 +2,7 @@ import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { getDb } from "@/db";
-import { profile, user } from "@/db/schema";
+import { lootBox, profile, user } from "@/db/schema";
 import { getCurrentUser } from "./auth";
 import { NEW_DAYS, WELCOME_COOKIE, type Stops } from "./welcome";
 
@@ -29,7 +29,9 @@ export async function getWelcome(
       name: user.name,
       chosenName: profile.name,
       list: has("list_entry"),
-      box: has("loot_box"),
+      box: sql`exists (select 1 from ${lootBox} where ${lootBox.userId} = ${userId} and ${lootBox.openedAt} is not null)`.mapWith(
+        Boolean,
+      ),
       passport: isNotNull(profile.userId).mapWith(Boolean),
     })
     .from(user)

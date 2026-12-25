@@ -4,6 +4,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { CharacterCard, rarityStyle } from "@/components/character-card";
 import { DailyBox } from "@/components/daily-box";
+import { GiftBoxes } from "@/components/gift-boxes";
 import { StreakStrip } from "@/components/streak";
 import { TestBoxes } from "@/components/test-boxes";
 import { TradeIn } from "@/components/trade-in";
@@ -23,6 +24,7 @@ import {
   getBox,
   getCollectionCounts,
   getCollectionPage,
+  getNextGiftBox,
   getPullCounts,
   getStreak,
   hasOpenedBox,
@@ -60,11 +62,12 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
 
   const now = new Date();
   const day = boxDay(now);
-  const [counts, streak, tradeable, isOpened] = await Promise.all([
+  const [counts, streak, tradeable, isOpened, gift] = await Promise.all([
     getCollectionCounts(user.id),
     getStreak(user.id, day),
     countTradeable(user.id),
     hasOpenedBox(user.id, day),
+    getNextGiftBox(user.id),
   ]);
   const total = RARITIES.reduce((sum, key) => sum + (counts[key] ?? 0), 0);
   const lastPage = Math.max(1, Math.ceil(total / MAX_IDS));
@@ -79,6 +82,7 @@ async function Box({ searchParams }: Pick<PageProps<"/box">, "searchParams">) {
 
   return (
     <>
+      <GiftBoxes key={user.id} next={gift} />
       <StreakStrip streak={streak} isOpened={isOpened} />
       <div className="mt-8">
         {today ? (

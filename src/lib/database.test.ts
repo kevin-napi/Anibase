@@ -2019,6 +2019,9 @@ describe("with a database", NEEDS_DATABASE, () => {
     await pool.query(
       "insert into list_entry (user_id, anime_id, status) values ('ann', 1, 'planning')",
     );
+    // A day with only gifts isn't an opened box.
+    await pool.query("insert into loot_box values ('ann', '2026-12-02', null)");
+    assert.deepEqual(await getStops("ann", now), { ...none, list: true });
     await pool.query("insert into loot_box values ('ann', '2026-12-01')");
     assert.deepEqual(await getStops("ann", now), {
       ...none,

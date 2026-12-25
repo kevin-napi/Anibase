@@ -1,8 +1,15 @@
 "use server";
 
 import { getCurrentUser } from "./auth";
+import { MAX_BOXES } from "./gifts";
 import { boxDay, parseTrade, type LootCard, type TradeCard } from "./loot";
-import { getTradeChoices, openBox, openTestBox, tradeCards } from "./loot-data";
+import {
+  getTradeChoices,
+  openBox,
+  openGiftBox,
+  openTestBox,
+  tradeCards,
+} from "./loot-data";
 
 const SIGNED_OUT = "You've been signed out. Sign in and try again.";
 
@@ -20,6 +27,31 @@ export async function openDailyBox(): Promise<
     return {
       error:
         "Your box wouldn't open. You haven't lost it; try again in a minute.",
+    };
+  }
+}
+
+/** Opens a box of a gift, by the gift's id and which of its boxes it is. */
+export async function openGift(
+  giftId: unknown,
+  box: unknown,
+): Promise<{ cards: LootCard[] } | { error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: SIGNED_OUT };
+  const isId = (value: unknown): value is number =>
+    Number.isInteger(value) && Number(value) > 0 && Number(value) < 2 ** 31;
+  const gone = {
+    error: "That box is already open. Reload to see what's left.",
+  };
+  if (!isId(giftId) || !isId(box) || box > MAX_BOXES) return gone;
+  try {
+    const cards = await openGiftBox(user.id, boxDay(new Date()), giftId, box);
+    return cards ? { cards } : gone;
+  } catch (error) {
+    console.error("Could not open a gift box", error);
+    return {
+      error:
+        "Your gift box wouldn't open. You haven't lost it; try again in a minute.",
     };
   }
 }

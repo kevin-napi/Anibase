@@ -62,6 +62,7 @@ const options = {
 };
 const GUILD = "900";
 const press = (custom_id: string, mine: string[] = []): Interaction => ({
+  id: "1000",
   type: 3,
   application_id: "1",
   token: "reply-token",

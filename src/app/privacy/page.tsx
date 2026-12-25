@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /** Change this along with the text. */
-const UPDATED = "December 24, 2026";
+const UPDATED = "December 25, 2026";
 
 const LINK = "underline hover:text-accent-ink";
 
@@ -58,7 +58,7 @@ export default function PrivacyPage() {
           <li>
             <b>What you add:</b> your lists, ratings, reviews, profile,
             favorites, friends, people you blocked, forum posts, pictures,
-            votes, messages, reports, daily boxes and settings.
+            votes, messages, reports, daily boxes, gifts you got and settings.
           </li>
           <li>
             <b>What comes with using the site:</b> your notifications, when you
@@ -71,6 +71,13 @@ export default function PrivacyPage() {
             server, and of the channel and role it uses for new episodes. These
             aren&apos;t part of an account: the bot&apos;s /episodes stop
             command deletes them.
+          </li>
+          <li>
+            <b>If a moderator gives you something in our Discord server:</b>{" "}
+            what it was, the note with it, who gave it, when and in which
+            channel, with your Discord ID and theirs. We keep the same when a
+            gift is refused, and when someone uses the bot&apos;s commands for
+            running that server. This log is there to prevent abuse.
           </li>
         </List>
         <p>
@@ -116,7 +123,8 @@ export default function PrivacyPage() {
             <b>Moderators:</b> what people report. For messages, that&apos;s
             only the reported one and not the rest of the conversation. We
             don&apos;t tell anyone who reported them. They can also still see
-            what they removed, with its pictures.
+            what they removed, with its pictures, and the log of gifts and bot
+            commands from our Discord server.
           </li>
           <li>
             <b>Only you:</b> your email address, who you blocked, and your
@@ -220,6 +228,10 @@ export default function PrivacyPage() {
             logins, so that the ban also counts for a new account. Once the ban
             is over, we clear that out from time to time. If yours is for good,
             we keep this for good.
+          </li>
+          <li>
+            The log of gifts and bot commands from our Discord server. We delete
+            each entry after a year, and nobody can take one out before that.
           </li>
         </List>
         <p>

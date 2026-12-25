@@ -728,6 +728,34 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.ok("error" in (await loot.openFreeTestBox()));
   });
 
+  test("gift boxes only open for whoever got them", async () => {
+    const asked = standInForAniList();
+    const [{ id }] = await query(
+      "insert into gift (user_id, amount) values ('ann', 2) returning id",
+    );
+    for (const who of [null, "bob", "mod"]) {
+      as(who);
+      assert.ok("error" in (await loot.openGift(id, 1)), `${who}`);
+    }
+    as("ann");
+    for (const [gift, box] of [
+      [id, 2],
+      [id, 0],
+      [id, 11],
+      [String(id), 1],
+      [2 ** 31, 1],
+      [{}, null],
+    ]) {
+      assert.ok("error" in (await loot.openGift(gift, box)), `${gift} ${box}`);
+    }
+    assert.equal(asked(), 0);
+    assert.ok("cards" in (await loot.openGift(id, 1)));
+    // It's not the daily box, which opens on top of it.
+    const daily = await loot.openDailyBox();
+    assert.equal("cards" in daily && daily.cards.length, 10);
+    assert.equal(await count("loot_character"), 20);
+  });
+
   test("only every seventh day has a double box", async () => {
     standInForAniList();
     const sizes = [];

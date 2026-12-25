@@ -16,6 +16,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { LIST_STATUSES } from "../lib/list";
+import type { LogResult } from "../lib/gifts";
 import { RARITIES } from "../lib/loot";
 import { REPORT_REASONS, type ReportReason } from "../lib/review";
 import { MEDIA_KINDS } from "../lib/types";
@@ -146,7 +147,7 @@ export const listEntry = pgTable(
   ],
 );
 
-/** One daily box someone has opened. The key allows only one per day. */
+/** A day someone got cards on. The key allows only one daily box per day. */
 export const lootBox = pgTable(
   "loot_box",
   {
@@ -155,15 +156,41 @@ export const lootBox = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     /** In UTC, as YYYY-MM-DD. */
     day: date("day").notNull(),
-    openedAt: timestamptz("opened_at").notNull().defaultNow(),
+    /** When they opened the daily box. Null if they only got gifts so far. */
+    openedAt: timestamptz("opened_at").defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.day] })],
+);
+
+/** Boxes from the Anistub team, given with Shasho's /gift command. */
+export const gift = pgTable(
+  "gift",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    /** Who got it. */
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    amount: smallint("amount").notNull(),
+    /** How many of the boxes they've opened. */
+    opened: smallint("opened").notNull().default(0),
+    note: text("note").notNull().default(""),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("gift_user_idx").on(table.userId),
+    check("gift_amount_check", sql`${table.amount} between 1 and 10`),
+    check(
+      "gift_opened_check",
+      sql`${table.opened} between 0 and ${table.amount}`,
+    ),
+  ],
 );
 
 // Lowest first: Postgres sorts by this order. Add new values with care.
 export const rarity = pgEnum("rarity", RARITIES);
 
-/** A character from a box, with the rarity it had when it was pulled. */
+/** A character from a box or a gift, with the rarity it had back then. */
 export const lootCharacter = pgTable(
   "loot_character",
   {
@@ -172,8 +199,15 @@ export const lootCharacter = pgTable(
     slot: smallint("slot").notNull(),
     characterId: integer("character_id").notNull(),
     rarity: rarity("rarity").notNull(),
-    /** 0 for the daily box, then 1, 2... for that day's trade-in boxes. */
+    /** 0 for the daily box, then 1, 2... for that day's trades and gifts. */
     trade: smallint("trade").notNull().default(0),
+    /** The gift box it came from, if it did: which gift, and which box of it. */
+    giftId: integer("gift_id").references(() => gift.id, {
+      onDelete: "cascade",
+    }),
+    giftBox: smallint("gift_box"),
+    /** Picked by a moderator, so it says nothing about someone's luck. */
+    isPicked: boolean("is_picked").notNull().default(false),
     /** Set once traded away. Kept, so the day's box still shows its cards. */
     tradedAt: timestamptz("traded_at"),
   },
@@ -183,6 +217,7 @@ export const lootCharacter = pgTable(
       columns: [table.userId, table.day],
       foreignColumns: [lootBox.userId, lootBox.day],
     }).onDelete("cascade"),
+    index("loot_character_gift_idx").on(table.giftId),
   ],
 );
 
@@ -265,7 +300,7 @@ export const moderator = pgTable("moderator", {
   userId: text("user_id")
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
-  /** Only changes their badge. */
+  /** Changes their badge, and lifts the limits on gifts: see lib/gifts.ts. */
   isOwner: boolean("is_owner").notNull().default(false),
 });
 
@@ -831,5 +866,50 @@ export const announcedEpisode = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.guildId, table.mediaId, table.episode] }),
+  ],
+);
+
+/**
+ * What people did with Shasho's commands for running the server, also when it
+ * was refused. Nothing on the site or in Discord changes or deletes these rows,
+ * and they outlast the accounts in them; cleanUp() deletes them after a year.
+ */
+export const botLog = pgTable(
+  "bot_log",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    /** From Discord. Unique, so that nothing is ever done twice. */
+    interactionId: text("interaction_id").notNull().unique(),
+    guildId: text("guild_id").notNull(),
+    channelId: text("channel_id"),
+    /** Like "gift boxes". */
+    command: text("command").notNull(),
+    result: text("result").$type<LogResult>().notNull(),
+    /** Who used it: on Discord, and here if they have an account. */
+    actorDiscordId: text("actor_discord_id").notNull(),
+    actorUserId: text("actor_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    /** Who the gift was for. */
+    receiverDiscordId: text("receiver_discord_id"),
+    receiverUserId: text("receiver_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    /** How many boxes or cards. */
+    amount: smallint("amount"),
+    /** Not a real reference, as the gift goes away with the account. */
+    giftId: integer("gift_id"),
+    characterId: integer("character_id"),
+    /** Their name, or what was typed while no card was given. */
+    character: text("character"),
+    rarity: rarity("rarity"),
+    note: text("note").notNull().default(""),
+    /** For a card: when it was given, not when it was looked up. */
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("bot_log_created_idx").on(table.createdAt),
+    index("bot_log_actor_idx").on(table.actorUserId, table.createdAt),
+    index("bot_log_receiver_idx").on(table.receiverUserId),
   ],
 );

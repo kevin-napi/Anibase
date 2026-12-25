@@ -18,6 +18,7 @@ import {
   newEpisodes,
   type NewEpisode,
 } from "./shasho";
+import { GIFT_COMMAND } from "./shasho-gifts";
 import { ticketPath } from "./ticket-picture";
 import type { Airing } from "./types";
 
@@ -207,14 +208,22 @@ type Command = { name: string; options?: { name: string }[] };
 const outline = ({ name, options = [] }: Command) =>
   [name, ...options.map((option) => option.name)].join(" ");
 
-/** Teaches Discord new commands, so nobody has to after an update. */
-export async function addMissingCommands(botToken: string) {
+/**
+ * Teaches Discord new commands, so nobody has to after an update. Our own
+ * server has some that others don't.
+ */
+export async function addMissingCommands(botToken: string, server?: string) {
   const api = createApi(botToken);
   const { id } = await api<{ id: string }>("GET", "/applications/@me");
-  const path = `/applications/${id}/commands`;
-  const known = await api<Command[]>("GET", path);
-  const have = new Set(known.map(outline));
-  if (COMMANDS.some((command) => !have.has(outline(command)))) {
-    await api("PUT", path, COMMANDS);
+  const add = async (path: string, commands: Command[]) => {
+    const known = await api<Command[]>("GET", path);
+    const have = new Set(known.map(outline));
+    if (commands.some((command) => !have.has(outline(command)))) {
+      await api("PUT", path, commands);
+    }
+  };
+  await add(`/applications/${id}/commands`, COMMANDS);
+  if (server) {
+    await add(`/applications/${id}/guilds/${server}/commands`, [GIFT_COMMAND]);
   }
 }

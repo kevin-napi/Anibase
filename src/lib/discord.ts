@@ -1,6 +1,8 @@
 import { createPublicKey, verify } from "node:crypto";
+import { answerGift, readCaller, type Gifts } from "./discord-gifts.ts";
 import type { LookedUp } from "./look-up.ts";
 import { isSearchable, parseQuery } from "./search.ts";
+import { GIFT_COMMAND } from "./shasho-gifts.ts";
 import {
   about,
   canPost,
@@ -23,9 +25,13 @@ import {
 } from "./shasho.ts";
 import { MEDIA_KINDS, type MediaKind } from "./types.ts";
 
+/** Something filled in for a command. Its parts have options of their own. */
+export type Option = { name: string; value?: unknown; options?: Option[] };
+
 /** What we use of what Discord sends when someone presses or types something. */
 export type Interaction = {
-  /** 1 is a ping, 2 a command and 3 a pressed button. */
+  id: string;
+  /** 1 is a ping, 2 a command and 3 a pressed button or used menu. */
   type: number;
   application_id: string;
   /** What Shasho may do in this channel. */
@@ -33,12 +39,14 @@ export type Interaction = {
   token: string;
   guild_id?: string;
   /** Types 10 to 12 are threads. */
-  channel?: { id: string; type?: number };
+  channel?: { id: string; type?: number; parent_id?: string | null };
   member?: { user: { id: string }; roles: string[]; permissions: string };
   data?: {
     name?: string;
     custom_id?: string;
-    options?: { name: string; value?: unknown }[];
+    options?: Option[];
+    /** What was chosen in a menu. */
+    values?: string[];
   };
 };
 
@@ -188,24 +196,42 @@ const forAll = (message: Message): Message => ({
   flags: message.flags & ~ONLY_YOU,
 });
 
+/** Returns what to answer, or null to leave everything as it is. */
+type Work = () => Promise<string | Message | null>;
+type LaterOptions = {
+  /** Whether everyone in the channel sees the answer. */
+  isPublic?: boolean;
+  /** Whether it replaces the message with the button. */
+  isUpdate?: boolean;
+  /** What to say when something breaks. */
+  trouble?: string;
+};
+export type ReplyLater = (work: Work, options?: LaterOptions) => Answer;
+
 /** Buys time: Discord wants an answer within three seconds. */
 function replyLater(
   { application_id, token }: Interaction,
   api: Api,
-  work: () => Promise<string | Message>,
-  /** Whether everyone in the channel sees the answer. */
-  { isPublic = false } = {},
+  work: Work,
+  {
+    isPublic = false,
+    isUpdate = false,
+    trouble = "This train is delayed. Try again in a minute.",
+  }: LaterOptions = {},
 ): Answer {
   return {
-    body: { type: 5, data: isPublic ? {} : { flags: ONLY_YOU } },
+    body: isUpdate
+      ? { type: 6 }
+      : { type: 5, data: isPublic ? {} : { flags: ONLY_YOU } },
     later: async () => {
       const result = await work().catch((error) => {
         if (error instanceof Problem) return error.message;
         console.error("Shasho could not finish something", error);
         return error instanceof DiscordError && error.status === 403
           ? "I'm not allowed to do that here. A moderator can check that I have **Manage Roles**, that my role is above the ones I hand out, and that I can post in this channel."
-          : "This train is delayed. Try again in a minute.";
+          : trouble;
       });
+      if (result === null) return;
       const answer = typeof result === "string" ? note(result) : result;
       await api(
         "PATCH",
@@ -274,11 +300,14 @@ export function answer(
     botToken,
     channels,
     lookUp,
+    gifts,
   }: {
     site: string;
     botToken: string;
     channels: EpisodeChannels;
     lookUp: LookUp;
+    /** Left out until our own server is known. */
+    gifts?: Gifts;
   },
 ): Answer {
   const api = createApi(botToken);
@@ -289,12 +318,14 @@ export function answer(
   if (type === 1) {
     return {
       body: { type: 1 },
-      later: () =>
-        api(
-          "PUT",
-          `/applications/${interaction.application_id}/commands`,
-          COMMANDS,
-        ),
+      later: async () => {
+        const app = `/applications/${interaction.application_id}`;
+        await api("PUT", `${app}/commands`, COMMANDS);
+        if (gifts) {
+          const path = `${app}/guilds/${gifts.server}/commands`;
+          await api("PUT", path, [GIFT_COMMAND]);
+        }
+      },
     };
   }
   if (!guild || !member) return reply(note("I only work in servers."));
@@ -315,22 +346,63 @@ export function answer(
     return replyLater(interaction, api, work, { isPublic: true });
   }
 
-  // Everything else that's typed is for whoever runs the server.
+  const isGift =
+    type === 2
+      ? data?.name === "gift"
+      : type === 3 && data?.custom_id?.startsWith("gift:");
+  if (isGift) {
+    return answerGift(interaction, gifts, {
+      api,
+      site,
+      reply,
+      replyLater: (work, options) =>
+        replyLater(interaction, api, work, options),
+    });
+  }
+
+  // Everything else that's typed is for whoever runs the server. In our own
+  // server, we keep track of it.
+  const log = async (result: "used" | "not_allowed") => {
+    if (!data?.name || gifts?.server !== guild) return;
+    const { logCommand } = await gifts.load();
+    const caller = readCaller(interaction, guild, member.user.id);
+    const [option] = data.options ?? [];
+    const what =
+      data.name === "post"
+        ? POSTS.find((post) => post === option?.value)
+        : option?.name;
+    await logCommand(
+      caller,
+      [data.name, what].filter(Boolean).join(" "),
+      result,
+    );
+  };
+  const refuse = (why: string): Answer => ({
+    ...reply(note(why)),
+    ...(gifts?.server === guild && { later: () => log("not_allowed") }),
+  });
+  /** Nothing happens unless it could be written down first. */
+  const run = (work: Work) =>
+    replyLater(interaction, api, async () => {
+      await log("used");
+      return work();
+    });
+
   if (type === 2 && !canPost(member.permissions)) {
-    return reply(note("Only people who can manage the server can do that."));
+    return refuse("Only people who can manage the server can do that.");
   }
   if (type === 2 && data?.name === "episodes" && channel) {
     const wanted = data.options?.[0]?.name;
     if (wanted !== "stop" && [10, 11, 12].includes(channel.type ?? 0)) {
-      return reply(note("Use that in a normal channel, not in a thread."));
+      return refuse("Use that in a normal channel, not in a thread.");
     }
     if (wanted === "start") {
-      return replyLater(interaction, api, () =>
+      return run(() =>
         startEpisodes(interaction, api, channels, guild, channel.id),
       );
     }
     if (wanted === "test") {
-      return replyLater(interaction, api, async () => {
+      return run(async () => {
         checkCanPost(interaction);
         const episode = await channels.latest();
         if (!episode) return "Nothing aired lately, so I have no example.";
@@ -340,7 +412,7 @@ export function answer(
       });
     }
     if (wanted === "stop") {
-      return replyLater(interaction, api, async () =>
+      return run(async () =>
         (await channels.remove(guild))
           ? "Okay, no more new episodes. Use `/episodes start` to bring them back."
           : "I wasn't announcing new episodes.",
@@ -351,7 +423,7 @@ export function answer(
     const wanted = data.options?.find(({ name }) => name === "message")?.value;
     const post = POSTS.find((post) => post === wanted);
     if (!post) return reply(NOT_FOUND);
-    return replyLater(interaction, api, async () => {
+    return run(async () => {
       const ids = await ensureRoles(api, guild);
       const messages: Record<Post, () => Message> = {
         welcome: () => welcome(site, ids),

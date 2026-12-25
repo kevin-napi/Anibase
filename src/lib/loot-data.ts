@@ -7,14 +7,16 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
+  lt,
   max,
   or,
   sql,
   TransactionRollbackError,
 } from "drizzle-orm";
 import { getDb } from "@/db";
-import { lootBox, lootCharacter, profile } from "@/db/schema";
+import { gift, lootBox, lootCharacter, profile } from "@/db/schema";
 import {
   getCharacterLimits,
   getCharactersByIds,
@@ -61,7 +63,13 @@ export async function hasOpenedBox(userId: string, day: string) {
   const rows = await requireDb()
     .select({ day: lootBox.day })
     .from(lootBox)
-    .where(and(eq(lootBox.userId, userId), eq(lootBox.day, day)));
+    .where(
+      and(
+        eq(lootBox.userId, userId),
+        eq(lootBox.day, day),
+        isNotNull(lootBox.openedAt),
+      ),
+    );
   return rows.length > 0;
 }
 
@@ -107,7 +115,7 @@ export async function getStreak(userId: string, day: string): Promise<Streak> {
   const rows = await requireDb()
     .select({ day: lootBox.day })
     .from(lootBox)
-    .where(eq(lootBox.userId, userId))
+    .where(and(eq(lootBox.userId, userId), isNotNull(lootBox.openedAt)))
     .orderBy(desc(lootBox.day));
   return streakOf(
     rows.map((row) => row.day),
@@ -130,14 +138,19 @@ export async function openBox(
     const box = await tx
       .insert(lootBox)
       .values({ userId, day })
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: [lootBox.userId, lootBox.day],
+        set: { openedAt: sql`now()` },
+        setWhere: isNull(lootBox.openedAt),
+      })
       .returning({ day: lootBox.day });
     if (box.length === 0) return false;
+    const last = await getLast(tx, userId, day); // From gifts.
     await tx.insert(lootCharacter).values(
-      cards.map(({ id, rarity }, slot) => ({
+      cards.map(({ id, rarity }, index) => ({
         userId,
         day,
-        slot,
+        slot: last.slot + 1 + index,
         characterId: id,
         rarity,
       })),
@@ -158,18 +171,22 @@ export async function openTestBox(
 ): Promise<LootCard[]> {
   if (!canOpenTestBoxes) throw new Error("Test boxes are for development only");
   const cards = await drawCards(BOX_SIZE);
-  await requireDb().transaction((tx) => addExtraBox(tx, userId, day, cards));
+  await requireDb().transaction((tx) =>
+    addExtraBox(tx, userId, day, toOwned(cards)),
+  );
   return cards;
 }
 
-/** Every card someone ever pulled, traded away or not. */
+/** Every card someone ever pulled, traded away or not. Not picked ones. */
 export async function getPullCounts(
   userId: string,
 ): Promise<Partial<Record<Rarity, number>>> {
   const rows = await requireDb()
     .select({ rarity: lootCharacter.rarity, count: count() })
     .from(lootCharacter)
-    .where(eq(lootCharacter.userId, userId))
+    .where(
+      and(eq(lootCharacter.userId, userId), eq(lootCharacter.isPicked, false)),
+    )
     .groupBy(lootCharacter.rarity);
   return Object.fromEntries(rows.map((row) => [row.rarity, row.count]));
 }
@@ -291,7 +308,7 @@ export async function getTradeChoices(userId: string): Promise<TradeCard[]> {
   }));
 }
 
-type Transaction = Parameters<
+export type Transaction = Parameters<
   Parameters<ReturnType<typeof requireDb>["transaction"]>[0]
 >[0];
 
@@ -304,14 +321,8 @@ async function lockDay(tx: Transaction, userId: string, day: string) {
     .for("update");
 }
 
-/** Saves a box on top of the ones from a day whose daily box is open. */
-async function addExtraBox(
-  tx: Transaction,
-  userId: string,
-  day: string,
-  cards: LootCard[],
-) {
-  await lockDay(tx, userId, day);
+/** The highest slot and trade of a day, below the first ones if it has none. */
+async function getLast(tx: Transaction, userId: string, day: string) {
   const [last] = await tx
     .select({
       slot: max(lootCharacter.slot),
@@ -319,21 +330,145 @@ async function addExtraBox(
     })
     .from(lootCharacter)
     .where(and(eq(lootCharacter.userId, userId), eq(lootCharacter.day, day)));
+  return { slot: last.slot ?? -1, trade: last.trade ?? 0 };
+}
+
+/** Saves cards on top of the ones from a day that has its row in loot_box. */
+async function addExtraBox(
+  tx: Transaction,
+  userId: string,
+  day: string,
+  cards: Owned[],
+  from: Partial<
+    Pick<typeof lootCharacter.$inferInsert, "giftId" | "giftBox" | "isPicked">
+  > = {},
+) {
+  await lockDay(tx, userId, day);
+  const last = await getLast(tx, userId, day);
   await tx.insert(lootCharacter).values(
-    cards.map(({ id, rarity }, index) => ({
+    cards.map(({ characterId, rarity }, index) => ({
       userId,
       day,
-      slot: (last.slot ?? -1) + 1 + index,
-      characterId: id,
+      slot: last.slot + 1 + index,
+      characterId,
       rarity,
-      trade: (last.trade ?? 0) + 1,
+      trade: last.trade + 1,
+      ...from,
     })),
   );
 }
 
+const toOwned = (cards: LootCard[]): Owned[] =>
+  cards.map(({ id, rarity }) => ({ characterId: id, rarity }));
+
+/** Gifts can come before the daily box, which stays closed. */
+async function ensureDay(tx: Transaction, userId: string, day: string) {
+  await tx
+    .insert(lootBox)
+    .values({ userId, day, openedAt: null })
+    .onConflictDoNothing();
+}
+
+/** Adds a card that a moderator picked: see lib/gift-data.ts. */
+export async function addPickedCard(
+  tx: Transaction,
+  userId: string,
+  day: string,
+  card: Owned,
+) {
+  await ensureDay(tx, userId, day);
+  await addExtraBox(tx, userId, day, [card], { isPicked: true });
+}
+
+export type GiftBox = {
+  giftId: number;
+  /** Which of its boxes is next, starting at 1. */
+  box: number;
+  amount: number;
+  note: string;
+};
+
+/** The oldest gift with boxes left to open. */
+export async function getNextGiftBox(userId: string): Promise<GiftBox | null> {
+  const [row] = await requireDb()
+    .select()
+    .from(gift)
+    .where(and(eq(gift.userId, userId), lt(gift.opened, gift.amount)))
+    .orderBy(gift.id)
+    .limit(1);
+  if (!row) return null;
+  const { id, opened, amount, note } = row;
+  return { giftId: id, box: opened + 1, amount, note };
+}
+
+async function getGiftCards(
+  userId: string,
+  giftId: number,
+  box: number,
+): Promise<LootCard[] | null> {
+  const rows = await requireDb()
+    .select({
+      characterId: lootCharacter.characterId,
+      rarity: lootCharacter.rarity,
+    })
+    .from(lootCharacter)
+    .where(
+      and(
+        eq(lootCharacter.userId, userId),
+        eq(lootCharacter.giftId, giftId),
+        eq(lootCharacter.giftBox, box),
+      ),
+    )
+    .orderBy(lootCharacter.slot);
+  return rows.length > 0 ? toCards(rows) : null;
+}
+
+/**
+ * Opens one box of a gift, or returns the same cards again if it's already
+ * open. Null if it isn't theirs or isn't the next one.
+ */
+export async function openGiftBox(
+  userId: string,
+  day: string,
+  giftId: number,
+  box: number,
+): Promise<LootCard[] | null> {
+  const opened = await getGiftCards(userId, giftId, box);
+  if (opened) return opened;
+  const isNext = and(
+    eq(gift.id, giftId),
+    eq(gift.userId, userId),
+    eq(gift.opened, box - 1),
+    lt(gift.opened, gift.amount),
+  );
+  // Checked before drawing, so bad requests don't cost AniList requests.
+  const [next] = await requireDb()
+    .select({ id: gift.id })
+    .from(gift)
+    .where(isNext);
+  if (!next) return null;
+
+  const cards = await drawCards(BOX_SIZE);
+  const saved = await requireDb().transaction(async (tx) => {
+    const rows = await tx
+      .update(gift)
+      .set({ opened: box })
+      .where(isNext)
+      .returning({ id: gift.id });
+    if (rows.length === 0) return false;
+    await ensureDay(tx, userId, day);
+    await addExtraBox(tx, userId, day, toOwned(cards), {
+      giftId,
+      giftBox: box,
+    });
+    return true;
+  });
+  // Another tab got there first: its cards are the ones that count.
+  return saved ? cards : getGiftCards(userId, giftId, box);
+}
+
 export type Trade =
-  | { cards: LootCard[] }
-  | { refused: "unavailable" | "box unopened" };
+  { cards: LootCard[] } | { refused: "unavailable" | "box unopened" };
 
 /** Swaps ten cards for a new box, in one go or not at all. */
 export async function tradeCards(
@@ -378,7 +513,7 @@ export async function tradeCards(
       .returning({ slot: lootCharacter.slot });
     // Another tab traded some of these first, so give the rest back.
     if (given.length !== TRADE_SIZE) tx.rollback();
-    await addExtraBox(tx, userId, today, cards);
+    await addExtraBox(tx, userId, today, toOwned(cards));
     return { cards };
   });
   return trade.catch((error) => {

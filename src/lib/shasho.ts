@@ -9,20 +9,20 @@ import { MAX_QUERY, searchHref } from "./search.ts";
 import { MEDIA_KINDS, type Airing, type MediaKind } from "./types.ts";
 
 /** Something Discord shows. Its types are numbers, named by the helpers. */
-type Component = { type: number; [field: string]: unknown };
+export type Component = { type: number; [field: string]: unknown };
 export type Message = {
   flags: number;
   components: Component[];
-  /** Nobody gets notified unless their role is listed here. */
-  allowed_mentions: { parse: []; roles?: string[] };
+  /** Nobody gets notified unless they or their role are listed here. */
+  allowed_mentions: { parse: []; roles?: string[]; users?: string[] };
 };
 
 const COMPONENTS_V2 = 1 << 15;
 /** Only the person who pressed the button sees it. */
 export const ONLY_YOU = 1 << 6;
 
-const SUN = 0xffd44f;
-const SKY = 0x6fcbf6;
+export const SUN = 0xffd44f;
+export const SKY = 0x6fcbf6;
 
 /** People pick these themselves, to hear about what they like. */
 export const PING_ROLES = [
@@ -36,24 +36,24 @@ export const PASSENGER_ROLE = "Passenger";
 export const ROLE_NAMES = [PASSENGER_ROLE, ...PING_ROLES];
 export type RoleIds = { passenger: string; pings: string[] };
 
-const text = (content: string): Component => ({ type: 10, content });
-const row = (...components: Component[]): Component => ({
+export const text = (content: string): Component => ({ type: 10, content });
+export const row = (...components: Component[]): Component => ({
   type: 1,
   components,
 });
 const STYLES = { blue: 1, gray: 2, green: 3 };
-const button = (
+export const button = (
   label: string,
   id: string,
   style: keyof typeof STYLES = "gray",
 ): Component => ({ type: 2, style: STYLES[style], label, custom_id: id });
-const link = (label: string, url: string): Component => ({
+export const link = (label: string, url: string): Component => ({
   type: 2,
   style: 5,
   label,
   url,
 });
-const message = (color: number, components: Component[]): Message => ({
+export const message = (color: number, components: Component[]): Message => ({
   flags: COMPONENTS_V2,
   components: [{ type: 17, accent_color: color, components }],
   allowed_mentions: { parse: [] },
@@ -327,14 +327,14 @@ const accent = (color: string | null) =>
   /^#[\da-f]{6}$/i.test(color ?? "") ? parseInt(color!.slice(1), 16) : SKY;
 
 /** Titles such as "Oshi no Ko" come with characters that Discord styles. */
-const escapeMarkdown = (value: string) =>
+export const escapeMarkdown = (value: string) =>
   value.replace(/[\\*_~`|<>[\]()#]/g, "\\$&");
 
 /** What moderators can make Shasho post, as choices of the /post command. */
 export const POSTS = ["welcome", "rules", "roles"] as const;
 export type Post = (typeof POSTS)[number];
 
-const MANAGE_SERVER = BigInt(1 << 5);
+export const MANAGE_SERVER = BigInt(1 << 5);
 
 export const canPost = (permissions: string) =>
   (BigInt(permissions) & MANAGE_SERVER) !== BigInt(0);

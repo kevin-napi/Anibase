@@ -1,13 +1,14 @@
 import "server-only";
 import { lt } from "drizzle-orm";
 import { getDb } from "@/db";
-import { reportLog, requestLog, session } from "@/db/schema";
+import { botLog, reportLog, requestLog, session } from "@/db/schema";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Deletes what has no use any more: expired sign-ins, with the IP address and
- * browser in them, and when people reported things or sent friend requests.
+ * browser in them, when people reported things or sent friend requests, and what
+ * moderators did with Shasho over a year ago.
  */
 export async function cleanUp(now = new Date()): Promise<void> {
   const db = getDb();
@@ -16,4 +17,6 @@ export async function cleanUp(now = new Date()): Promise<void> {
   await db.delete(session).where(lt(session.expiresAt, now));
   await db.delete(reportLog).where(lt(reportLog.createdAt, dayAgo));
   await db.delete(requestLog).where(lt(requestLog.createdAt, dayAgo));
+  const yearAgo = new Date(now.getTime() - 365 * DAY);
+  await db.delete(botLog).where(lt(botLog.createdAt, yearAgo));
 }
