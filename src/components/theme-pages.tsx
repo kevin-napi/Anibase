@@ -165,8 +165,8 @@ async function ThemeStation({ kind, params, searchParams }: ThemeProps) {
         <TagSign kind={kind} theme={theme} />
       )}
       <Form
-        // Starts over with what the address says, after going back or forward.
-        key={q}
+        // Starts over with what the address says on another page or search.
+        key={`${page} ${q}`}
         action={themeHref(kind, theme.slug)}
         role="search"
         aria-label={`${theme.name} ${kind}`}
@@ -312,10 +312,11 @@ async function Results({ kind, theme, fit, page, q }: ResultsProps) {
             "There's nothing on this page."
           ) : q ? (
             <>
-              No {kind} here has “{q}” in its title.{" "}
+              Nothing here matches “{q}”. Check the spelling, or{" "}
               <Link href={searchHref({ q }, kind)} className={LINK}>
-                Search all {kind} instead
+                search all {kind}
               </Link>
+              .
             </>
           ) : (
             `There's no ${kind} with this theme yet.`
