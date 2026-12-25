@@ -56,7 +56,10 @@ test("part of a title finds it", () => {
   );
   assert.deepEqual(fits("Pokémon", "pokemon", "ポ"), [true, false]);
   assert.deepEqual(fits("孤独のグルメ", "独", "グルメ"), all(2, true));
-  assert.deepEqual(fits("Don't Bully", "dont", "don’t bul"), all(2, true));
+  assert.deepEqual(
+    fits("Please Don't Bully", "dont", "don’t bul", "bully ❤️"),
+    all(3, true),
+  );
   // Marks and vowels that make it another letter.
   assert.deepEqual(
     [

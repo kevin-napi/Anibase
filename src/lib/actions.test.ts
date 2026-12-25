@@ -1292,6 +1292,7 @@ describe("server actions", NEEDS_DATABASE, () => {
         return Response.json({ data });
       }
       if (isSearchDown) return new Response("", { status: 500 });
+      assert.match(text, /id_not_in: \$without/);
       asked.push(variables);
       const media = [show(100 + variables.page, "Cyber")];
       const pageInfo = { hasNextPage: variables.page < 2 };

@@ -11,7 +11,8 @@ const plain = (text: string) =>
   text
     .normalize("NFKD")
     // Accents, but not the marks that make another letter in other scripts.
-    .replace(/[\u0300-\u036f]/g, "")
+    // The last one is what's left of some emoji.
+    .replace(/[\u0300-\u036f\ufe0f]/g, "")
     .normalize("NFC")
     .toLowerCase()
     .replace(/['’]/g, "") // "dont" finds "Don't".
