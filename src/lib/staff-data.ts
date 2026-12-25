@@ -38,7 +38,9 @@ export async function getStaff(): Promise<StaffMember[]> {
       role: sql<StaffRole>`${STAFF_ROLE}`,
       handle: profile.handle,
       name: profile.name,
-      ban: { until: ban.until, isMute: ban.isMute },
+      // In this order: the whole ban is null if the first is, and until is null
+      // for one that's for good.
+      ban: { isMute: ban.isMute, until: ban.until },
     })
     .from(moderator)
     .leftJoin(profile, eq(profile.userId, moderator.userId))

@@ -375,6 +375,24 @@ describe("with a database", NEEDS_DATABASE, () => {
     );
     const [person] = await bans.getBannedPeople(10);
     assert.deepEqual([person.role, person.isMute], ["moderator", true]);
+    // As it is with a login that was banned for good before it was theirs.
+    await pool.query("update ban set until = null, is_mute = false");
+    assert.deepEqual(
+      (await staff.getStaff()).map(({ ban }) => ban),
+      [null, { until: null, isMute: false }, { until: null, isMute: false }],
+    );
+  });
+
+  test("whoever stopped being an owner while they waited changes nothing", async () => {
+    await addTeam();
+    const only = "Only owners can do that.";
+    assert.equal(await staff.changeRole("cat", "bob", "admin"), only);
+    assert.equal(await staff.changeRole("cat", "bob", null), only);
+    assert.equal(await staff.addStaff("cat", "ann", "admin"), only);
+    const { rows } = await pool.query(
+      "select user_id from moderator where not is_admin and not is_owner",
+    );
+    assert.deepEqual(rows, [{ user_id: "bob" }]);
   });
 
   test("a block ends a friendship and stops requests both ways", async () => {

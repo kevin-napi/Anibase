@@ -8,6 +8,7 @@ import {
   mock,
   test,
 } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createTestDatabase, NEEDS_DATABASE } from "../../test/database";
 import { answer, type Interaction, type Option } from "./discord";
 import { boxDay } from "./loot";
@@ -370,6 +371,7 @@ describe("gifts", NEEDS_DATABASE, () => {
     mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
       if (url.includes("anilist") && !isMuted) {
         isMuted = true;
+        await sleep(200); // Until the first look at mutes, at the same time, is over.
         await mute("u11");
       }
       return lookUp(url, init);
@@ -380,6 +382,8 @@ describe("gifts", NEEDS_DATABASE, () => {
     );
     assert.ok(isMuted);
     assert.equal(await count("loot_character"), 0);
+    await query("update ban set until = now() - interval '1 minute'");
+    assert.match(await send(boxes(ADMIN, ANN)), /Gave/);
   });
 
   test("Shasho posts nothing for someone who's muted on the site", async () => {
