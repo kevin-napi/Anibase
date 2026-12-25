@@ -35,23 +35,32 @@ const DENSE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 
 /**
- * Tells whether what someone typed is part of a title: the start of a word, or
- * any part if it's long enough to mean something. The words can be in any order.
+ * Tells how well what someone typed fits a title's names. 0 is a whole name, 1
+ * the start of a word, 2 any other part that's long enough to mean something,
+ * and null no match. The words can be in any order.
  */
-export function titleMatcher(typed: string): (title: string) => boolean {
+export function titleRanker(typed: string): (names: string[]) => number | null {
   const words = plain(typed).split(" ").filter(Boolean);
-  if (words.length === 0) return () => false;
+  if (words.length === 0) return () => null;
   const joined = words.join("");
-  const isTelling = words.map((word) => word.length >= 3 || DENSE.test(word));
-  return (title) => {
-    const text = plain(title);
+  // Three letters are in the middle of too much: "air" is in "Fairy Tail".
+  const isTelling = words.map((word) => word.length >= 4 || DENSE.test(word));
+  const rankName = (name: string) => {
+    const text = plain(name);
+    if (squash(text) === joined) return 0;
     // "rezero" finds "Re:ZERO".
-    if (squash(text).startsWith(joined)) return true;
-    return words.every(
+    if (squash(text).startsWith(joined)) return 1;
+    if (words.every((word) => ` ${text}`.includes(` ${word}`))) return 1;
+    const isPart = words.every(
       (word, i) =>
         ` ${text}`.includes(` ${word}`) ||
         (isTelling[i] && text.includes(word)),
     );
+    return isPart ? 2 : null;
+  };
+  return (names) => {
+    const ranks = names.map(rankName).filter((it) => it !== null);
+    return ranks.length > 0 ? Math.min(...ranks) : null;
   };
 }
 

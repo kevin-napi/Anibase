@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { notifyAirings } from "@/lib/airing-notices";
-import { getFreshSchedule, getSchedule } from "@/lib/anilist";
+import { getFreshSchedule, getSchedule, warmUpSearch } from "@/lib/anilist";
 import { cleanUp } from "@/lib/clean-up";
 import { addMissingCommands, announceEpisodes } from "@/lib/timetable";
 
@@ -10,7 +10,8 @@ let knowsCommands = false;
 
 /**
  * Tells people on the site about anime that are about to start, and makes
- * Shasho announce new episodes on Discord. Also cleans up.
+ * Shasho announce new episodes on Discord. Also cleans up, and loads the titles
+ * that searches look through.
  * .github/workflows/timetable.yml calls this every few minutes. Anyone may:
  * everything is only told once.
  */
@@ -31,6 +32,9 @@ export async function POST() {
   const announced = await attempt(
     "Shasho could not announce what's new",
     announce,
+  );
+  await warmUpSearch().catch((error) =>
+    console.error("Could not load titles for searches", error),
   );
   if (notified === null || announced === null) {
     return new Response("Something went wrong", { status: 500 });

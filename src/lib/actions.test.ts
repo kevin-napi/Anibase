@@ -1337,6 +1337,134 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.deepEqual(await search(1), { ids: [101], next: true });
   });
 
+  test("searches find parts of words in popular titles", async () => {
+    const show = (id: number, english: string, more = {}) => ({
+      ...{ id, format: "TV", genres: ["Action"], seasonYear: 2020 },
+      ...{ status: "FINISHED", season: "FALL", startDate: { year: 2019 } },
+      title: { romaji: null, english, native: null },
+      synonyms: ["Same"],
+      ...more,
+    });
+    const popular = [
+      show(1, "Cyberpunk", { seasonYear: 2022, genres: ["Drama"] }),
+      show(2, "Supercyber"),
+      show(3, "Cyber City", { format: "OVA", status: "RELEASING" }),
+      show(4, "Other", { season: "WINTER" }),
+    ];
+    const found = [show(3, "Cyber City"), show(50, "The Cyber")];
+    let isSearchDown = false;
+    let asked: Record<string, unknown>[] = [];
+    let lists = 0;
+    mock.method(console, "error", () => {});
+    mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+      const { query: text, variables } = JSON.parse(String(init.body));
+      const pageInfo = { hasNextPage: false };
+      const none = { pageInfo, media: [] };
+      if (/characters: Page/.test(text)) {
+        const people = { characters: [], staff: [], studios: [], pageInfo };
+        const data = { characters: people, voices: people, companies: people };
+        const anime = { pageInfo, media: [found[1], show(51, "Cyber")] };
+        return Response.json({ data: { ...data, anime, manga: none } });
+      }
+      const chunk = /\b(page\d+): Page/.exec(text)?.[1];
+      if (chunk) {
+        lists++;
+        // The second list only repeats a title.
+        const pages = [...text.matchAll(/\b(page\d+): Page/g)].map(
+          ([, name]) => [name, none],
+        );
+        const media = chunk === "page1" ? popular : [popular[0]];
+        const data = { ...Object.fromEntries(pages), [chunk]: { media } };
+        return Response.json({ data });
+      }
+      asked.push(variables);
+      if (isSearchDown) return new Response("", { status: 500 });
+      const { only, without = [] } = variables;
+      const media = (
+        only
+          ? [...popular, ...found].filter(({ id }) => only.includes(id))
+          : found
+      ).filter(({ id }) => !without.includes(id));
+      return Response.json({ data: { Page: { pageInfo, media } } });
+    });
+    const search = async (
+      filters = {},
+      theme: { tag: string; fit: number } | null = null,
+    ) => {
+      wait();
+      asked = [];
+      const { results } = await anilist.searchMedia(
+        "anime",
+        { q: "CYBER", sort: "popular", page: 1, ...filters },
+        theme,
+      );
+      return results.map(({ id }) => id);
+    };
+    // Starts of words go before other parts, and then what AniList adds.
+    assert.deepEqual(await search(), [1, 3, 2, 50]);
+    assert.deepEqual([asked[0].search, asked[0].without], ["cyber", [1, 3, 2]]);
+    // The third would leave too little for other searches.
+    assert.equal(lists, 2);
+
+    // Ours fit the filters too. AniList filters its own.
+    const ours = async (filters: object) => {
+      await search(filters);
+      return asked[0].without;
+    };
+    assert.deepEqual(await ours({ genre: "Drama" }), [1]);
+    assert.deepEqual(await ours({ year: 2020 }), [3, 2]);
+    assert.deepEqual(await ours({ format: "OVA" }), [3]);
+    assert.deepEqual(await ours({ status: "RELEASING" }), [3]);
+    assert.equal(await ours({ season: "WINTER" }), undefined);
+
+    // In another order, AniList sorts all of them together.
+    await search({ sort: "score", genre: "Drama" });
+    assert.deepEqual(
+      asked.map(({ sort, only, without, search, perPage }) => ({
+        ...{ sort, only, without, search, perPage },
+      })),
+      [
+        {
+          ...{ sort: "POPULARITY_DESC", search: "cyber", perPage: 50 },
+          ...{ only: undefined, without: undefined },
+        },
+        {
+          ...{ sort: "SCORE_DESC", search: undefined, perPage: 24 },
+          ...{ only: [1, 3, 50], without: undefined },
+        },
+        {
+          ...{ sort: "SCORE_DESC", search: "cyber", perPage: 24 },
+          ...{ only: undefined, without: [1, 3, 50] },
+        },
+      ],
+    );
+
+    // The timer job loads what there's room for.
+    wait();
+    lists = 0;
+    await anilist.warmUpSearch();
+    assert.equal(lists, 2);
+
+    // Without a title, there's nothing for us to look through.
+    lists = 0;
+    await search({ q: undefined });
+    assert.deepEqual([lists, asked.length], [0, 1]);
+
+    // Everything at once: a title's whole name goes first, known or not.
+    wait();
+    const { anime, manga } = await anilist.searchEverything("Cyber", 4);
+    assert.deepEqual(
+      [anime.items.map(({ id }) => id), anime.hasMore],
+      [[51, 1, 3, 2], true],
+    );
+    // Those lists would leave too little for other searches.
+    assert.equal(manga.items.length, 0);
+
+    isSearchDown = true;
+    assert.deepEqual(await search(), [1, 3, 2]);
+    await assert.rejects(search({ q: "zz" }));
+  });
+
   test("too many friend requests get an explanation", async () => {
     await query(
       "insert into request_log (user_id) select 'ann' from generate_series(1, 20)",

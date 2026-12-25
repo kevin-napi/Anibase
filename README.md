@@ -154,8 +154,15 @@ cover in every window, and themes are the stops of seven lines, all on the map a
 The search box on them finds titles of that kind on Enter. While someone types, it
 only suggests genres and themes, as those need no request to AniList
 (`src/lib/browse-stops.ts`). The page of a theme has one that only finds titles
-with that theme. AniList misses parts of words, so `searchTheme` in
-`src/lib/anilist.ts` also looks through the theme's 200 most popular titles.
+with that theme.
+
+AniList misses parts of words: "cyber" doesn't find "Cyberpunk". So every search for
+a title also looks through the 600 most popular anime or manga, or the theme's 200,
+which are kept for a day (`findOwn` in `src/lib/anilist.ts`). The lists count as 12
+requests each and 4 for a theme. They only load while 20 would be left, so after
+a release it can take an hour or two until all are there: searches and the job that
+wakes Shasho load a few at a time. Until
+then, and for titles that aren't on them, there's only what AniList finds.
 
 - **A genre's character:** change the AniList id in `GENRE_TICKETS` in
   `src/lib/browse.ts`. Its color is in `src/app/globals.css` and its scenery in

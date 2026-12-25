@@ -7,6 +7,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { CutImage } from "@/components/ticket";
 import { UserTiles } from "@/components/user-tiles";
 import { searchEverything, type Everything } from "@/lib/anilist";
+import type { MediaCard } from "@/lib/browse";
 import { scoreSummary } from "@/lib/format";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -19,7 +20,7 @@ import {
   PLACES,
   sectionOrder,
 } from "@/lib/search";
-import type { AnimeSummary, MediaKind, Person } from "@/lib/types";
+import type { MediaKind, Person } from "@/lib/types";
 
 export const metadata: Metadata = {
   title: "Search",
@@ -171,7 +172,7 @@ type FoundSection = {
 /** What AniList found, in the order to show it. */
 function foundSections(q: string, found: Everything): FoundSection[] {
   const { anime, manga, characters, voices, companies } = found;
-  const titles = ({ title }: AnimeSummary) =>
+  const titles = ({ title }: MediaCard) =>
     [title.english, title.romaji].filter((name) => name !== null);
   const order = sectionOrder(q, {
     anime: anime.items.flatMap(titles),
@@ -196,7 +197,7 @@ function foundSections(q: string, found: Everything): FoundSection[] {
     }));
 }
 
-type MediaCardsProps = { kind: MediaKind; items: AnimeSummary[] };
+type MediaCardsProps = { kind: MediaKind; items: MediaCard[] };
 
 function MediaCards({ kind, items }: MediaCardsProps) {
   return (

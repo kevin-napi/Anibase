@@ -8,6 +8,11 @@ const MINUTE = 60_000;
 const PER_MINUTE = 30;
 /** What to leave for opening pages when something can wait. */
 const RESERVE = 10;
+/** The same for what nobody waits for, so that searches still work too. */
+const BIG_RESERVE = 20;
+
+/** Whether something can wait: not at all, for pages, or for searches too. */
+export type Patience = "none" | "some" | "most";
 
 export class Allowance {
   private left = PER_MINUTE;
@@ -43,12 +48,13 @@ export class Allowance {
   }
 
   /** Seconds to wait before a request of this size, or 0 to go ahead. */
-  wait(cost: number, canWait: boolean, now = Date.now()): number {
+  wait(cost: number, patience: Patience, now = Date.now()): number {
     if (now < this.pausedUntil) {
       return Math.ceil((this.pausedUntil - now) / 1000);
     }
-    if (!canWait || now >= this.fullAt) return 0;
-    return this.left - cost >= RESERVE
+    if (patience === "none" || now >= this.fullAt) return 0;
+    const reserve = patience === "most" ? BIG_RESERVE : RESERVE;
+    return this.left - cost >= reserve
       ? 0
       : Math.ceil((this.fullAt - now) / 1000);
   }
