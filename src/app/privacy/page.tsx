@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /** Change this along with the text. */
-const UPDATED = "December 24, 2026";
+const UPDATED = "December 25, 2026";
 
 const LINK = "underline hover:text-accent-ink";
 
@@ -173,6 +173,12 @@ export default function PrivacyPage() {
             straight from AniList, and some profile pictures from Discord or
             Google. Those companies can see your IP address, as with any picture
             on the web.
+          </li>
+          <li>
+            <b>Trailers</b> play from YouTube, which belongs to Google. Nothing
+            loads from there until you press play. From then on, YouTube can see
+            your IP address and that you came from Anistub, and it can save data
+            in your browser.
           </li>
         </List>
         <p>

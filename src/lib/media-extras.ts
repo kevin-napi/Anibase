@@ -138,3 +138,10 @@ const WEEK = 7 * 86_400;
 /** How much of the week before an episode is over, from 0 to 1. */
 export const weekProgress = (airingAt: number, now: number): number =>
   Math.min(1, Math.max(0, 1 - (airingAt - now / 1000) / WEEK));
+
+/** The id of its trailer on YouTube, if it has one there. */
+export function youtubeTrailer(trailer: MediaDetail["trailer"]): string | null {
+  const id = trailer?.site === "youtube" ? trailer.id : null;
+  // It goes into an address.
+  return id && /^[\w-]{1,20}$/.test(id) ? id : null;
+}

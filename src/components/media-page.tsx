@@ -12,6 +12,7 @@ import { PremiereStub } from "@/components/premiere-date";
 import { Reviews } from "@/components/reviews";
 import { Synopsis } from "@/components/synopsis";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
+import { Trailer } from "@/components/trailer";
 import { accentStyle } from "@/lib/accent";
 import { getMedia } from "@/lib/anilist";
 import {
@@ -21,6 +22,7 @@ import {
   plainDescription,
 } from "@/lib/format";
 import { isUnreleased } from "@/lib/list";
+import { youtubeTrailer } from "@/lib/media-extras";
 import { premieresAt } from "@/lib/premiere";
 import { detailStub, scoreStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
@@ -71,6 +73,8 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
   const title = displayTitle(anime.title);
   const premiere =
     kind === "anime" && isUnreleased(anime) ? premieresAt(anime) : null;
+  const trailer = youtubeTrailer(anime.trailer);
+  const related = relatedMedia(anime.relations.edges);
   const synopsis = plainDescription(anime.description) || "No synopsis yet.";
 
   return (
@@ -117,19 +121,6 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
               </div>
               <div className="col-span-2 flex min-w-0 flex-col p-4 sm:col-span-1 sm:pt-3 sm:pr-6 sm:pb-5">
                 <Synopsis text={synopsis} />
-                {anime.trailer?.site === "youtube" && anime.trailer.id && (
-                  <div className="mt-auto pt-3">
-                    <a
-                      className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-ink hover:bg-fg hover:text-page"
-                      href={`https://www.youtube.com/watch?v=${encodeURIComponent(anime.trailer.id)}`}
-                    >
-                      <svg viewBox="0 0 12 14" className="h-3" aria-hidden>
-                        <path d="M0 0v14l12-7z" fill="currentColor" />
-                      </svg>
-                      Watch the trailer
-                    </a>
-                  </div>
-                )}
               </div>
             </div>
           </TicketBody>
@@ -155,7 +146,26 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
             <MediaFacts kind={kind} media={anime} />
           </div>
           <div className={`${RIGHT} mb-5 space-y-7`}>
-            <Related edges={anime.relations.edges} />
+            {trailer ? (
+              <div className="grid gap-x-3 gap-y-7 xl:grid-cols-3">
+                <section
+                  className={
+                    related.length > 0 ? "xl:col-span-2" : "xl:col-span-3"
+                  }
+                >
+                  <h2 className={HEADING}>Trailer</h2>
+                  <Trailer
+                    key={trailer}
+                    id={trailer}
+                    title={title}
+                    image={anime.bannerImage ?? anime.coverImage.extraLarge}
+                  />
+                </section>
+                <Related edges={related} isBesideTrailer />
+              </div>
+            ) : (
+              <Related edges={related} />
+            )}
             <Characters edges={anime.characters.edges} />
             {kind === "anime" && (
               <Suspense>
@@ -192,23 +202,40 @@ const TILES = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const TILE =
   "group relative flex overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]";
 
-/** What people look for most comes first, as only six show at first. */
+/** What people look for most comes first, as only a few show at first. */
 const RELATIONS = ["SEQUEL", "PREQUEL", "ADAPTATION", "PARENT", "SIDE_STORY"];
 const relationRank = (type: string) =>
   RELATIONS.includes(type) ? RELATIONS.indexOf(type) : RELATIONS.length;
 
-function Related({ edges }: Pick<MediaDetail["relations"], "edges">) {
-  const related = edges
+type Edges = MediaDetail["relations"]["edges"];
+
+const relatedMedia = (edges: Edges) =>
+  edges
     .filter(({ node }) => !node.isAdult)
     .toSorted(
       (a, b) => relationRank(a.relationType) - relationRank(b.relationType),
     );
-  if (related.length === 0) return null;
+
+function Related({
+  edges,
+  isBesideTrailer = false,
+}: {
+  edges: Edges;
+  isBesideTrailer?: boolean;
+}) {
+  if (edges.length === 0) return null;
   return (
     <section>
       <h2 className={HEADING}>Related</h2>
-      <FoldedList count={related.length} className={TILES}>
-        {related.map(({ node, relationType }) => (
+      <FoldedList
+        count={edges.length}
+        // Four are as high as the trailer.
+        limit={isBesideTrailer ? 4 : 6}
+        className={
+          isBesideTrailer ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-1" : TILES
+        }
+      >
+        {edges.map(({ node, relationType }) => (
           <li key={node.id} className={TILE}>
             <CutImage
               src={node.coverImage.extraLarge}

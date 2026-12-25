@@ -9,6 +9,7 @@ import {
   storyTags,
   usefulLinks,
   weekProgress,
+  youtubeTrailer,
 } from "./media-extras.ts";
 import type { MediaDetail } from "./types";
 
@@ -150,4 +151,14 @@ test("the train crosses in the week before an episode", () => {
   assert.equal(weekProgress(30 * day, 0), 0); // On a break.
   assert.equal(weekProgress(7 * day, 3.5 * day * 1000), 0.5);
   assert.equal(weekProgress(7 * day, 8 * day * 1000), 1);
+});
+
+test("only a proper YouTube id becomes a trailer", () => {
+  const trailer = (id: string | null, site = "youtube") =>
+    youtubeTrailer({ id, site });
+  assert.equal(trailer("ZEkwCGJ3o7M"), "ZEkwCGJ3o7M");
+  assert.equal(trailer("x8abcde", "dailymotion"), null);
+  assert.equal(trailer("a/../b?c"), null);
+  assert.equal(trailer(null), null);
+  assert.equal(youtubeTrailer(null), null);
 });
