@@ -32,6 +32,7 @@ describe("with a database", NEEDS_DATABASE, () => {
   let images: typeof import("./image-data");
   let reviewData: typeof import("./review-data");
   let profiles: typeof import("./profile-data");
+  let portraits: typeof import("./spotlight-data");
 
   before(async () => {
     database = await createTestDatabase();
@@ -52,6 +53,7 @@ describe("with a database", NEEDS_DATABASE, () => {
     images = await import("./image-data");
     reviewData = await import("./review-data");
     profiles = await import("./profile-data");
+    portraits = await import("./spotlight-data");
   });
 
   after(() => database?.drop());
@@ -3144,6 +3146,123 @@ describe("with a database", NEEDS_DATABASE, () => {
       await start("a");
       assert.equal(await discord.deleteEpisodeChannel("a"), true);
       assert.equal(await discord.deleteEpisodeChannel("a"), false);
+    });
+  });
+
+  describe("the portrait of the month", () => {
+    beforeEach(() => pool.query("truncate monthly_portrait"));
+
+    const spotlights = (...ids: number[]) =>
+      ids.map((id) => ({
+        animeId: id,
+        animeTitle: { english: null, romaji: `Show ${id}` },
+        name: `Hero ${id}`,
+        image: `https://x.test/${id}.png`,
+      }));
+    const shown = async (month: string, ...ids: number[]) =>
+      (await portraits.getSpotlight(month, spotlights(...ids)))?.animeId;
+    const saved = async () =>
+      (
+        await pool.query(
+          "select month, anime_id from monthly_portrait order by 1",
+        )
+      ).rows.map((row) => `${row.month}: ${row.anime_id}`);
+
+    test("stays when the ranks change or the anime is gone", async () => {
+      const first = await portraits.getSpotlight("2026-10", spotlights(1, 2));
+      assert.deepEqual(first, spotlights(1)[0]);
+      for (const ids of [[2, 1], [3], []]) {
+        assert.deepEqual(
+          await portraits.getSpotlight("2026-10", spotlights(...ids)),
+          first,
+        );
+      }
+      assert.deepEqual(await saved(), ["2026-10: 1"]);
+    });
+
+    test("is of another anime every month of a season", async () => {
+      assert.equal(await shown("2026-10", 1, 2, 3), 1);
+      assert.equal(await shown("2026-11", 1, 2, 3), 2);
+      assert.equal(await shown("2026-12", 2, 1, 3), 3);
+      assert.equal(await shown("2027-01", 7, 8, 9), 7);
+      // Older and later months don't count.
+      assert.equal(await shown("2027-03", 1, 7), 1);
+      assert.equal(await shown("2027-02", 1, 8), 1);
+    });
+
+    test("comes again when there are too few anime", async () => {
+      assert.equal(await shown("2026-10", 1, 2), 1);
+      assert.equal(await shown("2026-11", 1, 2), 2);
+      assert.equal(await shown("2026-12", 2, 1), 1);
+    });
+
+    test("isn't saved until there's one", async () => {
+      assert.equal(await shown("2026-10"), undefined);
+      assert.deepEqual(await saved(), []);
+      assert.equal(await shown("2026-10", 1), 1);
+    });
+
+    test("is the same for servers that pick at the same time", async () => {
+      // Neither sees the other's, as both have looked before either saves.
+      const other = await pool.connect();
+      try {
+        await other.query("begin");
+        await other.query(
+          `insert into monthly_portrait values ('2026-10', 5, '{}', 'Hero 5', 'x')`,
+        );
+        const ours = shown("2026-10", 1, 2);
+        const isWaiting = async () =>
+          (
+            await pool.query(
+              "select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'",
+            )
+          ).rowCount;
+        while (!(await isWaiting())) await setTimeout(10);
+        await other.query("commit");
+        assert.equal(await ours, 5);
+      } finally {
+        other.release();
+      }
+      const picks = await Promise.all(
+        [1, 2, 3, 4].map((id) => shown("2026-11", id)),
+      );
+      assert.equal(new Set(picks).size, 1);
+      assert.equal((await saved()).length, 2);
+    });
+
+    test("is a guess when the database fails", async (t) => {
+      const log = t.mock.method(console, "error", () => {});
+      await pool.query("alter table monthly_portrait rename to gone");
+      try {
+        assert.equal(await shown("2026-11", 1, 2, 3), 2);
+      } finally {
+        await pool.query("alter table gone rename to monthly_portrait");
+      }
+      assert.equal(log.mock.callCount(), 1);
+    });
+
+    test("is a guess when the database takes too long", async (t) => {
+      const log = t.mock.method(console, "error", () => {});
+      const other = await pool.connect();
+      try {
+        await other.query("begin; lock table monthly_portrait");
+        assert.equal(await shown("2026-11", 1, 2, 3), 2);
+      } finally {
+        await other.query("rollback");
+        other.release();
+      }
+      assert.equal(log.mock.callCount(), 1);
+    });
+
+    test("is a guess without a database", async () => {
+      const url = process.env.DATABASE_URL;
+      delete process.env.DATABASE_URL;
+      try {
+        assert.equal(await shown("2026-11", 1, 2, 3), 2);
+        assert.equal(await shown("2026-11"), undefined);
+      } finally {
+        process.env.DATABASE_URL = url;
+      }
     });
   });
 });

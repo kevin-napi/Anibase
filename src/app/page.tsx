@@ -20,6 +20,8 @@ import {
   scoreSummary,
 } from "@/lib/format";
 import { searchHref } from "@/lib/search";
+import { monthOf } from "@/lib/spotlight";
+import { getSpotlight } from "@/lib/spotlight-data";
 import { smallCover } from "@/lib/image-sizes";
 import type { AnimeSummary } from "@/lib/types";
 import { loadWelcome } from "@/lib/welcome-data";
@@ -47,11 +49,12 @@ async function Home() {
     console.error(error);
     return <LoadError />;
   }
+  const spotlight = await getSpotlight(monthOf(now), data.spotlights);
   const [featured, ...others] = data.trending;
 
   return (
     <>
-      <Masthead spotlight={data.spotlight} />
+      <Masthead spotlight={spotlight} />
       <div className="relative mx-auto -mt-14 max-w-7xl space-y-16 px-4 sm:-mt-20 sm:px-6">
         <Suspense>
           <Welcome welcomed={welcome} />
