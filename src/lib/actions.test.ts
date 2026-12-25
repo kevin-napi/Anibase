@@ -1255,12 +1255,10 @@ describe("server actions", NEEDS_DATABASE, () => {
     // Without one, AniList would read even a null as a filter.
     await anilist.searchMedia("anime", { sort: "popular", page: 1 });
     assert.ok(!("tag" in asked[1]) && !("fit" in asked[1]));
-    // The same on a theme's own page, with or without part of a title.
-    const page = await anilist.getTheme("anime", "Elf", 60, 1, "frieren");
+    // The same on a theme's own page.
+    const page = await anilist.getTheme("anime", "Elf", 60, 1);
     assert.deepEqual(page.results, [{ id: 1 }]);
-    assert.deepEqual([asked[2].tag, asked[2].search], [["Elf"], "frieren"]);
-    await anilist.getTheme("anime", "Elf", 60, 1);
-    assert.ok(!("search" in asked[3]));
+    assert.deepEqual(asked[2].tag, ["Elf"]);
   });
 
   test("a theme's search finds parts of words, and goes on where that ends", async () => {
@@ -1276,9 +1274,14 @@ describe("server actions", NEEDS_DATABASE, () => {
       title: { romaji: null, english: "Other", native: "サイバー" },
     };
     const alias = { ...show(40, "Alias"), synonyms: ["Cyberalias"] };
+    // What AniList finds itself, more than fits in one request.
+    let theirs = Array.from({ length: 60 }, (_, i) =>
+      show(101 + i, `The Cyber ${i}`),
+    );
     let isListDown = false;
     let isSearchDown = false;
-    const asked: { page: number; search: string; without?: number[] }[] = [];
+    let isRestDown = false;
+    let asked: Record<string, unknown>[] = [];
     mock.method(console, "error", () => {});
     mock.method(console, "warn", () => {});
     mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
@@ -1292,31 +1295,46 @@ describe("server actions", NEEDS_DATABASE, () => {
         const data = { page1, page2, page3: none, page4: none };
         return Response.json({ data });
       }
-      if (isSearchDown) return new Response("", { status: 500 });
       assert.match(text, /id_not_in: \$without/);
       asked.push(variables);
-      const media = [show(100 + variables.page, "Cyber")];
-      const pageInfo = { hasNextPage: variables.page < 2 };
+      const { page, perPage, without } = variables;
+      if (isSearchDown || (isRestDown && without)) {
+        return new Response("", { status: 500 });
+      }
+      const all = theirs.filter(({ id }) => !without?.includes(id));
+      const media = all.slice((page - 1) * perPage, page * perPage);
+      const pageInfo = { hasNextPage: page * perPage < all.length };
       return Response.json({ data: { Page: { pageInfo, media } } });
     });
     const search = async (page: number, q = "Cyber") => {
       wait();
+      asked = [];
       const it = await anilist.searchTheme("anime", "Robot", 75, page, q);
       return { ids: it.results.map(({ id }) => id), next: it.hasNextPage };
     };
-    const ours = [...many.map(({ id }) => id), 40];
-    const firstPage = { ids: ours.slice(0, 36), next: true };
+    const ids = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    // Ours, AniList's most popular 50, and the rest.
+    const firstPage = { ids: ids(1, 36), next: true };
     assert.deepEqual(await search(1), firstPage);
-    assert.equal(asked.length, 0);
-    assert.deepEqual(await search(2), { ids: [37, 38, 40, 101], next: true });
-    assert.deepEqual(await search(3), { ids: [102], next: false });
-    assert.deepEqual(
-      asked.map(({ page, search, without }) => [page, search, without]),
-      [
-        [1, "cyber", ours],
-        [2, "cyber", ours],
-      ],
-    );
+    assert.equal(asked.length, 1);
+    assert.deepEqual([asked[0].tag, asked[0].fit], [["Robot"], 75]);
+    assert.deepEqual(await search(2), {
+      ids: [37, 38, 40, ...ids(101, 133)],
+      next: true,
+    });
+    assert.deepEqual(await search(3), { ids: ids(134, 160), next: false });
+    assert.equal((asked[1].without as number[]).length, 39 + 50);
+    // The rest can fail by itself.
+    isRestDown = true;
+    assert.deepEqual(await search(3), { ids: ids(134, 150), next: false });
+    await assert.rejects(search(4));
+    isRestDown = false;
+
+    // With fewer, one request has everything.
+    theirs = theirs.slice(0, 40);
+    assert.deepEqual(await search(3), { ids: ids(134, 140), next: false });
+    assert.equal(asked.length, 1);
     wait();
     // Only what a card shows is passed on.
     const native = await anilist.searchTheme("anime", "Robot", 75, 1, "サイ");
@@ -1324,18 +1342,15 @@ describe("server actions", NEEDS_DATABASE, () => {
       id: 39,
       title: { romaji: null, english: "Other" },
     });
-    // Nothing of ours: AniList would read an empty list as a filter.
-    assert.deepEqual(await search(1, "zz"), { ids: [101], next: true });
-    assert.ok(!("without" in asked.at(-1)!));
 
     // Either of the two is better than nothing.
     isSearchDown = true;
     assert.deepEqual(await search(1), firstPage);
     assert.deepEqual(await search(2), { ids: [37, 38, 40], next: false });
-    await assert.rejects(search(3));
+    await assert.rejects(search(1, "zz"));
     isSearchDown = false;
     isListDown = true;
-    assert.deepEqual(await search(1), { ids: [101], next: true });
+    assert.deepEqual(await search(1), { ids: ids(101, 136), next: true });
   });
 
   test("searches find parts of words in popular titles", async () => {
@@ -1353,10 +1368,11 @@ describe("server actions", NEEDS_DATABASE, () => {
       show(3, "Cyber City", { format: "OVA", status: "RELEASING" }),
       show(4, "Other", { season: "WINTER" }),
     ];
-    const found = [show(3, "Cyber City"), show(50, "The Cyber")];
+    let found = [show(3, "Cyber City"), show(50, "The Cyber")];
     const pageInfo = { hasNextPage: false };
     let isSearchDown = false;
     let asked: Record<string, unknown>[] = [];
+    const robot = { tag: "Robot", fit: 60 };
     let lists: string[] = [];
     mock.method(console, "error", () => {});
     mock.method(console, "warn", () => {});
@@ -1403,29 +1419,39 @@ describe("server actions", NEEDS_DATABASE, () => {
       );
       return results.map(({ id }) => id);
     };
-    // Starts of words go before other parts, and then what AniList adds.
-    assert.deepEqual(await search(), [1, 3, 2, 50]);
-    assert.deepEqual([asked[0].search, asked[0].without], ["cyber", [1, 3, 2]]);
+    // Starts of words, what AniList adds, and then other parts of words.
+    assert.deepEqual(await search(), [1, 3, 50, 2]);
+    assert.deepEqual([asked.length, asked[0].search], [1, "cyber"]);
     // The third would leave too little for other searches.
     assert.deepEqual(lists, ["page1", "page5"]);
+    assert.deepEqual(await search({ page: 2 }), []);
 
     // Ours fit the filters too. AniList filters its own.
-    const ours = async (filters: object) => {
-      await search(filters);
-      return asked[0].without;
-    };
-    assert.deepEqual(await ours({ genre: "Drama" }), [1]);
-    assert.deepEqual(await ours({ year: 2020 }), [3, 2]);
-    assert.deepEqual(await ours({ format: "OVA" }), [3]);
-    assert.deepEqual(await ours({ status: "RELEASING" }), [3]);
-    assert.equal(await ours({ season: "WINTER" }), undefined);
-
+    const usual = found;
+    found = [];
+    assert.deepEqual(await search({ genre: "Drama" }), [1]);
+    assert.deepEqual(await search({ year: 2020 }), [3, 2]);
+    assert.deepEqual(await search({ format: "OVA" }), [3]);
+    assert.deepEqual(await search({ status: "RELEASING" }), [3]);
+    assert.deepEqual(await search({ season: "WINTER" }), []);
     // Manga have no season year.
     wait();
-    asked = [];
     const old = { q: "cyber", year: 2019, sort: "popular", page: 1 } as const;
-    await anilist.searchMedia("manga", old);
-    assert.deepEqual(asked[0].without, [1, 3, 2]);
+    const manga2019 = await anilist.searchMedia("manga", old);
+    assert.equal(manga2019.results.length, 3);
+
+    // Someone who types "lain" doesn't mean every villain.
+    popular.push(show(5, "Villain"));
+    found = [show(61, "Lain's Day"), show(60, "Serial Lain")];
+    assert.deepEqual(await search({ q: "lain" }), [61, 60, 5]);
+    assert.deepEqual(await search({ q: "lain" }, robot), [61, 60, 5]);
+    wait();
+    const lain = await anilist.searchEverything("lain", 6);
+    assert.deepEqual(
+      lain.anime.items.map(({ id }) => id),
+      [60, 51, 5],
+    );
+    found = usual;
 
     // In another order, AniList sorts all of them together.
     const orders = () =>
@@ -1444,7 +1470,6 @@ describe("server actions", NEEDS_DATABASE, () => {
     // With a theme, only its titles, and none that it would spoil.
     popular[0].tags[0].isMediaSpoiler = true;
     found[1].tags[0].isMediaSpoiler = true;
-    const robot = { tag: "Robot", fit: 60 };
     assert.deepEqual(await search({}, robot), [3, 2]);
     assert.deepEqual(asked[0].tag, ["Robot"]);
     await search({ sort: "score" }, robot);
@@ -1487,7 +1512,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     const { anime, manga } = await anilist.searchEverything("Cyber", 4);
     assert.deepEqual(
       [anime.items.map(({ id }) => id), anime.hasMore],
-      [[51, 1, 3, 2], true],
+      [[51, 1, 3, 50], true],
     );
     // Those lists would leave too little for other searches.
     assert.equal(manga.items.length, 0);

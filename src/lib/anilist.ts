@@ -13,7 +13,7 @@ import { displayTitle, nextSeason, type SeasonOfYear } from "./format";
 import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { titleRanker } from "./options";
-import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
+import { PAGE_SIZE, type SearchFilters } from "./search";
 import { toSpotlights, type Spotlight, type SpotlightShow } from "./spotlight";
 import {
   toThemes,
@@ -527,40 +527,96 @@ export async function searchMedia(
   filters: SearchFilters,
   /** What `filters.theme` stands for. */
   theme: ThemeFilter | null = null,
+  size = PAGE_SIZE,
 ): Promise<SearchResults> {
   // Titles match case-insensitively, so share cache entries between casings.
   const lowered = { ...filters, q: filters.q?.toLowerCase() };
   const { q, sort, page } = lowered;
-  if (!q) return cachedSearch(kind, lowered, theme);
+  if (!q) return cachedSearch(kind, lowered, theme, { size });
 
-  const matches = (await findOwn(kind, theme, q))
-    .filter((title) => fitsFilters(kind, title, filters))
+  const own = (await findOwn(kind, theme, q))
+    .filter(({ title }) => fitsFilters(kind, title, filters))
     .slice(0, MAX_OWN);
-  const ours = matches.map(({ card }) => card);
-  if (sort !== "popular" && ours.length > 0) {
-    // Another order needs all of theirs, or the best could be missing. With
-    // more than fit in one request, there's only what AniList finds.
-    const theirs = await cachedSearch(
-      kind,
-      { ...lowered, sort: "popular", page: 1 },
-      theme,
-      { size: MAX_IDS },
-    );
-    if (theirs.hasNextPage) return cachedSearch(kind, lowered, theme);
-    const ids = new Set([...ours, ...theirs.results].map(({ id }) => id));
-    // These went through the filters and lost their spoilers already.
-    return cachedSearch(kind, { sort, page }, null, {
-      only: [...ids].sort((a, b) => a - b),
-    });
+  const first = { ...lowered, sort: "popular", page: 1 } as const;
+  let theirs: SearchResults;
+  try {
+    theirs = await cachedSearch(kind, first, theme, { size: MAX_IDS });
+  } catch (error) {
+    unstable_rethrow(error);
+    if (own.length === 0 || sort !== "popular") throw error;
+    console.error("Only our own list is searched now", error);
+    theirs = { results: [], hasNextPage: false };
   }
-  return oursFirst({
-    ours,
-    page,
-    size: PAGE_SIZE,
-    maxPage: MAX_PAGE,
-    theirs: (page, without) =>
-      cachedSearch(kind, { ...lowered, page }, theme, { without }),
-  });
+  const { good, partial } = merge(q, own, theirs.results);
+
+  if (!theirs.hasNextPage) {
+    // That's everything there is.
+    const all = [...good, ...partial];
+    if (sort === "popular" || all.length === 0) {
+      return {
+        results: all.slice((page - 1) * size, page * size),
+        hasNextPage: page * size < all.length,
+      };
+    }
+    // These went through the filters and lost their spoilers already.
+    const only = all.map(({ id }) => id).sort((a, b) => a - b);
+    return cachedSearch(kind, { sort, page }, null, { size, only });
+  }
+
+  // Another order needs all of theirs, or the best could be missing. With more
+  // than fit in one request, there's only what AniList finds.
+  if (sort !== "popular") return cachedSearch(kind, lowered, theme, { size });
+
+  // Ours, then the rest of theirs. Without ours, or whole pages of theirs could
+  // be what people saw already.
+  const ourPages = Math.max(1, Math.ceil(good.length / size));
+  const onPage = good.slice((page - 1) * size, page * size);
+  if (page < ourPages) return { results: onPage, hasNextPage: true };
+  const rest = { ...lowered, page: page - ourPages + 1 };
+  const without = good.map(({ id }) => id);
+  try {
+    const more = await cachedSearch(kind, rest, theme, { size, without });
+    return {
+      results: [...onPage, ...more.results],
+      hasNextPage: more.hasNextPage && page < lastPage(size),
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (onPage.length === 0) throw error;
+    console.error("The rest of a search didn't load", error);
+    return { results: onPage, hasNextPage: false };
+  }
+}
+
+/** AniList refuses to page past 5000 entries. */
+const lastPage = (size: number) => Math.floor(5000 / size);
+
+/**
+ * Puts our matches and AniList's most popular ones in order: a title's whole
+ * name, then whole words and starts of them. Someone who types "lain" doesn't
+ * mean every "Villain", so other parts of words are apart.
+ */
+function merge(
+  q: string,
+  own: OwnMatch[],
+  theirs: MediaCard[],
+): { good: MediaCard[]; partial: MediaCard[] } {
+  const theirIds = new Set(theirs.map(({ id }) => id));
+  const ownIds = new Set(own.map(({ title }) => title.card.id));
+  const isPartial = ({ title, place }: OwnMatch) =>
+    place === 2 && !theirIds.has(title.card.id);
+  const cards = (matches: OwnMatch[]) => matches.map(({ title }) => title.card);
+  const good = [
+    ...cards(own.filter((it) => !isPartial(it))),
+    ...theirs.filter(({ id }) => !ownIds.has(id)),
+  ];
+  const rank = titleRanker(q);
+  const isExact = ({ title }: MediaCard) =>
+    rank([title.romaji, title.english].filter((it) => it !== null)) === 0;
+  return {
+    good: [...good.filter(isExact), ...good.filter((it) => !isExact(it))],
+    partial: cards(own.filter(isPartial)),
+  };
 }
 
 /** What AniList would filter on, for titles we already have. */
@@ -577,46 +633,6 @@ function fitsFilters(
     (!filters.format || card.format === filters.format) &&
     (!filters.status || status === filters.status)
   );
-}
-
-type OursFirst = {
-  /** Every match of ours, in order. */
-  ours: MediaCard[];
-  page: number;
-  size: number;
-  maxPage: number;
-  theirs: (page: number, without?: number[]) => Promise<SearchResults>;
-};
-
-/** Pages of our own matches, and then of what only AniList finds. */
-async function oursFirst({
-  ours,
-  page,
-  size,
-  maxPage,
-  theirs,
-}: OursFirst): Promise<SearchResults> {
-  const ourPages = Math.max(1, Math.ceil(ours.length / size));
-  const onPage = ours.slice((page - 1) * size, page * size);
-  if (page < ourPages) return { results: onPage, hasNextPage: true };
-
-  // Without ours, or whole pages of theirs could be what people saw already.
-  const known = ours.map(({ id }) => id);
-  try {
-    const more = await theirs(
-      page - ourPages + 1,
-      known.length > 0 ? known : undefined,
-    );
-    return {
-      results: [...onPage, ...more.results],
-      hasNextPage: more.hasNextPage && page < maxPage,
-    };
-  } catch (error) {
-    unstable_rethrow(error);
-    if (onPage.length === 0) throw error;
-    console.error("Only our own list is searched now", error);
-    return { results: onPage, hasNextPage: false };
-  }
 }
 
 /** Only anime have a season year. */
@@ -674,7 +690,7 @@ async function cachedSearch(
   if (!data) throw new Error("AniList returned no results");
   return {
     results: theme ? withoutTags(data.Page.media, theme.tag) : data.Page.media,
-    hasNextPage: page < MAX_PAGE && data.Page.pageInfo.hasNextPage,
+    hasNextPage: page < lastPage(size) && data.Page.pageInfo.hasNextPage,
   };
 }
 
@@ -881,26 +897,22 @@ export async function getTheme(
   /** How well it has to fit, in percent. */
   fit: number,
   page: number,
-  /** Part of a title. In lower case, so that casings share what's cached. */
-  q?: string,
-  /** Titles to leave out. */
-  without?: number[],
 ): Promise<{ results: MediaCard[]; hasNextPage: boolean }> {
   "use cache: remote";
   cacheLife("hours");
 
   type Media = MediaCard & Pick<MediaDetail, "tags">;
   const data = await query<{ Page: PageInfo & { media: Media[] } }>(
-    `query ($type: MediaType, $tag: [String], $fit: Int, $page: Int, $search: String, $without: [Int]) {
+    `query ($type: MediaType, $tag: [String], $fit: Int, $page: Int) {
       Page(page: $page, perPage: ${THEME_PAGE}) {
         pageInfo { hasNextPage }
-        media(type: $type, isAdult: false, search: $search, id_not_in: $without, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
+        media(type: $type, isAdult: false, tag_in: $tag, minimumTagRank: $fit, sort: [POPULARITY_DESC, ID]) {
           ${CARD_FIELDS}
           tags { name isMediaSpoiler }
         }
       }
     }`,
-    { type: kind.toUpperCase(), tag: [tag], fit, page, search: q, without },
+    { type: kind.toUpperCase(), tag: [tag], fit, page },
   );
   if (!data) throw new Error("AniList returned no results");
   return {
@@ -915,6 +927,9 @@ type OwnTitle = Pick<MediaDetail, "status" | "season"> & {
   names: string[];
   startDate: { year: number | null };
 };
+
+/** How well it matches, from `titleRanker`. */
+type OwnMatch = { title: OwnTitle; place: number };
 
 /**
  * The most popular titles, or those with a tag: 200 at a time, from chunk 0.
@@ -1017,7 +1032,7 @@ async function findOwn(
   kind: MediaKind,
   theme: ThemeFilter | null,
   q: string,
-): Promise<OwnTitle[]> {
+): Promise<OwnMatch[]> {
   // Titles can move from one list to the next between two requests.
   const titles = new Map(
     (await loadOwn(kind, theme)).map((it) => [it.card.id, it]),
@@ -1028,28 +1043,18 @@ async function findOwn(
       const place = rank(title.names);
       return place === null ? [] : [{ title, place }];
     })
-    .sort((a, b) => a.place - b.place)
-    .map(({ title }) => title);
+    .sort((a, b) => a.place - b.place);
 }
 
 /** Titles with a tag by part of their name. */
-export async function searchTheme(
+export const searchTheme = (
   kind: MediaKind,
   tag: string,
   fit: number,
   page: number,
   q: string,
-): Promise<SearchResults> {
-  const ours = await findOwn(kind, { tag, fit }, q);
-  return oursFirst({
-    ours: ours.map(({ card }) => card),
-    page,
-    size: THEME_PAGE,
-    maxPage: MAX_THEME_PAGE,
-    theirs: (page, without) =>
-      getTheme(kind, tag, fit, page, q.toLowerCase(), without),
-  });
-}
+): Promise<SearchResults> =>
+  searchMedia(kind, { q, sort: "popular", page }, { tag, fit }, THEME_PAGE);
 
 /** Everything a title can be tagged with, besides our own themes. */
 export async function getOtherThemes(): Promise<Theme[]> {
@@ -1486,18 +1491,12 @@ export async function searchEverything(
   // First, as the lists would use up what this needs.
   const found = await cachedEverything(lowered, limit);
   const add = async (kind: MediaKind): Promise<Found<MediaCard>> => {
-    const ours = (await findOwn(kind, null, lowered)).map(({ card }) => card);
-    const known = new Set(ours.map(({ id }) => id));
     const { items, hasMore } = found[kind];
-    const all = [...ours, ...items.filter(({ id }) => !known.has(id))];
-    const rank = titleRanker(q);
-    const isExact = ({ title }: MediaCard) =>
-      rank([title.romaji, title.english].filter((it) => it !== null)) === 0;
-    // A little-known title still comes first for its exact name.
-    const exact = all.filter(isExact);
-    const rest = all.filter((it) => !isExact(it));
+    const own = await findOwn(kind, null, lowered);
+    const { good, partial } = merge(lowered, own, items);
+    const all = [...good, ...partial];
     return {
-      items: [...exact, ...rest].slice(0, limit),
+      items: all.slice(0, limit),
       hasMore: hasMore || all.length > limit,
     };
   };

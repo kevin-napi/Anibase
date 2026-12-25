@@ -156,13 +156,16 @@ only suggests genres and themes, as those need no request to AniList
 (`src/lib/browse-stops.ts`). The page of a theme has one that only finds titles
 with that theme.
 
-AniList misses parts of words: "cyber" doesn't find "Cyberpunk". So every search for
-a title also looks through the 600 most popular anime or manga, or the theme's 200,
-which are kept for a day (`findOwn` in `src/lib/anilist.ts`). The lists count as 12
-requests each and 4 for a theme. They only load while 20 would be left, so after
-a release it can take an hour or two until all are there: searches and the job that
-wakes Shasho load a few at a time. Until
-then, and for titles that aren't on them, there's only what AniList finds.
+AniList misses parts of words: "cyber" doesn't find "Cyberpunk". So every search
+for a title also looks through the 600 most popular anime or manga, or the theme's
+200, which are kept for a day (`findOwn` in `src/lib/anilist.ts`). Whole names come
+first, then whole words and starts of them, then other parts of words. Sorted
+another way, a search with more than 50 matches on AniList has only those.
+
+The lists count as 12 requests each and 4 for a theme. The popular ones only load
+while 20 would be left, so after a release it can take an hour or two until all are
+there: searches and the job that wakes Shasho load a few at a time. Until then, and
+for titles that aren't on them, there's only what AniList finds.
 
 - **A genre's character:** change the AniList id in `GENRE_TICKETS` in
   `src/lib/browse.ts`. Its color is in `src/app/globals.css` and its scenery in
