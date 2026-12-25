@@ -1,10 +1,12 @@
 import Image from "next/image";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
-import { AnimeTicket } from "@/components/anime-ticket";
+import { HomeSection, NothingListed } from "@/components/home-section";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
+import { SeasonPicker } from "@/components/season-picker";
+import { SeasonTickets } from "@/components/season-tickets";
 import { Welcome } from "@/components/welcome";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import Link from "@/components/quiet-link";
@@ -13,7 +15,6 @@ import { getHomeData, type HomeData } from "@/lib/anilist";
 import {
   currentSeason,
   displayTitle,
-  humanize,
   nextSeason,
   plainDescription,
   scoreSummary,
@@ -22,11 +23,6 @@ import { searchHref } from "@/lib/search";
 import { smallCover } from "@/lib/image-sizes";
 import type { AnimeSummary } from "@/lib/types";
 import { loadWelcome } from "@/lib/welcome-data";
-
-const TICKET_GRID = "grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3";
-
-const seasonName = ({ season, year }: ReturnType<typeof currentSeason>) =>
-  `${humanize(season)} ${year}`;
 
 export default function HomePage() {
   return (
@@ -69,54 +65,27 @@ async function Home() {
             <Chart anime={others.slice(0, CHART_SIZE)} />
           </section>
         )}
-        <Section
-          title="This season"
-          href={searchHref(current)}
-          isEmpty={!data.season.length}
-        >
-          <Seasons current={current} />
-          <div className={TICKET_GRID}>
-            {data.season.map((anime, index) => (
-              <AnimeTicket
-                key={anime.id}
-                anime={anime}
-                rank={index + 1}
-                season={seasonName(current)}
-              />
-            ))}
-          </div>
-        </Section>
-        <Section
-          title="Also trending"
-          href="/search?sort=trending"
-          isEmpty={others.length <= CHART_SIZE}
-        >
-          <div className={CARD_GRID}>
-            {others.slice(CHART_SIZE).map((anime) => (
-              <AnimeCard
-                key={anime.id}
-                anime={anime}
-                meta={scoreSummary(anime)}
-              />
-            ))}
-          </div>
-        </Section>
-        <Section
-          title="Coming next season"
-          href={searchHref(next)}
-          isEmpty={!data.upcoming.length}
-        >
-          <div className={TICKET_GRID}>
-            {data.upcoming.map((anime, index) => (
-              <AnimeTicket
-                key={anime.id}
-                anime={anime}
-                rank={index + 1}
-                season={seasonName(next)}
-              />
-            ))}
-          </div>
-        </Section>
+        <SeasonPicker current={current}>
+          <SeasonTickets anime={data.season} season={current} />
+        </SeasonPicker>
+        <HomeSection title="Also trending" href="/search?sort=trending">
+          {others.length > CHART_SIZE ? (
+            <div className={CARD_GRID}>
+              {others.slice(CHART_SIZE).map((anime) => (
+                <AnimeCard
+                  key={anime.id}
+                  anime={anime}
+                  meta={scoreSummary(anime)}
+                />
+              ))}
+            </div>
+          ) : (
+            <NothingListed />
+          )}
+        </HomeSection>
+        <HomeSection title="Coming next season" href={searchHref(next)}>
+          <SeasonTickets anime={data.upcoming} season={next} />
+        </HomeSection>
       </div>
     </>
   );
@@ -208,59 +177,6 @@ function Chart({ anime }: { anime: AnimeSummary[] }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-type AnimeSeason = ReturnType<typeof currentSeason>;
-
-/** Jump to the last few seasons, this one or the next. */
-function Seasons({ current }: { current: AnimeSeason }) {
-  const seasons = [nextSeason({ ...current, year: current.year - 1 })];
-  while (seasons.length < 5) seasons.push(nextSeason(seasons.at(-1)!));
-  return (
-    <nav aria-label="Seasons" className="mb-6 flex flex-wrap gap-2">
-      {seasons.map((season) => {
-        const isCurrent =
-          season.season === current.season && season.year === current.year;
-        return (
-          <Link
-            key={season.season + season.year}
-            href={searchHref(season)}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold hover:bg-fg hover:text-page ${isCurrent ? "bg-accent text-ink" : "bg-panel"}`}
-          >
-            {seasonName(season)}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-function Section({
-  title,
-  href,
-  isEmpty,
-  children,
-}: {
-  title: string;
-  /** Where to see more of the same. */
-  href: string;
-  isEmpty: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <section>
-      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-6">
-        <h2 className="font-display text-3xl font-extrabold">{title}</h2>
-        <Link
-          href={href}
-          className="font-semibold underline hover:text-accent-ink"
-        >
-          See all
-        </Link>
-      </div>
-      {isEmpty ? <p className="text-muted">Nothing listed yet.</p> : children}
-    </section>
   );
 }
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { accentStyle } from "@/lib/accent";
 import { weekOf } from "@/lib/calendar";
 import { displayTitle } from "@/lib/format";
@@ -8,18 +7,13 @@ import { smallCover } from "@/lib/image-sizes";
 import type { Airing } from "@/lib/types";
 import { CutImage } from "./ticket";
 import Link from "./quiet-link";
-
-const noSubscription = () => () => {};
+import { useTimeZone } from "./use-time-zone";
 
 type Props = { airings: Airing[]; now: number };
 
 /** A week of episodes, in the viewer's time zone once the page has loaded. */
 export function WeekCalendar({ airings, now }: Props) {
-  const timeZone = useSyncExternalStore(
-    noSubscription,
-    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    () => "UTC",
-  );
+  const timeZone = useTimeZone();
   const time = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hour: "numeric",

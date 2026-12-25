@@ -54,6 +54,8 @@ export const MAX_PAGE = Math.floor(5000 / PAGE_SIZE);
 export type SearchFilters = {
   q?: string;
   genre?: (typeof GENRES)[number];
+  /** The slug of a theme or of another tag, which may not exist. */
+  theme?: string;
   season?: Season;
   year?: number;
   format?: (typeof FORMATS | typeof MANGA_FORMATS)[number];
@@ -87,6 +89,7 @@ export function parseFilters(
   return {
     q: get("q")?.replace(/\s+/g, " ").slice(0, 100),
     genre: oneOf("genre", GENRES),
+    theme: get("theme")?.match(/^[a-z0-9-]{1,50}$/)?.[0],
     // Manga have no seasons.
     season: kind === "anime" ? oneOf("season", SEASONS) : undefined,
     year: integer("year", FIRST_YEAR, 2100),
@@ -106,6 +109,7 @@ const SEARCH_PATHS: Record<MediaKind, string> = {
 const FILTER_NAMES = [
   "q",
   "genre",
+  "theme",
   "season",
   "year",
   "format",

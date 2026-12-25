@@ -41,7 +41,7 @@ test("prints as much of the date as is known", () => {
 });
 
 test("counts down the days to an exact date", () => {
-  const now = Date.parse("2026-12-23T23:30:00Z");
+  const now = { year: 2026, month: 12, day: 23 };
   assert.equal(countdown(date(2027, 1, 10), now), "In 18 days");
   assert.equal(countdown(date(2026, 12, 24), now), "Tomorrow");
   assert.equal(countdown(date(2026, 12, 23), now), "Today");
@@ -116,4 +116,7 @@ test("reads what AniList sends", () => {
   assert.deepEqual(sequel.prequels, [6]);
   assert.equal(sequel.studio, "MAPPA");
   assert.equal(toUpcoming(media(1)).studio, null);
+  assert.equal(toUpcoming(media(1)).airingAt, null);
+  const first = { nextAiringEpisode: { airingAt: 5, episode: 1 } };
+  assert.equal(toUpcoming(media(1, first)).airingAt, 5);
 });

@@ -293,6 +293,20 @@ export function findStop(slug: string): ThemeStop | null {
 export const themeOfTag = (tag: string): Theme | undefined =>
   THEMES.find((theme) => theme.tag === tag);
 
+/** What to ask AniList for to find a theme or another tag, from an address. */
+export type ThemeFilter = {
+  tag: string;
+  /** How well it has to fit, in percent. */
+  fit: number;
+};
+
+export function findFilter(slug: string, others: Theme[]): ThemeFilter | null {
+  const own = findStop(slug)?.theme;
+  if (own) return { tag: own.tag, fit: MIN_FIT };
+  const other = others.find((theme) => theme.slug === slug);
+  return other ? { tag: other.tag, fit: MIN_TAG_FIT } : null;
+}
+
 export const tagSlug = (tag: string) =>
   tag
     .toLowerCase()
@@ -327,7 +341,7 @@ export const toThemes = (tags: Tag[]): Theme[] =>
     }));
 
 type Tagged = {
-  tags: Pick<MediaDetail["tags"][number], "name" | "isMediaSpoiler">[];
+  tags?: Pick<MediaDetail["tags"][number], "name" | "isMediaSpoiler">[];
 };
 
 /**
@@ -336,5 +350,5 @@ type Tagged = {
  */
 export const withoutSpoilers = <T extends Tagged>(media: T[], tag: string) =>
   media.filter(
-    ({ tags }) => !tags.some((it) => it.name === tag && it.isMediaSpoiler),
+    ({ tags }) => !tags?.some((it) => it.name === tag && it.isMediaSpoiler),
   );

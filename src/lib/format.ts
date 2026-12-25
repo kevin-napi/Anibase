@@ -20,6 +20,17 @@ export function nextSeason({ season, year }: SeasonOfYear): SeasonOfYear {
     : { season: SEASONS[index], year };
 }
 
+/** "Fall 2026" */
+export const seasonName = ({ season, year }: SeasonOfYear): string =>
+  `${humanize(season)} ${year}`;
+
+/** What the home page can show: the last three seasons, this one, the next. */
+export function homeSeasons(current: SeasonOfYear): SeasonOfYear[] {
+  const seasons = [nextSeason({ ...current, year: current.year - 1 })];
+  while (seasons.length < 5) seasons.push(nextSeason(seasons.at(-1)!));
+  return seasons;
+}
+
 export function displayTitle(title: Title): string {
   return title.english || title.romaji || "Untitled";
 }

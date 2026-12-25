@@ -27,7 +27,6 @@ test("tickets show the premiere until a show starts", () => {
       nextDate(
         anime({
           status: "NOT_YET_RELEASED",
-          nextAiringEpisode: { episode: 1, airingAt: 27 * 3600 },
           startDate: { year, month, day },
         }),
         0,
@@ -38,6 +37,13 @@ test("tickets show the premiere until a show starts", () => {
   assert.deepEqual(day(2027, null, null), ["Premieres", "Winter 2027"]);
   const unknown = anime({ status: "NOT_YET_RELEASED", season: null });
   assert.equal(nextDate(unknown).day, "TBA");
+  const first = anime({
+    status: "NOT_YET_RELEASED",
+    nextAiringEpisode: { episode: 1, airingAt: 3600 },
+    startDate: { year: 2027, month: 1, day: 9 },
+  });
+  assert.deepEqual(Object.values(nextDate(first, 0)), ["Premieres", 3600]);
+  assert.equal(nextDate(first, 3600_000).day, "Out now");
 });
 
 test("tickets show when the next episode airs", () => {

@@ -3,10 +3,12 @@ import { test } from "node:test";
 import {
   currentSeason,
   displayTitle,
+  homeSeasons,
   humanize,
   initial,
   nextSeason,
   plainDescription,
+  seasonName,
   timeUntil,
 } from "./format.ts";
 
@@ -58,4 +60,11 @@ test("initials keep emoji whole", () => {
   assert.equal(initial("ann"), "A");
   assert.equal(initial("🍜 Ramen"), "🍜");
   assert.equal(initial(""), "");
+});
+
+test("the home page has a year of seasons and the next one", () => {
+  assert.deepEqual(
+    homeSeasons({ season: "FALL", year: 2026 }).map(seasonName),
+    ["Winter 2026", "Spring 2026", "Summer 2026", "Fall 2026", "Winter 2027"],
+  );
 });

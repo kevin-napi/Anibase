@@ -7,6 +7,7 @@ import {
   themeHref,
   tagHref,
   tagSlug,
+  findFilter,
   themeOfTag,
   THEMES,
   toThemes,
@@ -85,4 +86,14 @@ test("titles whose tag is a spoiler aren't listed under it", () => {
   const open = { id: 1, tags: [tag("Time Loop", false), tag("Gods", true)] };
   const secret = { id: 2, tags: [tag("Time Loop", true)] };
   assert.deepEqual(withoutSpoilers([open, secret], "Time Loop"), [open]);
+});
+
+test("a search finds our themes and AniList's other tags", () => {
+  const others = [
+    { slug: "shounen", name: "Shounen", tag: "Shounen", about: "" },
+  ];
+  assert.deepEqual(findFilter("cooking", others), { tag: "Food", fit: 75 });
+  assert.deepEqual(findFilter("cooking", []), { tag: "Food", fit: 75 });
+  assert.deepEqual(findFilter("shounen", others), { tag: "Shounen", fit: 60 });
+  assert.equal(findFilter("shounen", []), null);
 });

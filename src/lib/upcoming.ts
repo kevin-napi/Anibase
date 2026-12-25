@@ -1,12 +1,7 @@
 import { currentSeason, nextSeason, type SeasonOfYear } from "./format.ts";
 import type { ListEntry } from "./list";
+import { premieresAt, type FuzzyDate } from "./premiere.ts";
 import type { Cover, Season, Title } from "./types";
-
-type FuzzyDate = {
-  year: number | null;
-  month: number | null;
-  day: number | null;
-};
 
 /** An anime that hasn't started yet. */
 export type UpcomingAnime = {
@@ -15,7 +10,10 @@ export type UpcomingAnime = {
   coverImage: Cover;
   format: string | null;
   studio: string | null;
+  /** The day in Japan. */
   startDate: FuzzyDate;
+  /** When the first episode airs, in Unix seconds. */
+  airingAt: number | null;
   /** The seasons right before it. */
   prequels: number[];
 };
@@ -36,7 +34,11 @@ export function comingSeasons(now: Date): SeasonOfYear[] {
 }
 
 /** An upcoming anime the way AniList sends it. */
-export type UpcomingMedia = Omit<UpcomingAnime, "studio" | "prequels"> & {
+export type UpcomingMedia = Omit<
+  UpcomingAnime,
+  "studio" | "prequels" | "airingAt"
+> & {
+  nextAiringEpisode: { airingAt: number; episode: number } | null;
   season: Season | null;
   popularity: number | null;
   studios: { nodes: { name: string }[] };
@@ -49,6 +51,7 @@ export const toUpcoming = (media: UpcomingMedia): UpcomingAnime => ({
   coverImage: media.coverImage,
   format: media.format,
   startDate: media.startDate,
+  airingAt: premieresAt(media),
   studio: media.studios.nodes[0]?.name ?? null,
   prequels: media.relations.edges
     .filter(({ relationType }) => relationType === "PREQUEL")
@@ -81,11 +84,13 @@ export function dateStub({ year, month, day }: FuzzyDate): [string, string] {
 /** "In 18 days", when the exact date is known and hasn't passed. */
 export function countdown(
   { year, month, day }: FuzzyDate,
-  now: number,
+  today: { year: number; month: number; day: number },
 ): string | null {
   if (!year || !month || !day) return null;
-  const today = Math.floor(now / 86_400_000);
-  const days = Date.UTC(year, month - 1, day) / 86_400_000 - today;
+  const days =
+    (Date.UTC(year, month - 1, day) -
+      Date.UTC(today.year, today.month - 1, today.day)) /
+    86_400_000;
   if (days < 0) return null;
   if (days === 0) return "Today";
   return days === 1 ? "Tomorrow" : `In ${days} days`;

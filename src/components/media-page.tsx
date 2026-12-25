@@ -8,6 +8,7 @@ import { GenrePills } from "@/components/genre-pills";
 import { ListPanel } from "@/components/list-panel";
 import { LoadError } from "@/components/load-error";
 import { MediaExtras, MediaFacts } from "@/components/media-sidebar";
+import { PremiereStub } from "@/components/premiere-date";
 import { Reviews } from "@/components/reviews";
 import { Synopsis } from "@/components/synopsis";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
@@ -20,6 +21,7 @@ import {
   plainDescription,
 } from "@/lib/format";
 import { isUnreleased } from "@/lib/list";
+import { premieresAt } from "@/lib/premiere";
 import { detailStub, scoreStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
 import { sharedAs } from "@/lib/share";
@@ -67,6 +69,8 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
   if (!anime) notFound();
 
   const title = displayTitle(anime.title);
+  const premiere =
+    kind === "anime" && isUnreleased(anime) ? premieresAt(anime) : null;
   const synopsis = plainDescription(anime.description) || "No synopsis yet.";
 
   return (
@@ -129,10 +133,14 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
               </div>
             </div>
           </TicketBody>
-          <TicketStub
-            stub={kind === "anime" ? detailStub(anime) : scoreStub(anime)}
-            className="lg:w-40"
-          />
+          {premiere ? (
+            <PremiereStub airingAt={premiere} className="lg:w-40" />
+          ) : (
+            <TicketStub
+              stub={kind === "anime" ? detailStub(anime) : scoreStub(anime)}
+              className="lg:w-40"
+            />
+          )}
         </div>
 
         {/* Two columns that each stack on their own. Phones mix them, so that

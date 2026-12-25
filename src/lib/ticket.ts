@@ -1,4 +1,5 @@
 import { humanize, shortDate } from "./format.ts";
+import { premieresAt } from "./premiere.ts";
 import type { MediaDetail, AnimePreview } from "./types";
 
 /** Three lines on a ticket's stub; the middle one is printed large. */
@@ -18,7 +19,7 @@ export function premiereStub({
   startDate: { year, month, day },
   season,
   seasonYear,
-}: AnimePreview): Stub {
+}: Pick<AnimePreview, "startDate" | "season" | "seasonYear">): Stub {
   if (year && month && day) {
     return {
       top: monthName(month, "long"),
@@ -52,6 +53,10 @@ export function nextDate(
   now: number = Date.now(),
 ): NextDate {
   if (anime.status === "NOT_YET_RELEASED") {
+    const at = premieresAt(anime);
+    if (at) {
+      return { label: "Premieres", day: at * 1000 > now ? at : "Out now" };
+    }
     const { year, month, day } = anime.startDate;
     if (year && month && day) {
       const date = new Date(Date.UTC(year, month - 1, day));

@@ -19,6 +19,7 @@ test("valid params become filters", () => {
     parseFilters({
       q: "  cowboy   bebop ",
       genre: "Sci-Fi",
+      theme: "time-loops",
       season: "SPRING",
       year: "1998",
       format: "TV",
@@ -29,6 +30,7 @@ test("valid params become filters", () => {
     {
       q: "cowboy bebop",
       genre: "Sci-Fi",
+      theme: "time-loops",
       season: "SPRING",
       year: 1998,
       format: "TV",
@@ -43,6 +45,7 @@ test("invalid and empty params are dropped", () => {
   const filters = parseFilters({
     q: "",
     genre: "Hentai",
+    theme: "Time Loops!",
     season: "MONSOON",
     year: "12",
     format: "MANGA",

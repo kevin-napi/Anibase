@@ -1,9 +1,10 @@
 import Form from "next/form";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
-import { searchMedia, type SearchResults } from "@/lib/anilist";
+import { getOtherThemes, searchMedia, type SearchResults } from "@/lib/anilist";
 import { humanize, scoreSummary } from "@/lib/format";
 import {
   FIRST_YEAR,
@@ -17,6 +18,12 @@ import {
   searchHref,
   type SearchFilters,
 } from "@/lib/search";
+import {
+  findFilter,
+  THEME_LINES,
+  type Theme,
+  type ThemeFilter,
+} from "@/lib/themes";
 import type { MediaKind } from "@/lib/types";
 import { PageSign } from "./page-links";
 
@@ -44,16 +51,31 @@ export function MediaSearch({ kind, searchParams }: Props) {
   );
 }
 
+/** AniList's tags that aren't themes of ours, or null if it doesn't answer. */
+async function loadOthers(): Promise<Theme[] | null> {
+  try {
+    return await getOtherThemes();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(error);
+    return null;
+  }
+}
+
 async function Search({ kind, searchParams }: Props) {
   const filters = parseFilters(await searchParams, kind);
   await connection();
+  const others = await loadOthers();
+  const theme = filters.theme ? findFilter(filters.theme, others ?? []) : null;
+  // Without AniList's answer, it may well exist.
+  if (!theme && others) filters.theme = undefined;
   const key = searchHref(filters, kind);
   return (
     <>
       {/* Keyed so the fields reset when a link changes the filters. */}
-      <Filters key={key} kind={kind} filters={filters} />
+      <Filters key={key} kind={kind} filters={filters} others={others ?? []} />
       <Suspense key={`results ${key}`} fallback={<ResultsSkeleton />}>
-        <Results kind={kind} filters={filters} />
+        <Results kind={kind} filters={filters} theme={theme} />
       </Suspense>
     </>
   );
@@ -61,7 +83,8 @@ async function Search({ kind, searchParams }: Props) {
 
 type FilterProps = { kind: MediaKind; filters: SearchFilters };
 
-function Filters({ kind, filters }: FilterProps) {
+function Filters({ kind, filters, others }: FilterProps & { others: Theme[] }) {
+  const isAnime = kind === "anime";
   const lastYear = new Date().getUTCFullYear() + 2;
   const years = Array.from({ length: lastYear - FIRST_YEAR + 1 }, (_, i) =>
     String(lastYear - i),
@@ -82,11 +105,25 @@ function Filters({ kind, filters }: FilterProps) {
           Search
         </button>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         <Select name="genre" label="Genre" value={filters.genre}>
           {options(GENRES, (genre) => genre)}
         </Select>
-        {kind === "anime" && (
+        <Select name="theme" label="Theme" value={filters.theme}>
+          {THEME_LINES.map(({ name, themes }) => (
+            <optgroup key={name} label={name}>
+              {themeOptions(themes)}
+            </optgroup>
+          ))}
+          {others.length > 0 && (
+            <optgroup label="Everything else">
+              {themeOptions(
+                others.toSorted((a, b) => a.name.localeCompare(b.name)),
+              )}
+            </optgroup>
+          )}
+        </Select>
+        {isAnime && (
           <Select name="season" label="Season" value={filters.season}>
             {options(SEASONS, humanize)}
           </Select>
@@ -100,7 +137,15 @@ function Filters({ kind, filters }: FilterProps) {
         <Select name="status" label="Status" value={filters.status}>
           {options(STATUSES, humanize)}
         </Select>
-        <Select name="sort" label="Sort by" value={filters.sort} required>
+        <Select
+          name="sort"
+          label="Sort by"
+          value={filters.sort}
+          required
+          className={
+            isAnime ? "max-lg:col-span-2" : "sm:col-span-3 lg:col-span-2"
+          }
+        >
           {options(SORTS, (sort) => SORT_LABELS[sort])}
         </Select>
       </div>
@@ -115,6 +160,13 @@ function Filters({ kind, filters }: FilterProps) {
     </Form>
   );
 }
+
+const themeOptions = (themes: Theme[]) =>
+  themes.map(({ slug, name }) => (
+    <option key={slug} value={slug}>
+      {name}
+    </option>
+  ));
 
 function options<T extends string>(
   values: readonly T[],
@@ -132,16 +184,18 @@ function Select({
   label,
   value,
   required = false,
+  className = "",
   children,
 }: {
   name: string;
   label: string;
   value?: string;
   required?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <label className="text-sm text-muted">
+    <label className={`text-sm text-muted ${className}`}>
       {label}
       <select
         name={name}
@@ -155,10 +209,13 @@ function Select({
   );
 }
 
-async function Results({ kind, filters }: FilterProps) {
+type ResultsProps = FilterProps & { theme: ThemeFilter | null };
+
+async function Results({ kind, filters, theme }: ResultsProps) {
   let data: SearchResults;
   try {
-    data = await searchMedia(kind, filters);
+    if (filters.theme && !theme) throw new Error("AniList returned no tags");
+    data = await searchMedia(kind, filters, theme);
   } catch (error) {
     console.error(error);
     return (
@@ -173,7 +230,9 @@ async function Results({ kind, filters }: FilterProps) {
     <section aria-label="Results" className="mt-10">
       {results.length === 0 ? (
         <p>
-          No {kind} match this search. Check the spelling or remove a filter.
+          {hasNextPage
+            ? "There's nothing on this page."
+            : `No ${kind} match this search. Check the spelling or remove a filter.`}
         </p>
       ) : (
         <div className={CARD_GRID}>

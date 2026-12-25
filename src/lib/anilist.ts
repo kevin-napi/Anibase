@@ -8,16 +8,17 @@ import {
   type WellRated,
 } from "./browse";
 import { companyAnime, toCompanies, type StudioNode } from "./companies";
-import {
-  displayTitle,
-  nextSeason,
-  type SeasonOfYear,
-} from "./format";
+import { displayTitle, nextSeason, type SeasonOfYear } from "./format";
 import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { MAX_PAGE, PAGE_SIZE, type SearchFilters } from "./search";
 import { pickSpotlight, type Spotlight, type SpotlightShow } from "./spotlight";
-import { toThemes, withoutSpoilers, type Theme } from "./themes";
+import {
+  toThemes,
+  withoutSpoilers,
+  type Theme,
+  type ThemeFilter,
+} from "./themes";
 import type {
   Airing,
   AnimePreview,
@@ -61,6 +62,12 @@ const SUMMARY_FIELDS = `
   averageScore
   genres
   nextAiringEpisode { airingAt episode }
+`;
+
+const PREVIEW_FIELDS = `
+  source
+  studios(isMain: true) { nodes { id name } }
+  startDate { year month day }
 `;
 
 export class AniListError extends Error {
@@ -161,12 +168,7 @@ export async function getHomeData(current: SeasonOfYear): Promise<HomeData> {
       }
     }
     fragment summary on Media { ${SUMMARY_FIELDS} }
-    fragment preview on Media {
-      ...summary
-      source
-      studios(isMain: true) { nodes { id name } }
-      startDate { year month day }
-    }`,
+    fragment preview on Media { ...summary ${PREVIEW_FIELDS} }`,
     {
       season: current.season,
       year: current.year,
@@ -181,6 +183,29 @@ export async function getHomeData(current: SeasonOfYear): Promise<HomeData> {
     upcoming: data.upcoming.media,
     spotlight: pickSpotlight(data.spotlight.media, new Date()),
   };
+}
+
+/** A season's most popular anime, for the home page. */
+export async function getSeason({
+  season,
+  year,
+}: SeasonOfYear): Promise<AnimePreview[]> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  const data = await query<{ Page: { media: AnimePreview[] } }>(
+    `query ($season: MediaSeason, $year: Int) {
+      Page(perPage: 12) {
+        media(type: ANIME, isAdult: false, status_not: CANCELLED, season: $season, seasonYear: $year, sort: POPULARITY_DESC) {
+          ${SUMMARY_FIELDS}
+          ${PREVIEW_FIELDS}
+        }
+      }
+    }`,
+    { season, year },
+  );
+  if (!data) throw new Error("AniList returned no season");
+  return data.Page.media;
 }
 
 /**
@@ -214,6 +239,7 @@ export async function getUpcoming(
       season
       popularity
       startDate { year month day }
+      nextAiringEpisode { airingAt episode }
       studios(isMain: true) { nodes { id name } }
       relations { edges { relationType node { id } } }
     }`,
@@ -492,9 +518,11 @@ export type SearchResults = { results: AnimeSummary[]; hasNextPage: boolean };
 export async function searchMedia(
   kind: MediaKind,
   filters: SearchFilters,
+  /** What `filters.theme` stands for. */
+  theme: ThemeFilter | null = null,
 ): Promise<SearchResults> {
   // Titles match case-insensitively, so share cache entries between casings.
-  return cachedSearch(kind, { ...filters, q: filters.q?.toLowerCase() });
+  return cachedSearch(kind, { ...filters, q: filters.q?.toLowerCase() }, theme);
 }
 
 /** Only anime have a season year. */
@@ -506,6 +534,7 @@ const yearFilter = (kind: MediaKind, year: number | undefined) =>
 async function cachedSearch(
   kind: MediaKind,
   filters: SearchFilters,
+  theme: ThemeFilter | null,
 ): Promise<SearchResults> {
   "use cache: remote";
   cacheLife("hours");
@@ -514,12 +543,18 @@ async function cachedSearch(
   // Undefined variables are left out of the JSON, which AniList reads as
   // "don't filter on this".
   const data = await query<{
-    Page: { pageInfo: { hasNextPage: boolean }; media: AnimeSummary[] };
+    Page: {
+      pageInfo: { hasNextPage: boolean };
+      media: (AnimeSummary & { tags?: MediaDetail["tags"] })[];
+    };
   }>(
-    `query ($page: Int, $perPage: Int, $type: MediaType, $search: String, $genre: String, $season: MediaSeason, $year: Int, $started: String, $format: MediaFormat, $status: MediaStatus, $sort: [MediaSort]) {
+    `query ($page: Int, $perPage: Int, $type: MediaType, $search: String, $genre: String, $tag: [String], $fit: Int, $season: MediaSeason, $year: Int, $started: String, $format: MediaFormat, $status: MediaStatus, $sort: [MediaSort]) {
       Page(page: $page, perPage: $perPage) {
         pageInfo { hasNextPage }
-        media(type: $type, isAdult: false, search: $search, genre: $genre, season: $season, seasonYear: $year, startDate_like: $started, format: $format, status: $status, sort: $sort) { ${SUMMARY_FIELDS} }
+        media(type: $type, isAdult: false, search: $search, genre: $genre, tag_in: $tag, minimumTagRank: $fit, season: $season, seasonYear: $year, startDate_like: $started, format: $format, status: $status, sort: $sort) {
+          ${SUMMARY_FIELDS}
+          ${theme ? "tags { name isMediaSpoiler }" : ""}
+        }
       }
     }`,
     {
@@ -528,6 +563,8 @@ async function cachedSearch(
       type: kind.toUpperCase(),
       search: q,
       genre,
+      tag: theme ? [theme.tag] : undefined,
+      fit: theme?.fit,
       season,
       ...yearFilter(kind, year),
       format,
@@ -537,7 +574,7 @@ async function cachedSearch(
   );
   if (!data) throw new Error("AniList returned no results");
   return {
-    results: data.Page.media,
+    results: theme ? withoutTags(data.Page.media, theme.tag) : data.Page.media,
     hasNextPage: page < MAX_PAGE && data.Page.pageInfo.hasNextPage,
   };
 }
@@ -671,6 +708,18 @@ export async function getPortraits(
   );
 }
 
+/** Without spoilers, and without the tags: they're most of an answer. */
+function withoutTags<T extends { tags?: MediaDetail["tags"] }>(
+  media: T[],
+  tag: string,
+): Omit<T, "tags">[] {
+  return withoutSpoilers(media, tag).map((item) => {
+    const rest = { ...item };
+    delete rest.tags;
+    return rest;
+  });
+}
+
 const THEME_PAGE = 36;
 export const MAX_THEME_PAGE = Math.floor(5000 / THEME_PAGE);
 
@@ -702,14 +751,8 @@ export async function getTheme(
     { type: kind.toUpperCase(), tag: [tag], fit, page },
   );
   if (!data) throw new Error("AniList returned no results");
-  const results: (MediaCard & { tags?: unknown })[] = withoutSpoilers(
-    data.Page.media,
-    tag,
-  );
-  // They're most of the answer, and of no more use.
-  for (const media of results) delete media.tags;
   return {
-    results,
+    results: withoutTags(data.Page.media, tag),
     hasNextPage: page < MAX_THEME_PAGE && data.Page.pageInfo.hasNextPage,
   };
 }

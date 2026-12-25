@@ -3,30 +3,15 @@ import { accentStyle } from "@/lib/accent";
 import { displayTitle, humanize } from "@/lib/format";
 import type { ListStatus } from "@/lib/list";
 import { STATUS_LABELS } from "@/lib/list";
-import { countdown, dateStub, type UpcomingAnime } from "@/lib/upcoming";
+import type { UpcomingAnime } from "@/lib/upcoming";
 import { PLAN_LOOK } from "./plan-look";
 import { PlanButton } from "./plan-button";
+import { DateLines, Wait } from "./premiere-date";
 import { CutImage } from "./ticket";
 import Link from "./quiet-link";
 
 const credits = ({ studio, format }: UpcomingAnime) =>
   [studio, format && humanize(format)].filter(Boolean).join(", ");
-
-function DateLines({ anime, small }: { anime: UpcomingAnime; small?: true }) {
-  const [top, main] = dateStub(anime.startDate);
-  return (
-    <span className="flex flex-col">
-      {top && (
-        <span className="text-sm leading-tight font-semibold">{top}</span>
-      )}{" "}
-      <span
-        className={`font-display leading-none font-extrabold ${small && main.length > 2 ? "text-xl" : "text-3xl"}`}
-      >
-        {main}
-      </span>
-    </span>
-  );
-}
 
 /** Whose list the ticket is about: undefined when nobody can have one. */
 export type Viewer = { status: ListStatus | null } | "signed out" | undefined;
@@ -35,9 +20,8 @@ type TallProps = { anime: UpcomingAnime; viewer: Viewer; now: number };
 
 /** One of the big three of a season, with a stub that tears off when planned. */
 export function TallTicket({ anime, viewer, now }: TallProps) {
-  const { coverImage } = anime;
+  const { coverImage, startDate, airingAt } = anime;
   const title = displayTitle(anime.title);
-  const wait = countdown(anime.startDate, now);
   const status = typeof viewer === "object" ? viewer.status : null;
   return (
     <article
@@ -57,11 +41,7 @@ export function TallTicket({ anime, viewer, now }: TallProps) {
             className="object-cover object-[50%_22%] transition-transform duration-500 group-hover:scale-105"
           />
         )}
-        {wait && (
-          <p className="absolute top-3 right-3 rounded-full bg-sun px-3 py-1 text-sm font-bold text-ink">
-            {wait}
-          </p>
-        )}
+        <Wait startDate={startDate} airingAt={airingAt} now={now} />
         <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-[#06111d] from-20% via-[#06111d]/80 via-60% to-transparent px-4 pt-20 pb-4 text-white">
           <h3 className="line-clamp-2 font-display text-xl leading-tight font-extrabold">
             <Link
@@ -77,7 +57,7 @@ export function TallTicket({ anime, viewer, now }: TallProps) {
       <div
         className={`ticket-stub flex min-h-18 flex-1 origin-top-left items-center justify-between gap-2 rounded-b-lg border-t-2 border-dashed border-ink/35 bg-accent py-2 pr-2 pl-4 text-ink transition duration-300 ${status ? "translate-x-1 translate-y-2 rotate-2" : ""}`}
       >
-        <DateLines anime={anime} />
+        <DateLines startDate={startDate} airingAt={airingAt} />
         {viewer === "signed out" && (
           <Link
             href="/sign-in?next=/upcoming"
@@ -112,7 +92,7 @@ export function RowTicket({
   anime: UpcomingAnime;
   note?: string;
 }) {
-  const { coverImage } = anime;
+  const { coverImage, startDate, airingAt } = anime;
   return (
     <article
       style={accentStyle(coverImage.color)}
@@ -138,7 +118,7 @@ export function RowTicket({
         </div>
       </div>
       <div className="ticket-stub flex w-19 shrink-0 origin-bottom-left items-center justify-center rounded-r-lg border-l-2 border-dashed border-ink/35 bg-accent text-center text-ink transition-transform duration-300 group-hover:rotate-3">
-        <DateLines anime={anime} small />
+        <DateLines startDate={startDate} airingAt={airingAt} small />
       </div>
     </article>
   );
