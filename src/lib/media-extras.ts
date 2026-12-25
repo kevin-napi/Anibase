@@ -149,62 +149,48 @@ export function youtubeTrailer(trailer: MediaDetail["trailer"]): string | null {
 
 type Relation = MediaDetail["relations"]["edges"][number];
 
-const ADAPTATIONS = "Adaptations";
-
-/** Related titles by section. The rest goes under "More". */
-const SECTIONS = [
-  { name: "Prequels and sequels", types: ["PREQUEL", "SEQUEL"] },
-  { name: ADAPTATIONS, types: ["ADAPTATION", "SOURCE"] },
-  {
-    name: "Side stories and spin-offs",
-    types: [
-      "PARENT",
-      "SIDE_STORY",
-      "SPIN_OFF",
-      "ALTERNATIVE",
-      "SUMMARY",
-      "COMPILATION",
-      "CONTAINS",
-    ],
-  },
-  { name: "More", types: [] },
+/** In the order people look for them. Any others come last. */
+const RELATIONS = [
+  ["PREQUEL"],
+  ["SEQUEL"],
+  ["ADAPTATION", "SOURCE"],
+  ["PARENT", "SIDE_STORY"],
+  ["SPIN_OFF", "ALTERNATIVE", "SUMMARY", "COMPILATION", "CONTAINS"],
 ];
-
-export type RelationSection = { name: string; edges: Relation[] };
+const ADAPTED = 2;
 
 /**
- * What's related to an anime or manga, in sections and oldest first. Of the
+ * What's related to an anime or manga, oldest first within each kind. Of the
  * adaptations, the best known one comes first.
  */
-export function relationSections(edges: Relation[]): RelationSection[] {
-  const known = SECTIONS.flatMap(({ types }) => types);
-  const year = ({ node }: Relation) => node.startDate?.year ?? Infinity;
-  const byAge = edges
+export function sortRelations(edges: Relation[]): Relation[] {
+  const rank = ({ relationType }: Relation) => {
+    const index = RELATIONS.findIndex((it) => it.includes(relationType));
+    return index < 0 ? RELATIONS.length : index;
+  };
+  const year = ({ node }: Relation) => node.startDate?.year ?? 9999;
+  const fans = ({ node }: Relation) => node.popularity ?? 0;
+  return edges
     .filter(({ node }) => !node.isAdult)
-    // Two without a year would give NaN.
-    .toSorted((a, b) => (year(a) === year(b) ? 0 : year(a) - year(b)));
-  return SECTIONS.flatMap(({ name, types }) => {
-    const found =
-      types.length > 0
-        ? types.flatMap((type) =>
-            byAge.filter(({ relationType }) => relationType === type),
-          )
-        : byAge.filter(({ relationType }) => !known.includes(relationType));
-    if (name === ADAPTATIONS) {
-      const fans = ({ node }: Relation) => node.popularity ?? 0;
-      found.sort((a, b) => fans(b) - fans(a));
-    }
-    return found.length > 0 ? [{ name, edges: found }] : [];
-  });
+    .toSorted(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (rank(a) === ADAPTED ? fans(b) - fans(a) : year(a) - year(b)),
+    );
 }
 
-/** Such as "Sequel · TV · 2026". */
-export function relationDetail({ node, relationType }: Relation): string {
-  // "Adaptations" already says so above them.
-  const type = ["ADAPTATION", "SOURCE"].includes(relationType)
-    ? null
-    : humanize(relationType);
-  return [type, node.format && humanize(node.format), node.startDate?.year]
-    .filter(Boolean)
-    .join(" · ");
+/** Such as "Sequel" with "TV · 2026", or "Manga" with "2020". */
+export function describeRelation({ node, relationType }: Relation) {
+  const format = node.format && humanize(node.format);
+  // "Adaptation", "Other" and "Character" say less than what it is.
+  const isTelling = RELATIONS.some(
+    (types, index) => index !== ADAPTED && types.includes(relationType),
+  );
+  const label = (!isTelling && format) || humanize(relationType);
+  return {
+    label,
+    detail: [label !== format && format, node.startDate?.year]
+      .filter(Boolean)
+      .join(" · "),
+  };
 }

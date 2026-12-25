@@ -23,10 +23,9 @@ import {
 } from "@/lib/format";
 import { isUnreleased } from "@/lib/list";
 import {
-  relationDetail,
-  relationSections,
+  describeRelation,
+  sortRelations,
   youtubeTrailer,
-  type RelationSection,
 } from "@/lib/media-extras";
 import { premieresAt } from "@/lib/premiere";
 import { detailStub, scoreStub } from "@/lib/ticket";
@@ -79,10 +78,7 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
   const premiere =
     kind === "anime" && isUnreleased(anime) ? premieresAt(anime) : null;
   const trailer = youtubeTrailer(anime.trailer);
-  const related = relationSections(anime.relations.edges);
-  // Two sections are about as high as the trailer.
-  const beside = trailer ? related.slice(0, 2) : [];
-  const below = related.slice(beside.length);
+  const characters = anime.characters.edges;
   const synopsis = plainDescription(anime.description) || "No synopsis yet.";
 
   return (
@@ -154,11 +150,11 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
             <MediaFacts kind={kind} media={anime} />
           </div>
           <div className={`${RIGHT} mb-5 space-y-7`}>
-            {trailer && (
+            {trailer ? (
               <div className="grid gap-x-3 gap-y-7 xl:grid-cols-3">
                 <section
                   className={
-                    beside.length > 0 ? "xl:col-span-2" : "xl:col-span-3"
+                    characters.length > 0 ? "xl:col-span-2" : "xl:col-span-3"
                   }
                 >
                   <h2 className={HEADING}>Trailer</h2>
@@ -169,29 +165,12 @@ async function MediaDetails({ kind, params, searchParams }: Props) {
                     image={anime.bannerImage ?? anime.coverImage.extraLarge}
                   />
                 </section>
-                {beside.length > 0 && (
-                  <div className="grid content-start gap-x-3 gap-y-7 sm:max-xl:grid-cols-2">
-                    {beside.map((section) => (
-                      <Related key={section.name} {...section} limit={2} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            {below.length > 1 ? (
-              <div
-                className={`grid gap-x-3 gap-y-7 sm:grid-cols-2 ${below.length === 3 ? "xl:grid-cols-3" : ""}`}
-              >
-                {below.map((section) => (
-                  <Related key={section.name} {...section} limit={4} />
-                ))}
+                <Characters edges={characters} isBesideTrailer />
               </div>
             ) : (
-              below.map((section) => (
-                <Related key={section.name} {...section} isWide />
-              ))
+              <Characters edges={characters} />
             )}
-            <Characters edges={anime.characters.edges} />
+            <Related edges={anime.relations.edges} />
             {kind === "anime" && (
               <Suspense>
                 <EpisodeTopics
@@ -227,42 +206,47 @@ const TILES = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
 const TILE =
   "group relative flex overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)]";
 
-type RelatedProps = RelationSection & {
-  limit?: 2 | 4 | 6;
-  /** Alone in its row. */
-  isWide?: boolean;
-};
-
-function Related({ name, edges, limit, isWide = false }: RelatedProps) {
+function Related({ edges }: Pick<MediaDetail["relations"], "edges">) {
+  const related = sortRelations(edges);
+  if (related.length === 0) return null;
   return (
-    <section className="min-w-0">
-      <h2 className={HEADING}>{name}</h2>
+    <section>
+      <h2 className={HEADING}>Related</h2>
       <FoldedList
-        count={edges.length}
-        limit={limit}
-        className={isWide ? TILES : "grid gap-3"}
+        count={related.length}
+        className="grid grid-cols-3 gap-x-3 gap-y-5 lg:grid-cols-6"
       >
-        {edges.map((edge) => {
+        {related.map((edge) => {
           const { node } = edge;
+          const { label, detail } = describeRelation(edge);
           return (
-            <li key={node.id} className={TILE}>
-              <CutImage
-                src={node.coverImage.extraLarge}
-                color={node.coverImage.color}
-                sizes="64px"
-                className="h-20 w-16"
-              />
-              <div className="min-w-0 self-center py-1 pr-3 pl-2">
-                <p className="line-clamp-2 text-sm font-semibold">
-                  <Link
-                    href={`/${node.type === "ANIME" ? "anime" : "manga"}/${node.id}`}
-                    className="hover:text-accent-ink after:absolute after:inset-0"
-                  >
-                    {displayTitle(node.title)}
-                  </Link>
+            <li key={node.id} className="group relative min-w-0">
+              <div
+                className="relative aspect-[2/3] overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)] transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_7px_0_var(--color-accent)]"
+                style={{ backgroundColor: node.coverImage.color ?? undefined }}
+              >
+                {node.coverImage.extraLarge && (
+                  <Image
+                    src={node.coverImage.extraLarge}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1024px) 155px, 33vw"
+                    className="object-cover"
+                  />
+                )}
+                <p className="absolute bottom-3 left-0 max-w-full bg-accent py-0.5 pr-4 pl-2 text-xs font-bold text-ink [clip-path:polygon(0_0,100%_0,calc(100%-0.45rem)_50%,100%_100%,0_100%)] sm:text-sm">
+                  {label}
                 </p>
-                <p className="text-sm text-muted">{relationDetail(edge)}</p>
               </div>
+              <p className="mt-2 line-clamp-2 text-sm leading-snug font-semibold">
+                <Link
+                  href={`/${node.type === "ANIME" ? "anime" : "manga"}/${node.id}`}
+                  className="group-hover:text-accent-ink after:absolute after:inset-0"
+                >
+                  {displayTitle(node.title)}
+                </Link>
+              </p>
+              {detail && <p className="mt-0.5 text-sm text-muted">{detail}</p>}
             </li>
           );
         })}
@@ -271,12 +255,22 @@ function Related({ name, edges, limit, isWide = false }: RelatedProps) {
   );
 }
 
-function Characters({ edges }: Pick<MediaDetail["characters"], "edges">) {
+function Characters({
+  edges,
+  isBesideTrailer = false,
+}: Pick<MediaDetail["characters"], "edges"> & { isBesideTrailer?: boolean }) {
   if (edges.length === 0) return null;
   return (
-    <section>
+    <section className="min-w-0">
       <h2 className={HEADING}>Characters</h2>
-      <FoldedList count={edges.length} className={TILES}>
+      <FoldedList
+        count={edges.length}
+        // Four are as high as the trailer.
+        limit={isBesideTrailer ? 4 : 6}
+        className={
+          isBesideTrailer ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-1" : TILES
+        }
+      >
         {edges.map(({ node, role, voiceActors }) => (
           <li key={node.id} className={TILE}>
             <CutImage

@@ -5,13 +5,12 @@ import { useState, type ReactNode } from "react";
 type Props = {
   /** How many items there are; past the limit, they're hidden at first. */
   count: number;
-  limit?: 2 | 4 | 6;
+  limit?: 4 | 6;
   className: string;
   children: ReactNode;
 };
 
 const FOLDED = {
-  2: "[&>:nth-child(n+3)]:hidden",
   4: "[&>:nth-child(n+5)]:hidden",
   6: "[&>:nth-child(n+7)]:hidden",
 };

@@ -3,9 +3,9 @@ import { test } from "node:test";
 import {
   bestRankings,
   countdown,
+  describeRelation,
   linkDetail,
-  relationDetail,
-  relationSections,
+  sortRelations,
   runDates,
   runLabel,
   storyTags,
@@ -165,7 +165,7 @@ test("only a proper YouTube id becomes a trailer", () => {
   assert.equal(youtubeTrailer(null), null);
 });
 
-test("related titles are in sections, oldest first", () => {
+test("related titles are sorted by kind, then by age", () => {
   type Relation = MediaDetail["relations"]["edges"][number];
   const relation = (
     id: number,
@@ -177,7 +177,7 @@ test("related titles are in sections, oldest first", () => {
       relationType,
       node: { id, format: "TV", isAdult: false, startDate: { year }, ...more },
     }) as Relation;
-  const sections = relationSections([
+  const sorted = sortRelations([
     relation(1, "OTHER", 2024),
     relation(2, "SEQUEL", null),
     relation(3, "SEQUEL", 2026),
@@ -188,18 +188,21 @@ test("related titles are in sections, oldest first", () => {
     relation(7, "SOMETHING_NEW", 2022),
   ]);
   assert.deepEqual(
-    sections.map(({ name, edges }) => [name, edges.map((it) => it.node.id)]),
-    [
-      ["Prequels and sequels", [5, 3, 2]],
-      ["Adaptations", [4, 8]],
-      ["More", [7, 1]],
-    ],
+    sorted.map(({ node }) => node.id),
+    [5, 3, 2, 4, 8, 7, 1],
   );
-  const details = sections.flatMap(({ edges }) => edges.map(relationDetail));
-  assert.deepEqual(details.slice(1, 4), [
-    "Sequel · TV · 2026",
-    "Sequel · TV",
-    "Manga · 2020",
+  const texts = sorted
+    .map(describeRelation)
+    .map(({ label, detail }) => `${label}: ${detail}`);
+  assert.deepEqual(texts.slice(1, 4), [
+    "Sequel: TV · 2026",
+    "Sequel: TV",
+    "Manga: 2020",
   ]);
-  assert.deepEqual(relationSections([]), []);
+  assert.equal(texts.at(-1), "TV: 2024");
+  assert.equal(
+    describeRelation(relation(9, "OTHER", null, { format: null })).label,
+    "Other",
+  );
+  assert.deepEqual(sortRelations([]), []);
 });
