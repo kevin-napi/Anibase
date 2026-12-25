@@ -10,6 +10,11 @@ type Props = {
   image: string | null;
 };
 
+/** Always the same function, or it takes the focus back on every render. */
+function focus(frame: HTMLIFrameElement | null) {
+  frame?.focus({ preventScroll: true });
+}
+
 /** A trailer. Nothing comes from YouTube until someone presses play. */
 export function Trailer({ id, title, image }: Props) {
   const [isPlaying, setIsPlaying] = useState(false);
@@ -23,7 +28,7 @@ export function Trailer({ id, title, image }: Props) {
       {isPlaying ? (
         <iframe
           // The button that had the focus is gone.
-          ref={(frame) => frame?.focus()}
+          ref={focus}
           src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`}
           title={`Trailer of ${title}`}
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
@@ -35,7 +40,7 @@ export function Trailer({ id, title, image }: Props) {
         <button
           type="button"
           onClick={() => setIsPlaying(true)}
-          className="group absolute inset-0 size-full cursor-pointer -outline-offset-4"
+          className="group absolute inset-0 size-full cursor-pointer outline-none!"
         >
           {image && (
             <Image
@@ -47,7 +52,7 @@ export function Trailer({ id, title, image }: Props) {
             />
           )}
           <span className="absolute inset-0 bg-linear-to-t from-ink/70 to-ink/10" />
-          <span className="absolute bottom-4 left-4 flex items-center gap-3 rounded-md bg-accent px-4 py-2.5 font-semibold text-ink group-hover:bg-white sm:bottom-5 sm:left-5">
+          <span className="absolute bottom-4 left-4 flex items-center gap-3 rounded-md bg-accent px-4 py-2.5 font-semibold text-ink outline-offset-4 outline-white group-hover:bg-white group-focus-visible:outline-3 sm:bottom-5 sm:left-5">
             <svg viewBox="0 0 12 14" className="h-4 fill-current" aria-hidden>
               <path d="M0 0v14l12-7z" />
             </svg>

@@ -222,7 +222,7 @@ function Related({ edges }: Pick<MediaDetail["relations"], "edges">) {
           return (
             <li key={node.id} className="group relative min-w-0">
               <div
-                className="relative aspect-[2/3] overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)] transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_7px_0_var(--color-accent)]"
+                className="relative aspect-[2/3] overflow-hidden rounded-lg bg-panel shadow-[0_3px_0_var(--color-line)] transition duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_7px_0_var(--color-accent)] outline-offset-3 outline-fg group-has-focus-visible:outline-2"
                 style={{ backgroundColor: node.coverImage.color ?? undefined }}
               >
                 {node.coverImage.extraLarge && (
@@ -241,7 +241,7 @@ function Related({ edges }: Pick<MediaDetail["relations"], "edges">) {
               <p className="mt-2 line-clamp-2 text-sm leading-snug font-semibold">
                 <Link
                   href={`/${node.type === "ANIME" ? "anime" : "manga"}/${node.id}`}
-                  className="group-hover:text-accent-ink after:absolute after:inset-0"
+                  className="outline-none! group-hover:text-accent-ink after:absolute after:inset-0"
                 >
                   {displayTitle(node.title)}
                 </Link>
