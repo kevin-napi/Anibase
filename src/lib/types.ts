@@ -84,6 +84,8 @@ export type MediaDetail = AnimeSummary & {
         id: number;
         type: "ANIME" | "MANGA";
         isAdult: boolean;
+        popularity: number | null;
+        startDate: { year: number | null } | null;
         format: string | null;
         title: Title;
         coverImage: Cover;

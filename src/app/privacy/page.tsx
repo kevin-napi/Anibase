@@ -24,7 +24,7 @@ export default function PrivacyPage() {
       <section className="mt-8 rounded-lg bg-panel p-5 shadow-[0_3px_0_var(--color-line)] sm:p-6">
         <h2 className="font-display text-xl font-bold">In short</h2>
         <List>
-          <li>There are no ads, and we don&apos;t sell your data.</li>
+          <li>We show no ads, and we don&apos;t sell your data.</li>
           <li>You can look around without an account.</li>
           <li>
             We keep what the site needs to work, and you can delete your account
@@ -143,7 +143,8 @@ export default function PrivacyPage() {
         <p>
           To run the site: to sign you in, show your list and posts, tell you
           about news, and stop spam and abuse. We don&apos;t use it for ads, and
-          there are no trackers on the site.
+          we put no trackers on the site. YouTube&apos;s player has its own
+          rules, see Trailers below.
         </p>
       </Part>
 
@@ -181,6 +182,13 @@ export default function PrivacyPage() {
             straight from AniList, and some profile pictures from Discord or
             Google. Those companies can see your IP address, as with any picture
             on the web.
+          </li>
+          <li>
+            <b>Trailers</b> play from YouTube, which belongs to Google. Nothing
+            loads from there until you press play. From then on, YouTube can see
+            your IP address, which trailer you play and that you came from
+            Anistub. It can save data in your browser and show ads, under
+            Google&apos;s own privacy policy.
           </li>
         </List>
         <p>

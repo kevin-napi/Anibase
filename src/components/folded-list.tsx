@@ -3,23 +3,27 @@
 import { useState, type ReactNode } from "react";
 
 type Props = {
-  /** How many items there are; past the first six, they're hidden at first. */
+  /** How many items there are; past the limit, they're hidden at first. */
   count: number;
+  limit?: 4 | 6;
   className: string;
   children: ReactNode;
 };
 
-/** A list that shows six items until you ask for the rest. */
-export function FoldedList({ count, className, children }: Props) {
+const FOLDED = {
+  4: "[&>:nth-child(n+5)]:hidden",
+  6: "[&>:nth-child(n+7)]:hidden",
+};
+
+/** A list that shows a few items until you ask for the rest. */
+export function FoldedList({ count, limit = 6, className, children }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <ul
-        className={`${className} ${isOpen ? "" : "[&>:nth-child(n+7)]:hidden"}`}
-      >
+      <ul className={`${className} ${isOpen ? "" : FOLDED[limit]}`}>
         {children}
       </ul>
-      {count > 6 && (
+      {count > limit && (
         <button
           type="button"
           aria-expanded={isOpen}
