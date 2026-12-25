@@ -103,7 +103,9 @@ export function SearchBox({
     event.preventDefault();
     if (!isOpen) return open();
     const stops = [input.current, ...box.current!.querySelectorAll("a")];
-    const at = stops.indexOf(document.activeElement as HTMLInputElement);
+    // A button after the field counts as the field.
+    const focused = document.activeElement as HTMLInputElement;
+    const at = Math.max(0, stops.indexOf(focused));
     stops[(at + step + stops.length) % stops.length]?.focus();
   }
 

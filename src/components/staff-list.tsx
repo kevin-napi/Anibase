@@ -21,10 +21,10 @@ type Member = {
   isBanned: boolean;
 };
 
-const confirmAdmin = (name: string) =>
-  window.confirm(
-    `Make ${name} an admin? They'll be able to give gifts on Discord, see the log of those, and mute other staff.`,
-  );
+/** What to ask first, if anything. */
+const askAbout = (role: GivenRole, name: string) =>
+  role === "admin" &&
+  `Make ${name} an admin? They'll be able to give gifts on Discord, see the log of those, and mute other staff.`;
 
 /** Lets an owner choose who moderates. */
 export function StaffList({
@@ -47,12 +47,14 @@ export function StaffList({
 
   function run(
     at: string | null,
+    question: string | false,
     action: () => Promise<{ error?: string }>,
     done: string,
     onDone?: () => void,
   ) {
     // Not with disabled, which would lose the place of whoever uses a keyboard.
-    if (isPending) return;
+    // Before the question, or a yes to it would come to nothing.
+    if (isPending || (question && !window.confirm(question))) return;
     setMessage({ at, text: "" });
     startTransition(async () => {
       const { error } = await action().catch(() => ({
@@ -69,9 +71,9 @@ export function StaffList({
     const data = new FormData(form);
     const username = String(data.get("username")).trim().replace(/^@/, "");
     const role = data.get("role") as GivenRole;
-    if (role === "admin" && !confirmAdmin(`@${username}`)) return;
     run(
       null,
+      askAbout(role, `@${username}`),
       () => addStaffMember(username, role),
       `Done. @${username} is ${role === "admin" ? "an admin" : "a moderator"} now.`,
       () => form.reset(),
@@ -79,19 +81,20 @@ export function StaffList({
   }
 
   function change({ userId }: Member, name: string, role: GivenRole) {
-    if (role === "admin" && !confirmAdmin(name)) return;
     run(
       userId,
+      askAbout(role, name),
       () => setStaffRole(userId, role),
       `Done. ${name} is ${role === "admin" ? "an admin" : "a moderator"} now.`,
     );
   }
 
-  function remove({ userId }: Member, name: string) {
-    const question = `Take the role of ${name} away? They lose their badge and can't moderate any more.`;
-    if (!window.confirm(question)) return;
+  function remove({ userId, status, isBanned }: Member, name: string) {
+    const goesOn = status ? ` Their ${isBanned ? "ban" : "mute"} goes on.` : "";
+    const question = `Take the role of ${name} away? They lose their badge and can't moderate any more.${goesOn}`;
     run(
       userId,
+      question,
       () => setStaffRole(userId, null),
       `Done. ${name} isn't staff any more.`,
       // The button that was pressed is about to go.
