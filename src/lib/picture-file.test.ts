@@ -114,7 +114,7 @@ test("a size in the header that isn't true doesn't help", async () => {
   }
 });
 
-test("a moving WebP stands still", async () => {
+test("a moving WebP is refused, also with its mark taken off", async () => {
   const frames = await sharp(
     Buffer.concat([await plain().raw().toBuffer(), randomBytes(480 * 640 * 3)]),
     { raw: { width: 480, height: 1280, channels: 3, pageHeight: 640 } },
@@ -122,8 +122,10 @@ test("a moving WebP stands still", async () => {
     .webp({ loop: 0, delay: [100, 100] })
     .toBuffer();
   assert.equal((await sharp(frames).metadata()).pages, 2);
-  const picture = await makePicture(frames);
-  assert.equal((await sharp(picture!).metadata()).pages ?? 1, 1);
+  assert.equal(await makePicture(frames), null);
+  // Nothing is left to show then.
+  frames[20] &= ~0x02;
+  assert.equal(await makePicture(frames), null);
 });
 
 test("even noise stays small", async () => {

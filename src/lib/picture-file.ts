@@ -17,6 +17,8 @@ export async function makePicture(file: Uint8Array): Promise<Buffer | null> {
   // Only what browsers send, so the library never opens rarer kinds of files.
   const info = readImage(file);
   if (!info || info.type === "image/gif" || !isRightSize(info)) return null;
+  // Going through thousands of tiny frames takes many seconds.
+  if (info.type === "image/webp" && isAnimated(file)) return null;
   try {
     const { data: pixels, info: size } = await sharp(file, {
       limitInputPixels: PICTURE_WIDTH * PICTURE_HEIGHT,
@@ -43,3 +45,8 @@ export async function makePicture(file: Uint8Array): Promise<Buffer | null> {
 
 const isRightSize = ({ width, height }: { width: number; height: number }) =>
   width === PICTURE_WIDTH && height === PICTURE_HEIGHT;
+
+/** Without this mark, any frames in a WebP are ignored. */
+const isAnimated = (webp: Uint8Array) =>
+  // "VP8X", the only kind of header that has it.
+  webp[15] === 0x58 && (webp[20] & 0x02) !== 0;
