@@ -6,7 +6,12 @@ import { isUserId } from "./messages";
 import { parseHandle } from "./profile";
 import { getStaffRole } from "./report-data";
 import { isGivenRole, type GivenRole } from "./staff";
-import { addStaff, changeRole } from "./staff-data";
+import {
+  addStaff,
+  allowUploads,
+  changeRole,
+  stopUploads,
+} from "./staff-data";
 
 // The change itself checks for an owner again, as that waits for its turn: see
 // lib/staff-data.ts. Checked here too, so nobody else makes others wait.
@@ -17,6 +22,10 @@ const BAD_REQUEST = {
 };
 const NOT_OWNER = { error: "Only owners can do that." };
 const FAILED = { error: "That didn't save. Please try again." };
+
+/** People often type the @ that profiles show. */
+const readHandle = (username: string) =>
+  parseHandle(username.trim().replace(/^@/, "")) ?? "";
 
 /** Null takes the role away. */
 export async function setStaffRole(
@@ -49,14 +58,49 @@ export async function addStaffMember(
   if (typeof username !== "string" || !isGivenRole(role)) return BAD_REQUEST;
   try {
     if ((await getStaffRole(user.id)) !== "owner") return NOT_OWNER;
-    // People often type the @ that profiles show.
-    const handle = parseHandle(username.trim().replace(/^@/, "")) ?? "";
-    const error = await addStaff(user.id, handle, role);
+    const error = await addStaff(user.id, readHandle(username), role);
     if (error) return { error };
     refresh();
     return {};
   } catch (error) {
     console.error("Could not give a role", error);
+    return FAILED;
+  }
+}
+
+/** Lets someone upload pictures. */
+export async function allowUploader(
+  username: string,
+): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  if (typeof username !== "string") return BAD_REQUEST;
+  try {
+    if ((await getStaffRole(user.id)) !== "owner") return NOT_OWNER;
+    const error = await allowUploads(user.id, readHandle(username));
+    if (error) return { error };
+    refresh();
+    return {};
+  } catch (error) {
+    console.error("Could not let someone upload", error);
+    return FAILED;
+  }
+}
+
+export async function stopUploader(
+  userId: string,
+): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  if (!isUserId(userId)) return BAD_REQUEST;
+  try {
+    if ((await getStaffRole(user.id)) !== "owner") return NOT_OWNER;
+    const error = await stopUploads(user.id, userId);
+    if (error) return { error };
+    refresh();
+    return {};
+  } catch (error) {
+    console.error("Could not stop someone's uploads", error);
     return FAILED;
   }
 }

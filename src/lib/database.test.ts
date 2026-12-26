@@ -1644,6 +1644,7 @@ describe("with a database", NEEDS_DATABASE, () => {
       picture: { from: "initial" },
       favorites: none(),
       favoritesBefore: none(),
+      isNewPicture: true,
       showList: true,
       showCollection: true,
       ...values,

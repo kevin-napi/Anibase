@@ -8,7 +8,7 @@ type Props = { icon: IconName; children: ReactNode };
 
 /** A small ticket: a drawing on the stub, and what the button does. */
 export function TicketLabel({ icon, children }: Props) {
-  const isStern = icon === "block" || icon === "ban";
+  const isStern = ["block", "ban", "picture"].includes(icon);
   return (
     <>
       <span
@@ -124,6 +124,17 @@ const ICONS = {
         stroke="#fff"
         strokeWidth="2.6"
       />
+    </>
+  ),
+  // A photo with a cross on it.
+  picture: (
+    <>
+      <path d="M3 3.5h15v17H3z" fill="#fff" />
+      <path d="M5.5 6h10v9h-10z" fill={BLUE} />
+      <path d="M6.5 15q0-4 4-4t4 4z" fill={PINK} />
+      <circle cx="10.5" cy="9.3" r="2" fill={SKIN} />
+      <circle cx="18" cy="17.5" r="5" fill={RED} />
+      <path d={CROSS} stroke="#fff" strokeWidth="1.9" />
     </>
   ),
   // A judge's hammer.

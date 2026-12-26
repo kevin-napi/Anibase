@@ -20,6 +20,7 @@ import {
   lootCharacter,
   post,
   profile,
+  profilePicture,
   review,
   topic,
 } from "@/db/schema";
@@ -64,12 +65,18 @@ const toRow = ({ anime, manga, characters, voices }: Partial<Favorites>) => ({
 /** Returns false when someone else has the username. */
 export async function saveProfile(
   userId: string,
-  { picture, favorites, favoritesBefore, ...values }: ProfileInput,
+  {
+    picture,
+    isNewPicture,
+    favorites,
+    favoritesBefore,
+    ...values
+  }: ProfileInput,
 ): Promise<boolean> {
   try {
     await requireDb().transaction(async (tx) => {
       const [saved] = await tx
-        .select(FAVORITE_COLUMNS)
+        .select({ ...FAVORITE_COLUMNS, picture: profile.picture })
         .from(profile)
         .where(eq(profile.userId, userId))
         .for("update");
@@ -78,10 +85,15 @@ export async function saveProfile(
           ? mergeFavorites(favoritesBefore[kind], favorites[kind], saved[kind])
           : favorites[kind],
       );
+      // An upload is only ever chosen by uploading it, so the form can just keep
+      // it. It may also have been replaced or removed since the form was opened.
+      const isKept = !isNewPicture || picture.from === "upload";
       const row = {
         ...values,
         ...toRow(merged),
-        picture: pictureValue(picture),
+        picture: isKept
+          ? (saved?.picture ?? "initial")
+          : pictureValue(picture),
       };
       await tx
         .insert(profile)
@@ -90,6 +102,11 @@ export async function saveProfile(
           target: profile.userId,
           set: { ...row, updatedAt: new Date() },
         });
+      if (!isKept) {
+        await tx
+          .delete(profilePicture)
+          .where(eq(profilePicture.userId, userId));
+      }
     });
     return true;
   } catch (error) {

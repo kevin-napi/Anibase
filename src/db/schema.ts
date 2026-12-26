@@ -231,7 +231,7 @@ export const profile = pgTable("profile", {
   handle: text("handle").notNull().unique(),
   name: text("name").notNull(),
   bio: text("bio").notNull().default(""),
-  /** "initial", "login" or "character:<id>": see lib/profile.ts. */
+  /** "initial", "login", "character:<id>" or "upload:<id>": see lib/profile.ts. */
   picture: text("picture").notNull().default("initial"),
   /** Anime ids, best first. */
   favorites: integer("favorites").array().notNull().default([]),
@@ -789,6 +789,42 @@ export const image = pgTable(
     index("image_post_idx").on(table.postId),
     index("image_user_idx").on(table.userId, table.createdAt),
   ],
+);
+
+/**
+ * The picture someone uploaded for their profile. It only exists while the
+ * profile uses it: see lib/picture-data.ts.
+ */
+export const profilePicture = pgTable("profile_picture", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => profile.userId, { onDelete: "cascade" }),
+  /** Random, and new for every upload, as it's part of the address. */
+  id: text("id").notNull().unique(),
+  type: text("type").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+});
+
+/** Who may upload pictures, apart from owners, who always can. */
+export const uploader = pgTable("uploader", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamptz("created_at").notNull().defaultNow(),
+});
+
+/** When people uploaded pictures, for the limit on that. Kept for a day or so. */
+export const uploadLog = pgTable(
+  "upload_log",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("upload_log_user_idx").on(table.userId, table.createdAt)],
 );
 
 /**

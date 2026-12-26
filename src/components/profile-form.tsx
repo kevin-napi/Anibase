@@ -15,6 +15,7 @@ import {
   MAX_FAVORITES,
   MAX_NAME,
   pictureValue,
+  uploadHref,
   type FavoriteKind,
   type Profile,
 } from "@/lib/profile";
@@ -47,6 +48,8 @@ export function ProfileForm({
   const [old, setOld] = useState(state);
   useOnLeave(() => setOld(state));
   const picture = pictureValue(profile?.picture ?? { from: "initial" });
+  const uploadId =
+    profile?.picture.from === "upload" ? profile.picture.id : null;
 
   // Next.js looks for the part that a link points to before this has loaded.
   const favoritesSection = useRef<HTMLElement>(null);
@@ -114,13 +117,26 @@ export function ProfileForm({
         <p className="mt-1 text-sm text-muted">
           Use one of the 50 rarest characters in your collection. Open your
           daily box to get more.
+          {uploadId &&
+            " If you save another picture, the one you uploaded is deleted."}
         </p>
+        {/* As it's now, so that saving leaves alone what wasn't changed. */}
+        <input type="hidden" name="picture-before" value={picture} />
         <div className="mt-3 flex max-h-80 flex-wrap gap-3 overflow-y-auto p-1">
           <PictureOption value="initial" label="Your initial" current={picture}>
             <span className="grid size-full place-items-center font-display text-2xl font-bold">
               Aa
             </span>
           </PictureOption>
+          {uploadId && (
+            <PictureOption
+              value={picture}
+              label="The picture you uploaded"
+              current={picture}
+            >
+              <Picture src={uploadHref(uploadId)} />
+            </PictureOption>
+          )}
           {loginImage && (
             <PictureOption
               value="login"

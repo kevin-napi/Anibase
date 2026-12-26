@@ -35,9 +35,10 @@ export type Profile = {
   showCollection: boolean;
 };
 
-/** The picture from Discord or Google, a collected character, or an initial. */
+/** From Discord or Google, a collected character, uploaded, or an initial. */
 export type Picture =
   | { from: "login" }
+  | { from: "upload"; id: string }
   | { from: "character"; id: number }
   | { from: "initial" };
 
@@ -165,15 +166,18 @@ export function mergeFavorites(
 
 export function parsePicture(value: unknown): Picture {
   if (value === "login") return { from: "login" };
+  const uploadId = /^upload:([\w-]{22})$/.exec(String(value))?.[1];
+  if (uploadId) return { from: "upload", id: uploadId };
   const id = Number(/^character:(\d+)$/.exec(String(value))?.[1]);
   return isMediaId(id) ? { from: "character", id } : { from: "initial" };
 }
 
 export function pictureValue(picture: Picture): string {
-  return picture.from === "character"
-    ? `character:${picture.id}`
-    : picture.from;
+  return "id" in picture ? `${picture.from}:${picture.id}` : picture.from;
 }
+
+/** Where an uploaded picture is. */
+export const uploadHref = (id: string) => `/api/images/profile/${id}`;
 
 const parseFavorites = (form: FormData, field: string): Favorites =>
   eachKind((kind) =>
@@ -182,8 +186,12 @@ const parseFavorites = (form: FormData, field: string): Favorites =>
       .slice(0, MAX_FAVORITES),
   );
 
-/** A submitted profile, and the favorites it had when the form was opened. */
-export type ProfileInput = Profile & { favoritesBefore: Favorites };
+/** A submitted profile, and what it had when the form was opened. */
+export type ProfileInput = Profile & {
+  favoritesBefore: Favorites;
+  /** Whether they chose another picture than the form started with. */
+  isNewPicture: boolean;
+};
 
 /** Checks a submitted profile form. */
 export function parseProfile(form: FormData): ProfileInput | { error: string } {
@@ -215,6 +223,7 @@ export function parseProfile(form: FormData): ProfileInput | { error: string } {
     name: name || handle,
     bio,
     picture: parsePicture(form.get("picture")),
+    isNewPicture: form.get("picture") !== form.get("picture-before"),
     favorites: parseFavorites(form, "favorite"),
     favoritesBefore: parseFavorites(form, "favorite-before"),
     showList: form.get("showList") === "on",

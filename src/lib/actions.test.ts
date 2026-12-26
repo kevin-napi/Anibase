@@ -10,6 +10,7 @@ import {
   test,
 } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import sharp from "sharp";
 import { createTestDatabase, NEEDS_DATABASE } from "../../test/database";
 
 // What people can call from their browser: whether it checks who is asking.
@@ -40,6 +41,9 @@ describe("server actions", NEEDS_DATABASE, () => {
   let anilist: typeof import("./anilist");
   let timetable: typeof import("../app/api/discord/timetable/route");
   let staff: typeof import("./staff-actions");
+  let pictures: typeof import("./picture-actions");
+  let pictureData: typeof import("./picture-data");
+  let pictureRoute: typeof import("../app/api/images/profile/[id]/route");
 
   before(async () => {
     database = await createTestDatabase();
@@ -71,6 +75,9 @@ describe("server actions", NEEDS_DATABASE, () => {
     anilist = await import("./anilist");
     timetable = await import("../app/api/discord/timetable/route");
     staff = await import("./staff-actions");
+    pictures = await import("./picture-actions");
+    pictureData = await import("./picture-data");
+    pictureRoute = await import("../app/api/images/profile/[id]/route");
   });
   after(() => database?.drop());
 
@@ -565,6 +572,8 @@ describe("server actions", NEEDS_DATABASE, () => {
         as("owner");
         assert.deepEqual(await bans.mutePerson("bob", "week", "x"), {});
       }
+      await query("insert into uploader values ('bob')");
+      const photo = await makePhoto();
       as("bob");
       const poll = { question: "Best?", options: ["A", "B"] };
       const profile = new FormData();
@@ -579,6 +588,7 @@ describe("server actions", NEEDS_DATABASE, () => {
         editPost: () => forum.editPost(own, post),
         editTitle: () => forum.editTitle(topicId, "Other"),
         uploadImage: () => forum.uploadImage(upload(GIF)),
+        uploadPicture: () => pictures.uploadPicture(upload(photo)),
         createPoll: () => forum.createPoll(topicId, poll),
         vote: () => forum.vote(topicId, 0),
         rateEpisode: () => forum.rateEpisode(topicId, 5),
@@ -610,6 +620,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       assert.equal(await count("friendship where accepted_at is null"), 1);
       assert.equal(await count("message"), 1);
       assert.equal(await count("profile where name = 'Other'"), 0);
+      assert.equal(await count("profile_picture"), 0);
     });
   }
 
@@ -869,6 +880,285 @@ describe("server actions", NEEDS_DATABASE, () => {
     await forumData.deletePost("bob", id);
     assert.equal(await count("image"), 0);
     assert.deepEqual(await inTurn(), [404, 404, 200]);
+  });
+
+  const makePhoto = (background = "#6fcbf6") =>
+    sharp({ create: { width: 480, height: 640, channels: 3, background } })
+      .webp()
+      .toBuffer();
+  const pictureOf = async (id: string): Promise<string> =>
+    (await query("select picture from profile where user_id = $1", [id]))[0]
+      ?.picture;
+  /** Has someone upload a picture, and returns its id. */
+  async function uploadAs(id: string) {
+    as(id);
+    assert.deepEqual(
+      await pictures.uploadPicture(upload(await makePhoto())),
+      {},
+    );
+    const picture = await pictureOf(id);
+    assert.match(picture, /^upload:[\w-]{22}$/);
+    return picture.slice("upload:".length);
+  }
+  const getPicture = (id: string) =>
+    pictureRoute.GET(new Request("http://x/"), {
+      params: Promise.resolve({ id }),
+    });
+  const saveForm = (values: Record<string, string>) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(values)) form.set(key, value);
+    return profileActions
+      .updateProfile({ error: "" }, form)
+      .catch((error) => {
+        // Going to the profile is how it says that it worked.
+        if (!String(error.digest).startsWith("NEXT_REDIRECT")) throw error;
+        return { error: "" };
+      });
+  };
+
+  test("only owners, and people they allow, can upload a picture", async () => {
+    await addTeam();
+    const photo = upload(await makePhoto());
+    const expected = {
+      ann: /You can't/,
+      mod: /You can't/,
+      admin: /You can't/,
+    };
+    for (const [id, message] of Object.entries(expected)) {
+      as(id);
+      assert.match(errorOf(await pictures.uploadPicture(photo)), message, id);
+    }
+    as(null);
+    assert.match(errorOf(await pictures.uploadPicture(photo)), /signed out/);
+    assert.equal(await count("profile_picture"), 0);
+    assert.equal(await count("upload_log"), 0);
+    await uploadAs("owner");
+
+    for (const id of [null, "ann", "mod", "admin"]) {
+      as(id);
+      const refusal = id ? /Only owners/ : /signed out/;
+      assert.match(errorOf(await staff.allowUploader("ann")), refusal);
+      assert.match(errorOf(await staff.stopUploader("ann")), refusal);
+    }
+    assert.equal(await count("uploader"), 0);
+    as("owner");
+    assert.deepEqual(await staff.allowUploader(" @Ann "), {});
+    assert.match(errorOf(await staff.allowUploader("ann")), /already/);
+    assert.match(errorOf(await staff.allowUploader("owner")), /always/);
+    for (const odd of ["nobody", "", "?", "ann'; --"]) {
+      assert.match(errorOf(await staff.allowUploader(odd)), /Nobody has/);
+    }
+    for (const odd of [undefined, null, 1, {}, ["ann"]]) {
+      assert.ok(errorOf(await staff.allowUploader(odd as string)));
+      assert.ok(errorOf(await staff.stopUploader(odd as string)));
+    }
+    const id = await uploadAs("ann");
+    // Only new ones stop.
+    as("owner");
+    assert.deepEqual(await staff.stopUploader("ann"), {});
+    as("ann");
+    assert.match(errorOf(await pictures.uploadPicture(photo)), /You can't/);
+    assert.equal((await getPicture(id)).status, 200);
+  });
+
+  test("only real, still pictures are taken, up to 20 a day", async () => {
+    await query("insert into uploader values ('ann')");
+    as("ann");
+    for (const odd of [
+      GIF,
+      Buffer.from("<script>alert(1)</script>".repeat(9)),
+      Buffer.alloc(3 * 1024 * 1024),
+    ]) {
+      assert.ok(errorOf(await pictures.uploadPicture(upload(odd))));
+    }
+    for (const odd of [new FormData(), undefined, null, "x", {}]) {
+      const result = await pictures.uploadPicture(odd as FormData);
+      assert.match(errorOf(result), /didn't work/);
+    }
+    assert.equal(await count("profile_picture"), 0);
+    // The two that were small enough to open count.
+    assert.equal(await count("upload_log"), 2);
+    const starts = await Promise.all(
+      Array.from({ length: 25 }, () => pictureData.startUpload("ann")),
+    );
+    assert.equal(starts.filter((refusal) => refusal === null).length, 18);
+    const result = await pictures.uploadPicture(upload(await makePhoto()));
+    assert.match(errorOf(result), /20 pictures a day/);
+    await query("update upload_log set created_at = now() - interval '25 hours'");
+    await uploadAs("ann");
+  });
+
+  test("a new picture replaces the old one, also when many come at once", async () => {
+    await query("insert into uploader values ('ann'), ('bob')");
+    const first = await uploadAs("ann");
+    const second = await uploadAs("ann");
+    const bobs = await uploadAs("bob");
+    assert.notEqual(first, second);
+    assert.equal((await getPicture(first)).status, 404);
+    const answer = await getPicture(second);
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers.get("content-type"), "image/webp");
+    assert.equal(answer.headers.get("x-content-type-options"), "nosniff");
+    assert.match(answer.headers.get("content-security-policy")!, /sandbox/);
+    for (const odd of ["", "x", "../ann", `${second}'`, "A".repeat(22)]) {
+      assert.equal((await getPicture(odd)).status, 404, odd);
+    }
+
+    as("ann");
+    const photo = await makePhoto("red");
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => pictures.uploadPicture(upload(photo))),
+    );
+    assert.deepEqual(results, Array(6).fill({}));
+    const [{ id }] = await query(
+      "select id from profile_picture where user_id = 'ann'",
+    );
+    assert.equal(await count("profile_picture"), 2);
+    assert.equal(await pictureOf("ann"), `upload:${id}`);
+    assert.equal(await pictureOf("bob"), `upload:${bobs}`);
+  });
+
+  test("the profile form keeps or drops an upload, and can't take one", async () => {
+    await query("insert into uploader values ('ann'), ('bob')");
+    const anns = await uploadAs("ann");
+    const bobs = await uploadAs("bob");
+    const form = { handle: "bob", name: "bob" };
+    // Someone else's.
+    const stolen = { picture: `upload:${anns}`, "picture-before": "initial" };
+    assert.deepEqual(await saveForm({ ...form, ...stolen }), { error: "" });
+    assert.equal(await pictureOf("bob"), `upload:${bobs}`);
+    // The form was open while the picture was replaced.
+    const old = { picture: `upload:${bobs}`, "picture-before": `upload:${bobs}` };
+    const newer = await uploadAs("bob");
+    await saveForm({ ...form, ...old, bio: "Hi" });
+    assert.equal(await pictureOf("bob"), `upload:${newer}`);
+    assert.equal(await count("profile where bio = 'Hi'"), 1);
+    // Or from before there was one.
+    const initial = { picture: "initial", "picture-before": "initial" };
+    await saveForm({ ...form, ...initial });
+    assert.equal(await pictureOf("bob"), `upload:${newer}`);
+    // Another choice deletes it.
+    const chosen = { picture: "login", "picture-before": `upload:${newer}` };
+    await saveForm({ ...form, ...chosen });
+    assert.equal(await pictureOf("bob"), "login");
+    assert.equal((await getPicture(newer)).status, 404);
+    // And nobody gets one back, or a first one, by asking for it.
+    await saveForm({ ...form, ...old });
+    assert.equal(await pictureOf("bob"), "login");
+    await query("delete from profile where user_id = 'mod'");
+    as("mod");
+    await saveForm({ ...stolen, handle: "newbie", name: "New" });
+    assert.equal(await pictureOf("mod"), "initial");
+    assert.equal(await pictureOf("ann"), `upload:${anns}`);
+  });
+
+  test("staff remove pictures of whoever they can ban or mute", async () => {
+    await addTeam();
+    await addUser("owner2");
+    await query("insert into moderator values ('owner2', true)");
+    const people = ["bob", "mod2", "admin2", "owner2"];
+    await query(
+      "insert into uploader values ('bob'), ('mod2'), ('admin2'), ('admin')",
+    );
+    const ids: Record<string, string> = {};
+    for (const id of [...people, "admin"]) ids[id] = await uploadAs(id);
+    const remove = (id: string) => pictures.removeUploadedPicture(id, ids[id]);
+
+    for (const id of [null, "ann", "bob"]) {
+      as(id);
+      const refusal = id ? /Only moderators/ : /signed out/;
+      for (const person of people) {
+        assert.match(errorOf(await remove(person)), refusal);
+      }
+    }
+    as("mod");
+    assert.match(errorOf(await remove("mod2")), /Only admins/);
+    assert.match(errorOf(await remove("admin2")), /Only admins/);
+    assert.match(errorOf(await remove("owner2")), /owner's picture/);
+    as("admin");
+    assert.match(errorOf(await remove("owner2")), /owner's picture/);
+    assert.match(errorOf(await remove("admin")), /your own/);
+    as("owner");
+    assert.match(errorOf(await remove("owner2")), /owner's picture/);
+    assert.deepEqual(await bans.mutePerson("admin", "day", "x"), {});
+    as("admin");
+    assert.match(errorOf(await remove("mod2")), /muted yourself/);
+    assert.equal(await count("profile_picture"), 5);
+    // Muted staff keep their tools for everyone else.
+    assert.deepEqual(await remove("bob"), {});
+    assert.equal(await pictureOf("bob"), "initial");
+    assert.equal((await getPicture(ids.bob)).status, 404);
+    as("owner");
+    assert.deepEqual(await remove("mod2"), {});
+    assert.deepEqual(await remove("admin2"), {});
+    assert.equal(await count("profile_picture"), 2);
+
+    // Not one that they haven't seen.
+    const newer = await uploadAs("bob");
+    as("mod");
+    assert.match(errorOf(await remove("bob")), /any more/);
+    assert.equal(await pictureOf("bob"), `upload:${newer}`);
+    for (const odd of [undefined, null, 1, {}, "x"]) {
+      const result = await pictures.removeUploadedPicture(
+        "bob",
+        odd as string,
+      );
+      assert.match(errorOf(result), /didn't work/);
+    }
+  });
+
+  test("uploads and removals at the same moment never leave half of it", async () => {
+    await query("insert into uploader values ('bob')");
+    const photo = await makePhoto();
+    for (let round = 0; round < 5; round++) {
+      const old = await uploadAs("bob");
+      const asMod = signedIn("mod");
+      const uploading = pictures.uploadPicture(upload(photo));
+      (globalThis as { testHeaders?: Headers }).testHeaders = asMod;
+      const removing = pictures.removeUploadedPicture("bob", old);
+      await Promise.all([uploading, removing]);
+      const rows = await query("select id from profile_picture");
+      assert.deepEqual(
+        [await pictureOf("bob")],
+        rows.map(({ id }) => `upload:${id}`),
+      );
+    }
+  });
+
+  test("an uploaded picture goes with the profile or account", async () => {
+    await query("insert into uploader values ('ann'), ('bob')");
+    await uploadAs("ann");
+    const id = await uploadAs("bob");
+    await profileActions.removeProfile().catch(() => {});
+    assert.equal(await count("profile_picture"), 1);
+    assert.equal((await getPicture(id)).status, 404);
+    // Nor can they upload one without a profile.
+    const result = await pictures.uploadPicture(upload(await makePhoto()));
+    assert.match(errorOf(result), /profile first/);
+    as("ann");
+    await accounts.deleteAccount();
+    for (const table of ["profile_picture", "upload_log where user_id = 'ann'"]) {
+      assert.equal(await count(table), 0, table);
+    }
+    assert.equal(await count("uploader"), 1);
+  });
+
+  test("uploads stop before the database is full", async () => {
+    await query("insert into uploader values ('ann'), ('bob')");
+    await uploadAs("bob");
+    await uploadAs("ann");
+    await query(
+      "update profile_picture set size = 50 * 1024 * 1024 where user_id = 'bob'",
+    );
+    mock.method(console, "error", () => {});
+    as("ann");
+    const before = await pictureOf("ann");
+    const result = await pictures.uploadPicture(upload(await makePhoto()));
+    assert.match(errorOf(result), /no room/);
+    assert.equal(await pictureOf("ann"), before);
+    // Replacing the big one makes room.
+    await uploadAs("bob");
+    await uploadAs("ann");
   });
 
   async function befriend(one = "ann", other = "bob") {
@@ -1544,11 +1834,15 @@ describe("server actions", NEEDS_DATABASE, () => {
     await query(
       "update session set expires_at = now() - interval '1 minute' where user_id = 'ann'",
     );
+    await query(
+      "insert into upload_log values ('ann', now() - interval '2 days'), ('ann', now())",
+    );
     const before = await count("session");
     const warn = mock.method(console, "warn", () => {});
     wait();
     await timetable.POST();
     assert.equal(await count("session"), before - 1);
+    assert.equal(await count("upload_log"), 1);
     // It loads the titles for searches too, which this AniList doesn't have.
     assert.match(String(warn.mock.calls[0]?.arguments[0]), /some titles/);
   });

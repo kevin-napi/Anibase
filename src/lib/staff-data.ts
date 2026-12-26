@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { ban, moderator, profile } from "@/db/schema";
+import { ban, moderator, profile, uploader } from "@/db/schema";
 import type { CurrentBan } from "./ban";
 import {
   changeBans,
@@ -11,8 +11,15 @@ import {
   isOver,
   type Tx,
 } from "./ban-data";
+import { deleteUpload } from "./picture-data";
 import { getStaffRole } from "./report-data";
-import { canMute, STAFF_ROLE, type GivenRole, type StaffRole } from "./staff";
+import {
+  canMute,
+  sanctionFor,
+  STAFF_ROLE,
+  type GivenRole,
+  type StaffRole,
+} from "./staff";
 
 function requireDb() {
   const db = getDb();
@@ -126,5 +133,88 @@ export async function addStaff(
     }
     await tx.insert(moderator).values({ userId, isAdmin: role === "admin" });
     return null;
+  });
+}
+
+export type Uploader = {
+  userId: string;
+  /** Null without a public profile. */
+  handle: string | null;
+  name: string | null;
+};
+
+/** Who owners allowed to upload pictures. Owners themselves always can. */
+export const getUploaders = (): Promise<Uploader[]> =>
+  requireDb()
+    .select({
+      userId: uploader.userId,
+      handle: profile.handle,
+      name: profile.name,
+    })
+    .from(uploader)
+    .leftJoin(profile, eq(profile.userId, uploader.userId))
+    .orderBy(sql`lower(${profile.name})`, uploader.userId);
+
+export async function allowUploads(
+  ownerId: string,
+  handle: string,
+): Promise<string | null> {
+  return changeBans(async (tx) => {
+    if ((await roleOf(tx, ownerId)) !== "owner") return NOT_OWNER;
+    const [person] = await tx
+      .select({ userId: profile.userId })
+      .from(profile)
+      .where(eq(profile.handle, handle));
+    if (!person) return "Nobody has that username.";
+    if ((await roleOf(tx, person.userId)) === "owner") {
+      return "Owners can always upload pictures.";
+    }
+    const added = await tx
+      .insert(uploader)
+      .values(person)
+      .onConflictDoNothing()
+      .returning({ userId: uploader.userId });
+    return added.length > 0 ? null : "They can upload pictures already.";
+  });
+}
+
+/** Only stops new uploads: the picture they have stays. */
+export async function stopUploads(
+  ownerId: string,
+  userId: string,
+): Promise<string | null> {
+  return changeBans(async (tx) => {
+    if ((await roleOf(tx, ownerId)) !== "owner") return NOT_OWNER;
+    await tx.delete(uploader).where(eq(uploader.userId, userId));
+    return null;
+  });
+}
+
+/**
+ * Takes an uploaded picture off someone's profile. The same people can do that
+ * as can ban or mute them. Returns what's wrong, if anything.
+ */
+export async function removePicture(
+  actorId: string,
+  userId: string,
+  pictureId: string,
+): Promise<string | null> {
+  return changeBans(async (tx) => {
+    const actorRole = await roleOf(tx, actorId);
+    if (!actorRole) return "Only moderators can do that.";
+    if (userId === actorId) return "Change your own picture on your profile.";
+    const role = await roleOf(tx, userId);
+    // Not getBan, which would wait for this change to be done.
+    const { bans } = await findBans(tx, actorId);
+    const isMuted = bans.some((row) => !isOver(row));
+    if (!sanctionFor(role, canMute(actorRole, isMuted))) {
+      if (role === "owner") return "An owner's picture can't be removed.";
+      return canMute(actorRole, false)
+        ? "You can't do that while you're muted yourself."
+        : "Only admins and owners can do that to staff.";
+    }
+    return (await deleteUpload(tx, userId, pictureId))
+      ? null
+      : "They don't use that picture any more. Reload the page.";
   });
 }

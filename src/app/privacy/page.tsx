@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /** Change this along with the text. */
-const UPDATED = "December 25, 2026";
+const UPDATED = "December 26, 2026";
 
 const LINK = "underline hover:text-accent-ink";
 
@@ -63,8 +63,13 @@ export default function PrivacyPage() {
           <li>
             <b>What comes with using the site:</b> your notifications, when you
             read a message or notification, and when you posted. For a day, we
-            also keep when you reported something or sent a friend request, so
-            that nobody can do that without end.
+            also keep when you reported something, sent a friend request or
+            uploaded a profile picture, so that nobody can do that without end.
+          </li>
+          <li>
+            <b>If you upload a profile picture:</b> only the part you chose, in
+            a smaller size. What cameras hide in photos, such as where they were
+            taken, isn&apos;t kept.
           </li>
           <li>
             <b>If you run a Discord server with our bot:</b> the ids of the
@@ -103,7 +108,8 @@ export default function PrivacyPage() {
             . Your reviews show your rating and progress for that title either
             way. If you use your Discord picture on your profile, its web
             address has your Discord ID in it, so people can look up that
-            account. Your initial or a character doesn&apos;t.
+            account. Your initial, a character or a picture you uploaded
+            doesn&apos;t.
           </li>
           <li>
             <b>Also everyone:</b> the month you joined, and the stamps on your
@@ -123,7 +129,8 @@ export default function PrivacyPage() {
             <b>Moderators:</b> what people report. For messages, that&apos;s
             only the reported one and not the rest of the conversation. We
             don&apos;t tell anyone who reported them. They can also still see
-            what they removed, with its pictures.
+            what they removed, with its pictures, but not a profile picture:
+            that&apos;s deleted.
           </li>
           <li>
             <b>Admins:</b> what moderators can see, and the log of gifts and bot
@@ -208,6 +215,10 @@ export default function PrivacyPage() {
             account settings
           </Link>
           .
+        </p>
+        <p>
+          An uploaded profile picture is deleted when you upload or pick another
+          one, or take down your profile.
         </p>
         <p>
           Some things can&apos;t be deleted one by one: messages, votes, polls,
@@ -309,13 +320,15 @@ export default function PrivacyPage() {
           It stays yours. You let us store it and show it on Anistub, until you
           delete it, apart from what stays up as described under &quot;How long
           we keep it&quot;. Only post what you made or are allowed to share.
+          The same goes for a profile picture you upload, which has to be OK for
+          everyone to see.
         </p>
       </Part>
 
       <Part title="What we can do">
         <p>
-          Moderators can remove posts, reviews and messages, close topics, and
-          ban people for a while or for good. Banned people can still look
+          Moderators can remove posts, reviews, messages and uploaded profile
+          pictures, close topics, and ban people for a while or for good. Banned people can still look
           around and keep their list, but not post, vote, rate episodes, review,
           report, send messages, add friends or change their profile. Owners and
           admins can mute others who help run Anistub, for a week at most, which

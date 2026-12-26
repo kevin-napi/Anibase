@@ -259,6 +259,19 @@ database, up to 50 MB per person and 500 MB in all (see
 `src/lib/image-data.ts`). Move them to object storage if the forum outgrows
 that.
 
+### Uploaded profile pictures
+
+Owners, and people they allow at `/moderation/staff`, can upload a picture on
+their own passport. The browser sends only the chosen part, and the server draws
+it again at 480 by 640 (`src/lib/picture-file.ts`), which drops everything else in
+the file. Everyone has one at most, in `profile_picture`, and it's deleted once
+their profile uses something else.
+
+One person can upload 20 a day, a picture takes up to 150 KB, and all of them
+together up to 50 MB, apart from the 500 MB for posts (see
+`src/lib/picture-data.ts`). Whoever can ban or mute someone can also remove their
+picture.
+
 ### Two databases
 
 Neon has two branches: `production` for the live site and `development`, with

@@ -38,6 +38,7 @@ test("a valid form becomes a profile", () => {
       name: "Spike Spiegel",
       bio: "See you\n\nspace cowboy",
       picture: { from: "character", id: 1 },
+      isNewPicture: true,
       favorites: {
         anime: [1, 5, 21, 20, 30],
         manga: [],
@@ -165,4 +166,30 @@ test("only the four kinds of favorites are accepted", () => {
   for (const kind of ["staff", "toString", "", null, undefined, ["anime"]]) {
     assert.ok(!isFavoriteKind(kind));
   }
+});
+
+test("uploaded pictures are only named by a proper id", () => {
+  const id = "Ab3-_".padEnd(22, "x");
+  assert.deepEqual(parsePicture(`upload:${id}`), { from: "upload", id });
+  assert.equal(pictureValue({ from: "upload", id }), `upload:${id}`);
+  for (const bad of [
+    "upload:",
+    `upload:${id}x`,
+    `upload:${id}\n`,
+    "upload:../../../../etc/passwd",
+    `upload:https://x.test/${id}`.slice(0, 29),
+  ]) {
+    assert.deepEqual(parsePicture(bad), { from: "initial" }, bad);
+  }
+});
+
+test("a form says whether the picture was changed", () => {
+  const isNew = (picture: string, before: string) => {
+    const profile = parseProfile(
+      form({ handle: "ann", picture, "picture-before": before }),
+    );
+    return "isNewPicture" in profile && profile.isNewPicture;
+  };
+  assert.equal(isNew("login", "login"), false);
+  assert.equal(isNew("initial", "login"), true);
 });

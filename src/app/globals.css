@@ -73,6 +73,31 @@ body {
   outline-offset: 3px;
 }
 
+/* Browsers draw sliders dark next to a light accent, so this has its own. */
+.zoom-slider {
+  appearance: none;
+  height: 1.5rem;
+  background: linear-gradient(var(--color-muted)) center / 100% 0.25rem
+    no-repeat;
+  cursor: pointer;
+}
+.zoom-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--color-fg);
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.zoom-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--color-fg);
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

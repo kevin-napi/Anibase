@@ -2,6 +2,7 @@ import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { isImageId } from "@/lib/forum";
 import { getImage } from "@/lib/image-data";
+import { imageResponse } from "@/lib/image-response";
 import { getKeptImage } from "@/lib/kept-data";
 import { isModerator } from "@/lib/report-data";
 
@@ -26,16 +27,5 @@ export async function GET(
     const user = await getCurrentUser();
     if (!user || !(await isModerator(user.id))) return NOT_FOUND();
   }
-  return new Response(new Uint8Array(image.data), {
-    headers: {
-      "Content-Type": image.type,
-      // An hour at the host, so a removed picture is gone soon after.
-      "Cache-Control": image.isRemoved
-        ? "private, no-store"
-        : "public, max-age=3600, s-maxage=3600",
-      // However a file is made, browsers may only ever show it as a picture.
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; sandbox",
-    },
-  });
+  return imageResponse(image, !image.isRemoved);
 }

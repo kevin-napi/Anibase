@@ -3,10 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { StaffList } from "@/components/staff-list";
+import { UploaderList } from "@/components/uploader-list";
 import { getCurrentUser } from "@/lib/auth";
 import { banLength, banName } from "@/lib/ban";
 import { getStaffRole } from "@/lib/report-data";
-import { getStaff } from "@/lib/staff-data";
+import { getStaff, getUploaders } from "@/lib/staff-data";
 
 export const metadata: Metadata = {
   title: "Moderation", // Doesn't give away what's here.
@@ -27,7 +28,7 @@ async function Staff() {
   const user = await getCurrentUser();
   // Looks like any missing page to everyone else.
   if (!user || (await getStaffRole(user.id)) !== "owner") notFound();
-  const staff = await getStaff();
+  const [staff, uploaders] = await Promise.all([getStaff(), getUploaders()]);
   return (
     <>
       <p>
@@ -50,6 +51,7 @@ async function Staff() {
           isBanned: ban !== null && !ban.isMute,
         }))}
       />
+      <UploaderList uploaders={uploaders} />
     </>
   );
 }

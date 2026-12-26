@@ -7,6 +7,7 @@ import type { ListEntry } from "./list";
 import { FAVORITE_COLUMNS } from "./passport-data";
 import {
   parsePicture,
+  uploadHref,
   type Favorites,
   type Picture,
   type Profile,
@@ -94,6 +95,7 @@ export async function pictureUrl(
 ): Promise<string | null> {
   if (picture.from === "login") return loginImage;
   if (picture.from === "initial") return null;
+  if (picture.from === "upload") return uploadHref(picture.id);
   const characters = await getCharactersByIds([picture.id]);
   return characters.get(picture.id)?.image ?? null;
 }
@@ -109,6 +111,7 @@ export async function pictureUrls(
   return people.map(({ picture, loginImage }) => {
     if (picture.from === "login") return loginImage;
     if (picture.from === "initial") return null;
+    if (picture.from === "upload") return uploadHref(picture.id);
     return characters.get(picture.id)?.image ?? null;
   });
 }

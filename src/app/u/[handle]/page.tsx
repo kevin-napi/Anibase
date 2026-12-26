@@ -14,8 +14,10 @@ import {
 } from "@/components/favorite-rows";
 import { BlockButton, FriendButtons } from "@/components/friend-buttons";
 import { StaffBadge } from "@/components/staff-badge";
+import { PhotoEditor } from "@/components/photo-editor";
 import { MachineZone, Passport, PassportPhoto } from "@/components/passport";
 import QuietLink from "@/components/quiet-link";
+import { RemovePicture } from "@/components/remove-picture";
 import { ReportButton } from "@/components/report-button";
 import { ReviewTicket } from "@/components/review-ticket";
 import { SimilarityBar } from "@/components/similarity-bar";
@@ -28,12 +30,14 @@ import {
   getVoicesByIds,
 } from "@/lib/anilist";
 import { getCurrentUser } from "@/lib/auth";
+import { getBan } from "@/lib/ban-data";
 import { BADGES, badgeStates } from "@/lib/badges";
 import { getFriendship, getOverlaps } from "@/lib/friend-data";
 import { displayTitle, humanize } from "@/lib/format";
 import { mediaLength, STATUS_LABELS } from "@/lib/list";
 import { conversationHref } from "@/lib/messages";
 import { sendReport } from "@/lib/review-actions";
+import { canUpload } from "@/lib/picture-data";
 import { getStaffRole, isModerator } from "@/lib/report-data";
 import { sanctionFor } from "@/lib/staff";
 import { mayMute } from "@/lib/staff-data";
@@ -44,6 +48,7 @@ import {
   FAVORITE_KINDS,
   FAVORITE_NAMES,
   parseHandle,
+  uploadHref,
   type FavoriteKind,
 } from "@/lib/profile";
 import {
@@ -127,13 +132,14 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
     ]);
   const isOwn = viewer?.id === userId;
   const visitor = isOwn ? null : viewer;
-  const [friendship, visitorProfile, overlaps, isStaff, canMute] =
+  const [friendship, visitorProfile, overlaps, isStaff, canMute, isUploader] =
     await Promise.all([
       visitor && getFriendship(visitor.id, userId),
       visitor && getOwnProfile(visitor.id),
       visitor && showList ? getOverlaps(visitor.id, [userId]) : null,
       visitor !== null && isModerator(visitor.id),
       visitor !== null && role !== null && mayMute(visitor.id),
+      isOwn && canUpload(userId).then(async (can) => can && !(await getBan(userId))),
     ]);
   const sanction = isStaff ? sanctionFor(role, canMute) : null;
   const overlap = overlaps?.get(userId);
@@ -141,6 +147,8 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   // Three lists from AniList at most, whatever there is to show.
   const pictureId =
     profile.picture.from === "character" ? profile.picture.id : null;
+  const uploadId =
+    profile.picture.from === "upload" ? profile.picture.id : null;
   const mediaIds = [
     ...favorites.anime,
     ...favorites.manga,
@@ -159,7 +167,9 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   const isOffline = !media || !characters || !voices;
   const picture = pictureId
     ? (characters?.get(pictureId)?.image ?? null)
-    : profile.loginImage;
+    : uploadId
+      ? uploadHref(uploadId)
+      : profile.loginImage;
   const ofKind = (kind: MediaKind) =>
     favorites[kind].flatMap((id) => {
       const item = media?.get(id);
@@ -208,9 +218,13 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
               <>
                 {/* On phones there's no room for the buttons next to the photo. */}
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-4 sm:gap-x-6">
-                  <div className="sm:row-span-2">
-                    <PassportPhoto name={name} image={picture} />
-                  </div>
+                  {isUploader ? (
+                    <PhotoEditor name={name} image={picture} />
+                  ) : (
+                    <div className="sm:row-span-2">
+                      <PassportPhoto name={name} image={picture} />
+                    </div>
+                  )}
                   <div>
                     <h1 className="font-display text-2xl leading-tight font-extrabold wrap-anywhere sm:text-4xl xl:text-5xl">
                       {name}
@@ -283,6 +297,13 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
                           <span className="sr-only"> {name}</span>
                         </TicketLabel>
                       </Link>
+                    )}
+                    {sanction && (
+                      <RemovePicture
+                        userId={userId}
+                        name={name}
+                        pictureId={uploadId}
+                      />
                     )}
                     {friendship === "blocked" && (
                       <p className="basis-full text-muted">
