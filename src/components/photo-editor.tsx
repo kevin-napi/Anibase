@@ -51,8 +51,11 @@ export function PhotoEditor({ name, image }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
-  /** The last file that was picked, as opening a large one takes a moment. */
-  const lastFile = useRef<File>(null);
+  /**
+   * The file that's being opened, which takes a moment for a large one. Null
+   * once it isn't wanted any more.
+   */
+  const openingFile = useRef<File>(null);
   /** Whether what had the focus is about to go. */
   const movesFocus = useRef(false);
   /** Where the pointer was while dragging. */
@@ -66,7 +69,7 @@ export function PhotoEditor({ name, image }: Props) {
   }, [picture]);
 
   useOnLeave(() => {
-    lastFile.current = null;
+    openingFile.current = null;
     show(null);
     setError("");
     setIsSaved(false);
@@ -80,11 +83,13 @@ export function PhotoEditor({ name, image }: Props) {
   }
 
   async function pick(file: File) {
-    lastFile.current = file;
+    // What's being saved stays until that's done.
+    if (isPending) return;
+    openingFile.current = file;
     setError("");
     setIsSaved(false);
     const next = await openPicture(file);
-    if (lastFile.current !== file) {
+    if (openingFile.current !== file) {
       if (next) URL.revokeObjectURL(next.src);
       return;
     }
@@ -102,6 +107,7 @@ export function PhotoEditor({ name, image }: Props) {
 
   function cancel() {
     if (isPending) return;
+    openingFile.current = null;
     movesFocus.current = true;
     setError("");
     show(null);
@@ -109,6 +115,7 @@ export function PhotoEditor({ name, image }: Props) {
 
   function save(from: HTMLImageElement, area: Area) {
     if (isPending) return;
+    openingFile.current = null;
     setError("");
     startTransition(async () => {
       const blob = await drawPicture(from, area).catch(() => null);
@@ -188,8 +195,9 @@ export function PhotoEditor({ name, image }: Props) {
             <button
               ref={changeRef}
               type="button"
-              onClick={() => fileRef.current?.click()}
-              className="mt-1 block w-full py-1 text-center text-sm underline hover:text-accent-ink"
+              aria-disabled={isPending}
+              onClick={() => !isPending && fileRef.current?.click()}
+              className="mt-1 block w-full py-1 text-center text-sm underline hover:text-accent-ink aria-disabled:opacity-60"
             >
               Change photo
             </button>
