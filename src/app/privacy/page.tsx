@@ -69,7 +69,7 @@ export default function PrivacyPage() {
           <li>
             <b>If you upload a profile picture:</b> only the part you chose, in
             a smaller size. What cameras hide in photos, such as where they were
-            taken, isn&apos;t kept.
+            taken, isn&apos;t kept. We also store who may upload one.
           </li>
           <li>
             <b>If you run a Discord server with our bot:</b> the ids of the
@@ -218,7 +218,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           An uploaded profile picture is deleted when you upload or pick another
-          one, or take down your profile.
+          one, or take down your profile. Copies that browsers and our host keep
+          for speed can last up to two hours longer.
         </p>
         <p>
           Some things can&apos;t be deleted one by one: messages, votes, polls,
@@ -319,8 +320,8 @@ export default function PrivacyPage() {
         <p>
           It stays yours. You let us store it and show it on Anistub, until you
           delete it, apart from what stays up as described under &quot;How long
-          we keep it&quot;. Only post what you made or are allowed to share.
-          The same goes for a profile picture you upload, which has to be OK for
+          we keep it&quot;. Only post what you made or are allowed to share. The
+          same goes for a profile picture you upload, which has to be OK for
           everyone to see.
         </p>
       </Part>
@@ -328,13 +329,13 @@ export default function PrivacyPage() {
       <Part title="What we can do">
         <p>
           Moderators can remove posts, reviews, messages and uploaded profile
-          pictures, close topics, and ban people for a while or for good. Banned people can still look
-          around and keep their list, but not post, vote, rate episodes, review,
-          report, send messages, add friends or change their profile. Owners and
-          admins can mute others who help run Anistub, for a week at most, which
-          does the same. Whoever is banned or muted can&apos;t give gifts on
-          Discord or have Shasho post on our server either. We can also change
-          the site, or stop running it.
+          pictures, close topics, and ban people for a while or for good. Banned
+          people can still look around and keep their list, but not post, vote,
+          rate episodes, review, report, send messages, add friends or change
+          their profile. Owners and admins can mute others who help run Anistub,
+          for a week at most, which does the same. Whoever is banned or muted
+          can&apos;t give gifts on Discord or have Shasho post on our server
+          either. We can also change the site, or stop running it.
         </p>
       </Part>
 

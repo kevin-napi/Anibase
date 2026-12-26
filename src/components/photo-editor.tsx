@@ -134,7 +134,8 @@ export function PhotoEditor({ name, image }: Props) {
           setError(result.error);
           return;
         }
-        movesFocus.current = true;
+        // Unless they left the page meanwhile, which closes this.
+        movesFocus.current = frameRef.current !== null;
         show(null);
         setIsSaved(true);
       });
@@ -184,7 +185,7 @@ export function PhotoEditor({ name, image }: Props) {
                 event.currentTarget.setPointerCapture(event.pointerId);
               }}
               onPointerMove={drag}
-              className="relative aspect-[3/4] cursor-grab touch-none overflow-hidden bg-sky select-none active:cursor-grabbing"
+              className="relative aspect-[3/4] cursor-grab touch-none overflow-hidden bg-white select-none active:cursor-grabbing"
             >
               <Part of={picture} area={area} />
             </div>
@@ -243,7 +244,7 @@ export function PhotoEditor({ name, image }: Props) {
                 />
               </label>
               <div className="flex items-center gap-3">
-                <div className="relative size-14 shrink-0 overflow-hidden rounded-full bg-panel">
+                <div className="relative size-14 shrink-0 overflow-hidden rounded-full bg-white">
                   <Part of={picture} area={avatarArea(area)} />
                 </div>
                 <p className="text-sm text-muted">How it looks in the forum</p>

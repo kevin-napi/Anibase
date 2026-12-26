@@ -33,6 +33,9 @@ export async function uploadPicture(
     if (refusal) return { error: refusal };
     const picture = await makePicture(Buffer.from(await file.arrayBuffer()));
     if (!picture) return { error: "That isn't a picture we can show." };
+    // It may have been given while the picture was made.
+    const newBan = await getBan(user.id);
+    if (newBan) return { error: banMessage(newBan) };
     const error = await saveUpload(user.id, picture);
     if (error) return { error };
     refresh(); // The header shows it too.

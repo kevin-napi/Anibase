@@ -25,8 +25,8 @@ export async function openPicture(
 }
 
 /**
- * Draws the chosen part at the size it's saved in. The server does this once
- * more, but this way only that part is ever sent.
+ * Draws the chosen part at the size it's saved in, which is the only one that the
+ * server takes.
  */
 export async function drawPicture(
   picture: HTMLImageElement,

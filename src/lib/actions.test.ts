@@ -907,13 +907,11 @@ describe("server actions", NEEDS_DATABASE, () => {
   const saveForm = (values: Record<string, string>) => {
     const form = new FormData();
     for (const [key, value] of Object.entries(values)) form.set(key, value);
-    return profileActions
-      .updateProfile({ error: "" }, form)
-      .catch((error) => {
-        // Going to the profile is how it says that it worked.
-        if (!String(error.digest).startsWith("NEXT_REDIRECT")) throw error;
-        return { error: "" };
-      });
+    return profileActions.updateProfile({ error: "" }, form).catch((error) => {
+      // Going to the profile is how it says that it worked.
+      if (!String(error.digest).startsWith("NEXT_REDIRECT")) throw error;
+      return { error: "" };
+    });
   };
 
   test("only owners, and people they allow, can upload a picture", async () => {
@@ -961,6 +959,45 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal((await getPicture(id)).status, 200);
   });
 
+  test("a ban that comes during an upload stops it", async () => {
+    await query("insert into uploader values ('ann')");
+    const form = upload(await makePhoto());
+    const file = form.get("file") as File;
+    const read = file.arrayBuffer.bind(file);
+    // Once they've been let through, but before it's saved.
+    file.arrayBuffer = async () => {
+      await query(
+        "insert into ban (user_id, reason, logins) values ('ann', 'Rude pictures', '{}')",
+      );
+      return read();
+    };
+    as("ann");
+    assert.match(errorOf(await pictures.uploadPicture(form)), /Rude pictures/);
+    assert.equal(await count("profile_picture"), 0);
+    assert.equal(await count("upload_log"), 1);
+  });
+
+  test("an uploaded picture shows next to their name everywhere", async () => {
+    await query("insert into uploader values ('ann')");
+    const id = await uploadAs("ann");
+    const { pictureUrl, pictureUrls } = await import("./profile-data");
+    const picture = { from: "upload", id } as const;
+    const url = `/api/images/profile/${id}`;
+    assert.equal(await pictureUrl(picture, "login.png"), url);
+    assert.deepEqual(
+      await pictureUrls([
+        { picture, loginImage: "login.png" },
+        { picture: { from: "initial" }, loginImage: "login.png" },
+      ]),
+      [url, null],
+    );
+    const { headers } = await getPicture(id);
+    assert.equal(headers.get("content-type"), "image/webp");
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+    // Not for longer, or it would stay up after it's removed.
+    assert.match(headers.get("cache-control")!, /s-maxage=3600$/);
+  });
+
   test("only real, still pictures are taken, up to 20 a day", async () => {
     await query("insert into uploader values ('ann')");
     as("ann");
@@ -984,7 +1021,9 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal(starts.filter((refusal) => refusal === null).length, 18);
     const result = await pictures.uploadPicture(upload(await makePhoto()));
     assert.match(errorOf(result), /20 pictures a day/);
-    await query("update upload_log set created_at = now() - interval '25 hours'");
+    await query(
+      "update upload_log set created_at = now() - interval '25 hours'",
+    );
     await uploadAs("ann");
   });
 
@@ -1028,7 +1067,10 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.deepEqual(await saveForm({ ...form, ...stolen }), { error: "" });
     assert.equal(await pictureOf("bob"), `upload:${bobs}`);
     // The form was open while the picture was replaced.
-    const old = { picture: `upload:${bobs}`, "picture-before": `upload:${bobs}` };
+    const old = {
+      picture: `upload:${bobs}`,
+      "picture-before": `upload:${bobs}`,
+    };
     const newer = await uploadAs("bob");
     await saveForm({ ...form, ...old, bio: "Hi" });
     assert.equal(await pictureOf("bob"), `upload:${newer}`);
@@ -1099,10 +1141,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.match(errorOf(await remove("bob")), /any more/);
     assert.equal(await pictureOf("bob"), `upload:${newer}`);
     for (const odd of [undefined, null, 1, {}, "x"]) {
-      const result = await pictures.removeUploadedPicture(
-        "bob",
-        odd as string,
-      );
+      const result = await pictures.removeUploadedPicture("bob", odd as string);
       assert.match(errorOf(result), /didn't work/);
     }
   });
@@ -1137,7 +1176,10 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.match(errorOf(result), /profile first/);
     as("ann");
     await accounts.deleteAccount();
-    for (const table of ["profile_picture", "upload_log where user_id = 'ann'"]) {
+    for (const table of [
+      "profile_picture",
+      "upload_log where user_id = 'ann'",
+    ]) {
       assert.equal(await count(table), 0, table);
     }
     assert.equal(await count("uploader"), 1);

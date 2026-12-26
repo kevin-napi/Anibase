@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { MAX_IMAGE_BYTES, readImage } from "./image-file";
 import { makePicture, MAX_PICTURE_BYTES } from "./picture-file";
 
+/** In the size that the site's own form sends. */
 const plain = (width = 480, height = 640) =>
   sharp({
     create: { width, height, channels: 3, background: "#6fcbf6" },
@@ -13,13 +14,26 @@ const plain = (width = 480, height = 640) =>
 test("a picture comes out in one size and kind", async () => {
   for (const file of [
     await plain().webp().toBuffer(),
-    await plain(1000, 300).jpeg().toBuffer(),
-    await plain(1, 1).jpeg().toBuffer(),
+    await plain().jpeg().toBuffer(),
+    await plain().grayscale().jpeg().toBuffer(),
+    await plain().toColorspace("cmyk").jpeg().toBuffer(),
   ]) {
     assert.deepEqual(readImage((await makePicture(file))!), {
       ...{ type: "image/webp", width: 480, height: 640 },
     });
   }
+});
+
+test("what's see-through becomes white, like in the preview", async () => {
+  const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+  const file = await sharp({
+    create: { width: 480, height: 640, channels: 4, background: clear },
+  })
+    .webp()
+    .toBuffer();
+  const picture = sharp((await makePicture(file))!);
+  assert.equal((await picture.metadata()).hasAlpha, false);
+  assert.ok((await picture.raw().toBuffer()).every((value) => value > 250));
 });
 
 test("where a photo was taken isn't kept, nor anything after it", async () => {
@@ -39,31 +53,24 @@ test("where a photo was taken isn't kept, nor anything after it", async () => {
   assert.doesNotMatch(picture!.toString("latin1"), /SECRET/);
 });
 
-test("a photo that was taken sideways is turned", async () => {
-  // Its left half is black. Turned clockwise, that's the top.
-  const file = await sharp({
-    create: { width: 640, height: 480, channels: 3, background: "white" },
-  })
-    .composite([
-      {
-        input: await sharp({
-          create: { width: 320, height: 480, channels: 3, background: "black" },
-        })
-          .png()
-          .toBuffer(),
-        left: 0,
-        top: 0,
-      },
-    ])
-    .withMetadata({ orientation: 6 })
-    .jpeg()
-    .toBuffer();
-  const pixels = await sharp((await makePicture(file))!)
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-  const at = (x: number, y: number) => pixels[(y * 480 + x) * 3];
-  assert.ok(at(240, 100) < 30 && at(240, 540) > 225);
+test("only the size that the form sends is taken", async () => {
+  // Turning and resizing the narrow ones took gigabytes of memory.
+  for (const [width, height, orientation] of [
+    [1, 5000, 6],
+    [1, 5000, 3],
+    [5000, 1, 6],
+    [1, 1, 1],
+    [640, 480, 6],
+    [481, 640, 1],
+    [960, 1280, 1],
+  ]) {
+    const file = await plain(width, height)
+      .withMetadata({ orientation })
+      .jpeg()
+      .toBuffer();
+    const name = `${width} by ${height}, ${orientation}`;
+    assert.equal(await makePicture(file), null, name);
+  }
 });
 
 test("whatever isn't a still picture is refused", async () => {
@@ -92,23 +99,25 @@ test("whatever isn't a still picture is refused", async () => {
 });
 
 test("a size in the header that isn't true doesn't help", async () => {
-  // Says it's 16 by 16 where readImage looks, but is much larger inside.
-  const large = await plain(3000, 3000).webp().toBuffer();
+  // Says it's 480 by 640 where readImage looks, but isn't inside.
   const header = Buffer.from("52494646000000005745425056503858", "hex");
-  const size = Buffer.from("0a000000000000000f00000f0000", "hex");
-  const file = Buffer.concat([header, size, large.subarray(12)]);
-  file.writeUInt32LE(file.length - 8, 4);
-  assert.equal(readImage(file)?.width, 16);
-  assert.equal(await makePicture(file), null);
+  const size = Buffer.from("0a00000000000000df01007f0200", "hex");
+  for (const [width, height] of [
+    [3000, 3000],
+    [16, 16],
+  ]) {
+    const inside = await plain(width, height).webp().toBuffer();
+    const file = Buffer.concat([header, size, inside.subarray(12)]);
+    file.writeUInt32LE(file.length - 8, 4);
+    assert.equal(readImage(file)?.height, 640);
+    assert.equal(await makePicture(file), null, String(width));
+  }
 });
 
 test("a moving WebP stands still", async () => {
   const frames = await sharp(
-    Buffer.concat([
-      await plain(48, 64).raw().toBuffer(),
-      randomBytes(48 * 64 * 3),
-    ]),
-    { raw: { width: 48, height: 128, channels: 3, pageHeight: 64 } },
+    Buffer.concat([await plain().raw().toBuffer(), randomBytes(480 * 640 * 3)]),
+    { raw: { width: 480, height: 1280, channels: 3, pageHeight: 640 } },
   )
     .webp({ loop: 0, delay: [100, 100] })
     .toBuffer();
