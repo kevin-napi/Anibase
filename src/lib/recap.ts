@@ -1,5 +1,5 @@
 /** Works out what someone's year in anime looked like. */
-import { lastDay } from "./finish-day.ts";
+import { FIRST_YEAR, lastDay } from "./finish-day.ts";
 import type { Cover, Title } from "./types.ts";
 
 export const MONTHS = [
@@ -194,7 +194,8 @@ export function pickYear(
   const latest = Number(lastDay(now).slice(0, 4));
   const usual = new Date(now - LOOK_BACK_MS).getUTCFullYear();
   const parsed = parseYear(value);
-  const asked = parsed && parsed <= latest ? parsed : null;
+  const asked =
+    parsed && parsed >= FIRST_YEAR && parsed <= latest ? parsed : null;
   const year =
     asked ??
     (years.length === 0 || years.includes(usual) ? usual : Math.max(...years));

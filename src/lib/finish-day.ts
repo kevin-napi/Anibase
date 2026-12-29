@@ -2,7 +2,7 @@
 
 const DAY_MS = 86_400_000;
 /** Nothing here is older than anime itself. */
-const FIRST_YEAR = 1917;
+export const FIRST_YEAR = 1917;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 

@@ -168,7 +168,7 @@ test("the year people look back on comes first", () => {
     year: 2023,
     choices: [2027, 2026, 2023],
   });
-  for (const bad of ["2028", "1800", "x", "", ["2024"], "2024 "]) {
+  for (const bad of ["2028", "1916", "1800", "x", "", ["2024"], "2024 "]) {
     assert.equal(pickYear(bad, [2024, 2026], june).year, 2026);
   }
 });

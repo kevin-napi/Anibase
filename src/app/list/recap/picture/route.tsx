@@ -68,11 +68,28 @@ async function loadCover(address: string | null): Promise<string | null> {
   }
 }
 
+/** Whose poster this server is drawing. One takes a lot of memory. */
+const drawing = new Set<string>();
+
 /** Someone's own year as a poster to keep or send. */
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return new Response("Sign in first", { status: 401 });
-  const asked = new URL(request.url).searchParams.get("year");
+  if (drawing.has(user.id)) {
+    return new Response("Still drawing the last one", { status: 503 });
+  }
+  drawing.add(user.id);
+  try {
+    return await drawFor(user, new URL(request.url).searchParams.get("year"));
+  } finally {
+    drawing.delete(user.id);
+  }
+}
+
+async function drawFor(
+  user: { id: string; name: string },
+  asked: string | null,
+): Promise<Response> {
   const [{ year, recap }, profile] = await Promise.all([
     loadRecap(user.id, asked),
     getOwnProfile(user.id),

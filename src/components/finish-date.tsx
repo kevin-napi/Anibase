@@ -17,10 +17,10 @@ export function FinishDate({ mediaId, saved }: Props) {
     setDay(saved ?? "");
     setMessage("");
   });
-  // It also changes when they complete something again.
+  // It also changes when they complete something again. What they typed since stays.
   if (before !== saved) {
     setBefore(saved);
-    setDay(saved ?? "");
+    if (day === (before ?? "")) setDay(saved ?? "");
   }
   const isChanged = day !== (saved ?? "");
 
@@ -31,7 +31,7 @@ export function FinishDate({ mediaId, saved }: Props) {
       const { error } = await setFinishedOn(mediaId, day || null).catch(() => ({
         error: "We couldn't reach Anistub. Check your connection.",
       }));
-      setMessage(error ?? "Date saved.");
+      setMessage(error ?? (day ? "Date saved." : "Date removed."));
     });
   }
 
