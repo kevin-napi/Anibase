@@ -3,7 +3,7 @@ import { smallCover } from "@/lib/image-sizes";
 import type { UpNextItem } from "@/lib/up-next";
 import { HomeSection } from "./home-section";
 import Link from "./quiet-link";
-import { RefreshOnReturn } from "./refresh-on-return";
+import { SteadyList } from "./steady-list";
 import { StubButton } from "./stub-button";
 import { CutImage } from "./ticket";
 
@@ -19,13 +19,15 @@ export async function UpNext({ items }: Props) {
   return (
     // Below the clouds, unless Shasho's welcome is there already.
     <div className="first:pt-10 sm:first:pt-13">
-      <RefreshOnReturn />
       <HomeSection title="Up next" href="/list?status=watching" more="My list">
-        <ul className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+        <SteadyList
+          order={shown.map(({ id }) => id).join()}
+          className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3"
+        >
           {shown.map((item) => (
             <Ticket key={item.id} item={item} />
           ))}
-        </ul>
+        </SteadyList>
       </HomeSection>
     </div>
   );
@@ -77,6 +79,7 @@ function Ticket({ item }: { item: UpNextItem }) {
         mediaId={id}
         title={title}
         action="next"
+        from={episode - 1}
         label={`Episode ${episode} of ${title}: tear off when watched`}
       >
         Episode

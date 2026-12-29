@@ -14,6 +14,7 @@ import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { titleRanker } from "./options";
 import type { RecapMedia } from "./recap";
+import { NEW_FOR, type UpNextMedia } from "./up-next";
 import { PAGE_SIZE, type SearchFilters } from "./search";
 import { toSpotlights, type Spotlight, type SpotlightShow } from "./spotlight";
 import {
@@ -362,6 +363,63 @@ async function cachedMediaByIds(ids: number[]): Promise<AnyMedia[]> {
   );
   if (!data) throw new Error("AniList returned no media");
   return data.Page.media;
+}
+
+/**
+ * What's next in up to MAX_IDS anime, keyed by id. Leaves the last requests of a
+ * minute to pages that can't do without.
+ */
+export async function getUpNextMedia(
+  ids: number[],
+): Promise<Map<number, UpNextMedia>> {
+  if (ids.length === 0) return new Map();
+  const media = await cachedUpNextMedia(ids.toSorted((a, b) => a - b));
+  return new Map(media.map((item) => [item.id, item]));
+}
+
+async function cachedUpNextMedia(ids: number[]): Promise<UpNextMedia[]> {
+  "use cache: remote";
+  cacheLife("hours");
+
+  type Aired = { mediaId: number; episode: number; airingAt: number };
+  const now = Math.floor(Date.now() / 1000);
+  const data = await query<{
+    Page: { media: Omit<UpNextMedia, "lastAired">[] };
+    aired: { airingSchedules: Aired[] };
+  }>(
+    `query ($ids: [Int], $perPage: Int, $from: Int, $to: Int) {
+      Page(perPage: $perPage) {
+        media(id_in: $ids, type: ANIME, isAdult: false) {
+          id
+          title { romaji english }
+          coverImage { extraLarge color }
+          status
+          episodes
+          nextAiringEpisode { airingAt episode }
+        }
+      }
+      aired: Page(perPage: $perPage) {
+        airingSchedules(mediaId_in: $ids, airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) {
+          mediaId
+          episode
+          airingAt
+        }
+      }
+    }`,
+    { ids, perPage: MAX_IDS, from: now - NEW_FOR, to: now },
+    "some",
+  );
+  if (!data) throw new Error("AniList returned no anime");
+  return data.Page.media.map((media) => ({
+    ...media,
+    // Some shows come out all at once.
+    lastAired: data.aired.airingSchedules
+      .filter(({ mediaId }) => mediaId === media.id)
+      .reduce<Aired | null>(
+        (last, aired) => (last && last.episode > aired.episode ? last : aired),
+        null,
+      ),
+  }));
 }
 
 /** What a recap needs of the given anime, however many there are, keyed by id. */

@@ -5,6 +5,7 @@ import { AnimeCard, CARD_GRID } from "@/components/anime-card";
 import { HomeSection, NothingListed } from "@/components/home-section";
 import { LoadError } from "@/components/load-error";
 import { Masthead } from "@/components/masthead";
+import { RefreshOnReturn } from "@/components/refresh-on-return";
 import { ScoreLine } from "@/components/score-line";
 import { SeasonPicker } from "@/components/season-picker";
 import { SeasonTickets } from "@/components/season-tickets";
@@ -13,6 +14,7 @@ import { UpNext } from "@/components/up-next";
 import { Welcome } from "@/components/welcome";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import Link from "@/components/quiet-link";
+import { getCurrentUser } from "@/lib/auth";
 import { accentStyle } from "@/lib/accent";
 import { getHomeData, type HomeData } from "@/lib/anilist";
 import {
@@ -60,6 +62,9 @@ async function Home() {
   return (
     <UndoTear>
       <Masthead spotlight={spotlight} />
+      <Suspense>
+        <RefreshForMembers />
+      </Suspense>
       <div className="relative mx-auto -mt-14 max-w-7xl space-y-16 px-4 sm:-mt-20 sm:px-6">
         <Suspense>
           <Welcome welcomed={welcome} />
@@ -100,6 +105,11 @@ async function Home() {
       </div>
     </UndoTear>
   );
+}
+
+/** Only what signed-in people see here can change while they're elsewhere. */
+async function RefreshForMembers() {
+  return (await getCurrentUser()) && <RefreshOnReturn />;
 }
 
 /** The top trending anime: a poster with a ticket pasted over its corner. */

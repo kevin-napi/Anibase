@@ -106,10 +106,16 @@ export async function finishNext(
   mediaId: number,
   /** What day it is there. */
   today?: string,
+  /**
+   * The progress they saw. When it has changed since, this only shows them what
+   * it is now.
+   */
+  from?: number,
 ): Promise<ListResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
   if (!isMediaKind(kind) || !isMediaId(mediaId)) return FAILED;
+  if (from !== undefined && !Number.isInteger(from)) return FAILED;
   try {
     const media = await getMedia(kind, mediaId);
     if (!media) return FAILED;
@@ -119,6 +125,7 @@ export async function finishNext(
       mediaId,
       mediaLength(kind, media),
       finishDay(today),
+      from,
     );
     refresh();
     return { entry };

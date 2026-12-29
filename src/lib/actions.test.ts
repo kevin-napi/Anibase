@@ -2267,7 +2267,13 @@ describe("server actions", NEEDS_DATABASE, () => {
         coverImage: { extraLarge: null, color: null },
         nextAiringEpisode: null,
       }));
-      return Response.json({ data: { Page: { media } } });
+      const aired = {
+        airingSchedules: [
+          { mediaId: 1, episode: 2, airingAt: 10 },
+          { mediaId: 1, episode: 12, airingAt: 10 },
+        ],
+      };
+      return Response.json({ data: { Page: { media }, aired } });
     };
     mock.method(globalThis, "fetch", answer);
     await query(`insert into list_entry
@@ -2275,7 +2281,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       ('ann', 1, 'anime', 'watching', 2, now() - interval '1 day'),
       ('ann', 2, 'anime', 'watching', 0, now()),
       ('ann', 3, 'anime', 'planning', 0, now()),
-      ('ann', 4, 'anime', 'completed', 12, now()),
+      ('ann', 4, 'anime', 'completed', 12, now() - interval '2 hours'),
       ('ann', 5, 'manga', 'watching', 1, now()),
       ('bob', 6, 'anime', 'watching', 1, now())`);
     const shown = async () =>
@@ -2285,6 +2291,15 @@ describe("server actions", NEEDS_DATABASE, () => {
       [2, 1],
       [1, 3],
     ]);
+    assert.deepEqual(asked, [1, 2]);
+    // The latest of what came out at once.
+    const [first] = (await anilist.getUpNextMedia([1])).values();
+    assert.equal(first.lastAired?.episode, 12);
+    // Finishing one asks AniList for the same, which is kept.
+    await query(
+      "update list_entry set status = 'completed', updated_at = now() where anime_id = 2",
+    );
+    assert.deepEqual(await shown(), [[1, 3]]);
     assert.deepEqual(asked, [1, 2]);
     as("bob");
     assert.deepEqual(await shown(), [[6, 2]]);
@@ -2298,17 +2313,46 @@ describe("server actions", NEEDS_DATABASE, () => {
     // The home page goes on without it when AniList fails or is slow.
     as("ann");
     mock.method(console, "error", () => {});
+    mock.method(console, "warn", () => {});
     mock.method(globalThis, "fetch", async () => {
       throw new Error("down");
     });
     assert.deepEqual(await shown(), []);
     mock.method(globalThis, "fetch", async () => {
-      await setTimeout(3_000);
+      await setTimeout(1_900);
       throw new Error("slow");
     });
     const start = performance.now();
     assert.deepEqual(await shown(), []);
-    assert.ok(performance.now() - start < 2_800);
+    assert.ok(performance.now() - start < 1_500);
+  });
+
+  test("a ticket only counts the episode it shows", async () => {
+    wait();
+    mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+      const { id } = JSON.parse(String(init.body)).variables;
+      const Media = { id, status: "FINISHED", episodes: 12, chapters: null };
+      return Response.json({ data: { Media } });
+    });
+    await query(
+      "insert into list_entry (user_id, anime_id, status, progress) values ('ann', 1, 'watching', 2)",
+    );
+    as("ann");
+    const tear = async (from?: unknown) => {
+      const result = await lists.finishNext("anime", 1, "", from as number);
+      return "error" in result ? "error" : (result.entry?.progress ?? null);
+    };
+    assert.equal(await tear(2), 3);
+    assert.equal(await tear(2), null);
+    assert.equal(await tear(4), null);
+    for (const bad of ["3", null, 2.5, {}]) {
+      assert.equal(await tear(bad), "error");
+    }
+    // My list counts one more, whatever it is.
+    assert.equal(await tear(), 4);
+    assert.deepEqual(await query("select progress from list_entry"), [
+      { progress: 4 },
+    ]);
   });
 
   test("only its owner says when something was finished, with a real date", async () => {

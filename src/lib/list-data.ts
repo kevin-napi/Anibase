@@ -303,6 +303,8 @@ export async function addProgress(
   mediaId: number,
   length: number | null,
   today = finishDay(null),
+  /** Only from this progress on, when given. */
+  from?: number,
 ): Promise<ListEntry | null> {
   // Done in SQL so quick repeated clicks each count, and never pass the total.
   const next = sql`${listEntry.progress} + 1`;
@@ -323,6 +325,7 @@ export async function addProgress(
         isEntry(userId, mediaId),
         eq(listEntry.status, "watching"),
         length ? sql`${listEntry.progress} < ${length}` : undefined,
+        from === undefined ? undefined : eq(listEntry.progress, from),
       ),
     )
     .returning(ENTRY_FIELDS);
@@ -431,6 +434,38 @@ export async function getListPage(
     )
     .limit(pageSize)
     .offset((page - 1) * pageSize);
+}
+
+/**
+ * The anime someone is watching, latest first. Also those they completed in the
+ * last hour, so finishing one doesn't change what AniList is asked for.
+ */
+export async function getWatching(
+  userId: string,
+  limit: number,
+): Promise<{ mediaId: number; progress: number; status: ListStatus }[]> {
+  return requireDb()
+    .select({
+      mediaId: listEntry.mediaId,
+      progress: listEntry.progress,
+      status: listEntry.status,
+    })
+    .from(listEntry)
+    .where(
+      and(
+        eq(listEntry.userId, userId),
+        eq(listEntry.kind, "anime"),
+        or(
+          eq(listEntry.status, "watching"),
+          and(
+            eq(listEntry.status, "completed"),
+            sql`${listEntry.updatedAt} > now() - interval '1 hour'`,
+          ),
+        ),
+      ),
+    )
+    .orderBy(desc(listEntry.updatedAt), listEntry.mediaId)
+    .limit(limit);
 }
 
 /** The average rating from Anistub users, or null when nobody has rated it. */

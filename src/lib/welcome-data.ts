@@ -45,9 +45,13 @@ export async function getWelcome(
 
 /** Who to welcome, if anyone. Never fails, and never takes long. */
 export const loadWelcome = (now: Date): Promise<Welcomed | null> =>
-  inTime(async () => {
-    const user = await getCurrentUser();
-    if (!user) return null;
-    if ((await cookies()).get(WELCOME_COOKIE)?.value === user.id) return null;
-    return getWelcome(user.id, now);
-  }, 1_000);
+  inTime(
+    "the welcome",
+    async () => {
+      const user = await getCurrentUser();
+      if (!user) return null;
+      if ((await cookies()).get(WELCOME_COOKIE)?.value === user.id) return null;
+      return getWelcome(user.id, now);
+    },
+    1_000,
+  );

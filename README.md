@@ -211,8 +211,9 @@ nothing, so cheating gains nothing.
 
 The home page starts with the next episodes of what the visitor is watching
 (`src/lib/up-next.ts`), six at most and three on phones. A show that's still airing
-only counts the episodes that are out, so it stays away until there's a new one.
-The strip is left out when it takes longer than two seconds to load.
+only counts the episodes that are out, so it stays away until there's a new one,
+unless AniList has no schedule for it. The strip is left out when it takes longer
+than a second to load, or when AniList's limit is almost used up.
 
 ### Year recap
 

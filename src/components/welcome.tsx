@@ -2,7 +2,6 @@ import type { Stops } from "@/lib/welcome";
 import { hideWelcome } from "@/lib/welcome-actions";
 import type { Welcomed } from "@/lib/welcome-data";
 import Link from "./quiet-link";
-import { RefreshOnReturn } from "./refresh-on-return";
 import { Shasho } from "./shasho";
 
 const STOPS: {
@@ -50,7 +49,6 @@ export async function Welcome({ welcomed }: Props) {
       aria-labelledby="welcome"
       className="relative rounded-xl bg-panel p-5 paper-shadow max-md:mt-26 md:pt-6 md:pr-7 md:pb-6 md:pl-62"
     >
-      <RefreshOnReturn />
       <Shasho
         mood="waving"
         className="absolute right-4 bottom-full w-28 md:right-auto md:bottom-0 md:left-4 md:w-52"

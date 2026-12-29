@@ -1,12 +1,23 @@
 import { displayTitle } from "./format.ts";
-import { isUnreleased, progressLabel, type ListEntry } from "./list.ts";
+import { isUnreleased, progressLabel } from "./list.ts";
 import type { AnimeSummary } from "./types.ts";
 
 /** Phones only show the first few of these. */
 export const UP_NEXT = 6;
 
-/** Shows skip a week now and then, and longer over the holidays. */
-const STILL_NEW = 15 * 86_400;
+/** How long an episode is new, in seconds. */
+export const NEW_FOR = 7 * 86_400;
+
+type Aired = { episode: number; airingAt: number };
+
+/** What AniList says about a show. Kept for hours, so a bit behind. */
+export type UpNextMedia = Pick<
+  AnimeSummary,
+  "id" | "title" | "coverImage" | "status" | "episodes" | "nextAiringEpisode"
+> & {
+  /** The latest episode, if that aired in the last NEW_FOR seconds. */
+  lastAired: Aired | null;
+};
 
 export type UpNextItem = {
   id: number;
@@ -21,33 +32,44 @@ export type UpNextItem = {
   label: string;
 };
 
-type Schedule = Pick<AnimeSummary, "status" | "episodes" | "nextAiringEpisode">;
+/** The latest episode with the time it aired, if that was lately. */
+function latest(
+  { nextAiringEpisode: next, lastAired }: UpNextMedia,
+  seconds: number,
+): Aired | null {
+  return next && next.airingAt <= seconds ? next : lastAired;
+}
 
 /** How many episodes are out, or null if AniList doesn't say. */
 export function episodesOut(
-  { status, episodes, nextAiringEpisode: next }: Schedule,
+  media: UpNextMedia,
   /** In milliseconds. */
   now: number,
 ): number | null {
-  if (isUnreleased({ status })) return 0;
-  // AniList's answer is kept for hours, so "next" can have aired since.
-  if (next)
-    return next.airingAt * 1000 <= now ? next.episode : next.episode - 1;
-  return status === "FINISHED" ? episodes : null;
+  const { episodes, nextAiringEpisode: next } = media;
+  if (isUnreleased(media)) return 0;
+  if (media.status === "FINISHED") return episodes;
+  const unaired = next && next.airingAt * 1000 > now ? next.episode : null;
+  const out = unaired
+    ? unaired - 1
+    : (latest(media, now / 1000)?.episode ?? null);
+  // Nobody can watch more than the total, which can be behind.
+  return out !== null && episodes ? Math.min(out, episodes) : out;
 }
 
 /** The next episode of each show that has one out, new episodes first. */
 export function upNext(
   /** Those someone is watching, in the order to show them. */
-  rows: (Pick<ListEntry, "progress"> & { mediaId: number })[],
-  anime: Map<number, AnimeSummary>,
+  rows: { mediaId: number; progress: number }[],
+  anime: Map<number, UpNextMedia>,
   now: number,
 ): UpNextItem[] {
   const items = rows.flatMap(({ mediaId, progress }): UpNextItem[] => {
     const media = anime.get(mediaId);
     if (!media) return [];
-    const { episodes, nextAiringEpisode: next } = media;
+    const { episodes } = media;
     const out = episodesOut(media, now);
+    const aired = latest(media, now / 1000)?.airingAt ?? -Infinity;
     if (progress >= (out ?? episodes ?? Infinity)) return [];
     const left = out === null ? null : out - progress;
     return [
@@ -57,10 +79,7 @@ export function upNext(
         cover: media.coverImage,
         episode: progress + 1,
         watched: episodes ? progress / episodes : null,
-        isNew:
-          left === 1 &&
-          next !== null &&
-          next.airingAt - now / 1000 <= STILL_NEW,
+        isNew: left === 1 && now / 1000 - aired <= NEW_FOR,
         label:
           left === null
             ? progressLabel("anime", progress, episodes)

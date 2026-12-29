@@ -8,8 +8,8 @@ import { ROW_STUB } from "./ticket";
 import { useOfferUndo } from "./undo-tear";
 
 const ACTIONS = {
-  next: (kind: MediaKind, mediaId: number) =>
-    finishNext(kind, mediaId, localDay(new Date())),
+  next: (kind: MediaKind, mediaId: number, from?: number) =>
+    finishNext(kind, mediaId, localDay(new Date()), from),
   remove: (_kind: MediaKind, mediaId: number) => removeFromList(mediaId),
 };
 
@@ -19,6 +19,8 @@ type Props = {
   title: string;
   action: keyof typeof ACTIONS;
   label: string;
+  /** The progress it shows, for "next" to leave alone any other. */
+  from?: number;
   children: ReactNode;
 };
 
@@ -29,6 +31,7 @@ export function StubButton({
   title,
   action,
   label,
+  from,
   children,
 }: Props) {
   const offerUndo = useOfferUndo();
@@ -37,7 +40,7 @@ export function StubButton({
 
   function run() {
     startTransition(async () => {
-      const result = await ACTIONS[action](kind, mediaId).catch(() => ({
+      const result = await ACTIONS[action](kind, mediaId, from).catch(() => ({
         error: "We couldn't reach Anistub. Check your connection.",
       }));
       if ("error" in result) {
