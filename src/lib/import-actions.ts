@@ -7,6 +7,7 @@ import {
   type UserListEntry,
 } from "./anilist";
 import { getCurrentUser } from "./auth";
+import { partialDay } from "./finish-day";
 import { displayTitle } from "./format";
 import {
   countStatuses,
@@ -43,7 +44,7 @@ function explain(error: unknown): Failure {
 function readUserList(kind: MediaKind, list: UserListEntry[]) {
   const rows: ImportedRow[] = [];
   const missing: string[] = [];
-  for (const { media, updatedAt, ...item } of list) {
+  for (const { media, completedAt, updatedAt, ...item } of list) {
     const entry = normalizeEntry(
       fromAniList(item),
       mediaLength(kind, media),
@@ -56,6 +57,11 @@ function readUserList(kind: MediaKind, list: UserListEntry[]) {
     rows.push({
       mediaId: media.id,
       entry,
+      finishedOn: partialDay(
+        completedAt?.year,
+        completedAt?.month,
+        completedAt?.day,
+      ),
       updatedAt: importedDate((updatedAt ?? 0) * 1000),
     });
   }
@@ -165,6 +171,7 @@ export async function importMalBatch(
       rows.push({
         mediaId: match.id,
         entry,
+        finishedOn: item.finishedOn,
         updatedAt: importedDate(item.updatedAt),
       });
     }

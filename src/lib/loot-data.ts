@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import {
   and,
   asc,
+  between,
   count,
   desc,
   eq,
@@ -27,6 +28,7 @@ import {
 import {
   BOX_SIZE,
   fillBox,
+  longestStreak,
   streakOf,
   TRADE_BOX_SIZE,
   TRADE_SIZE,
@@ -121,6 +123,22 @@ export async function getStreak(userId: string, day: string): Promise<Streak> {
     rows.map((row) => row.day),
     day,
   );
+}
+
+/** The longest streak within a year. */
+export async function getYearStreak(userId: string, year: number) {
+  const rows = await requireDb()
+    .select({ day: lootBox.day })
+    .from(lootBox)
+    .where(
+      and(
+        eq(lootBox.userId, userId),
+        isNotNull(lootBox.openedAt),
+        between(lootBox.day, `${year}-01-01`, `${year}-12-31`),
+      ),
+    )
+    .orderBy(desc(lootBox.day));
+  return longestStreak(rows.map((row) => row.day));
 }
 
 /** Opens a day's box, or returns the same cards again if it's already open. */

@@ -1643,6 +1643,7 @@ describe("server actions", NEEDS_DATABASE, () => {
             status: "COMPLETED",
             score: 9,
             progress: 12,
+            completedAt: { year: 2024, month: id === 1 ? null : 5, day: null },
             updatedAt: 1,
             media: {
               id,
@@ -1788,6 +1789,7 @@ describe("server actions", NEEDS_DATABASE, () => {
         added: 1,
         updated: 0,
         kept: 1,
+        dated: 0,
         missing: ["Show 3"],
       },
     );
@@ -1797,6 +1799,12 @@ describe("server actions", NEEDS_DATABASE, () => {
       "ann 7 paused 1 1",
       "bob 1 watching 5 4",
     ]);
+    assert.deepEqual(
+      await query(
+        "select anime_id, finished_on::text from list_entry where finished_on is not null",
+      ),
+      [{ anime_id: 2, finished_on: "2024-05-01" }],
+    );
     await imports.importFromAniList("anime", "someone", true);
     assert.deepEqual(await listOf(), [
       "ann 1 completed 9 12",
@@ -2245,5 +2253,100 @@ describe("server actions", NEEDS_DATABASE, () => {
       "ann 1 watching 9 1",
       "ann 404 watching  0",
     ]);
+  });
+
+  test("only its owner says when something was finished, with a real date", async () => {
+    await query(
+      `insert into list_entry (user_id, anime_id, status) values
+       ('ann', 1, 'completed'), ('ann', 2, 'watching'), ('bob', 1, 'completed')`,
+    );
+    const days = async () =>
+      (
+        await query(
+          "select concat_ws(' ', user_id, anime_id, finished_on::text) as line from list_entry order by 1",
+        )
+      ).map(({ line }) => line);
+    as(null);
+    assert.match(errorOf(await lists.setFinishedOn(1, "2024-05-06")), /signed/);
+    as("ann");
+    const next = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    for (const bad of [
+      ...[next.slice(0, 10), "2024-02-30", "yesterday", "", 5, {}, undefined],
+      "2024-05-06'; drop table list_entry; --",
+    ]) {
+      const result = await lists.setFinishedOn(1, bad as string);
+      assert.match(errorOf(result), /real date/, String(bad));
+    }
+    for (const bad of ["1", -1, null, {}]) {
+      const result = await lists.setFinishedOn(bad as number, "2024-05-06");
+      assert.ok("error" in result, String(bad));
+    }
+    // It has to be completed.
+    assert.match(
+      errorOf(await lists.setFinishedOn(2, "2024-05-06")),
+      /isn't completed/,
+    );
+    assert.deepEqual(await days(), ["ann 1", "ann 2", "bob 1"]);
+    assert.deepEqual(await lists.setFinishedOn(1, "2024-05-06"), {});
+    assert.deepEqual(await days(), ["ann 1 2024-05-06", "ann 2", "bob 1"]);
+    assert.deepEqual(await lists.setFinishedOn(1, null), {});
+    assert.deepEqual(await days(), ["ann 1", "ann 2", "bob 1"]);
+  });
+
+  test("finishing something is today, whatever the browser claims", async () => {
+    wait();
+    standInForAniList();
+    as("ann");
+    const done = { status: "completed", score: 9, progress: 1 } as const;
+    const today = new Date().toISOString().slice(0, 10);
+    const day = async (id: number) =>
+      (
+        await query(
+          "select finished_on::text as day from list_entry where anime_id = $1",
+          [id],
+        )
+      )[0]?.day;
+    await lists.saveToList("anime", 1, done, "2001-01-01");
+    assert.equal(await day(1), today);
+    await lists.saveToList("anime", 2, done, { a: 1 } as unknown as string);
+    assert.equal(await day(2), today);
+    const before = new Date(Date.now() - 86_400_000).toISOString();
+    await lists.saveToList("anime", 3, done, before.slice(0, 10));
+    assert.equal(await day(3), before.slice(0, 10));
+  });
+
+  test("a file's finish dates are checked again on the server", async () => {
+    wait();
+    mock.method(globalThis, "fetch", async () =>
+      Response.json({
+        data: {
+          Page: {
+            media: [1, 2, 3].map((id) => ({
+              ...{ id: id + 100, idMal: id, status: "FINISHED" },
+              ...{ episodes: 12, chapters: null },
+            })),
+          },
+        },
+      }),
+    );
+    as("ann");
+    const mal = { title: "A", status: "completed", score: 7, progress: 12 };
+    const batch = [
+      { ...mal, malId: 1, updatedAt: 0, finishedOn: "2024-05-06" },
+      { ...mal, malId: 2, updatedAt: 0, finishedOn: "9999-99-99" },
+      { ...mal, malId: 3, updatedAt: 0 }, // From a page that was open before.
+    ];
+    const saved = await imports.importMalBatch("anime", batch, false);
+    assert.ok("added" in saved && saved.added === 3);
+    assert.deepEqual(
+      await query(
+        "select anime_id, finished_on::text as day from list_entry order by 1",
+      ),
+      [
+        { anime_id: 101, day: "2024-05-06" },
+        { anime_id: 102, day: null },
+        { anime_id: 103, day: null },
+      ],
+    );
   });
 });

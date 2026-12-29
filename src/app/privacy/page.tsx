@@ -56,9 +56,10 @@ export default function PrivacyPage() {
             sign-in runs out, which is after 30 days.
           </li>
           <li>
-            <b>What you add:</b> your lists, ratings, reviews, profile,
-            favorites, friends, people you blocked, forum posts, pictures,
-            votes, messages, reports, daily boxes, gifts you got and settings.
+            <b>What you add:</b> your lists, when you finished what (only you
+            see that), ratings, reviews, profile, favorites, friends, people you
+            blocked, forum posts, pictures, votes, messages, reports, daily
+            boxes, gifts you got and settings.
           </li>
           <li>
             <b>What comes with using the site:</b> your notifications, when you

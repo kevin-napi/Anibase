@@ -1,7 +1,20 @@
 import "server-only";
-import { and, avg, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  avg,
+  between,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { getDb } from "@/db";
 import { listEntry } from "@/db/schema";
+import { finishDay } from "./finish-day";
 import type { ListEntry, ListStatus } from "./list";
 import type { ListSort, ListView } from "./list-view";
 import type { MediaKind } from "./types";
@@ -75,50 +88,169 @@ export async function deletePlanned(userId: string, mediaId: number) {
     );
 }
 
+/** Completing something is finishing it that day, unless it was completed already. */
 export async function saveEntry(
   userId: string,
   kind: MediaKind,
   mediaId: number,
   entry: ListEntry,
+  today = finishDay(null),
 ) {
+  const isCompleted = entry.status === "completed";
   await requireDb()
     .insert(listEntry)
-    .values({ userId, kind, mediaId, ...entry })
+    .values({
+      ...{ userId, kind, mediaId, ...entry },
+      finishedOn: isCompleted ? today : null,
+    })
     .onConflictDoUpdate({
       target: [listEntry.userId, listEntry.mediaId],
-      set: { ...entry, updatedAt: new Date() },
+      set: {
+        ...entry,
+        finishedOn: isCompleted
+          ? sql`case when ${listEntry.status} = 'completed' then ${listEntry.finishedOn} else ${today}::date end`
+          : null,
+        updatedAt: new Date(),
+      },
     });
+}
+
+/** Null when it isn't completed, or nobody knows. */
+export async function getFinishedOn(
+  userId: string,
+  mediaId: number,
+): Promise<string | null> {
+  const [row] = await requireDb()
+    .select({ finishedOn: listEntry.finishedOn })
+    .from(listEntry)
+    .where(and(isEntry(userId, mediaId), eq(listEntry.status, "completed")));
+  return row?.finishedOn ?? null;
+}
+
+/** Returns false, changing nothing, if it isn't completed. */
+export async function saveFinishedOn(
+  userId: string,
+  mediaId: number,
+  day: string | null,
+): Promise<boolean> {
+  const rows = await requireDb()
+    .update(listEntry)
+    .set({ finishedOn: day })
+    .where(and(isEntry(userId, mediaId), eq(listEntry.status, "completed")))
+    .returning({ mediaId: listEntry.mediaId });
+  return rows.length > 0;
+}
+
+export type FinishedRow = {
+  mediaId: number;
+  score: number | null;
+  progress: number;
+  finishedOn: string;
+};
+
+const isCompletedAnime = (userId: string) =>
+  and(
+    eq(listEntry.userId, userId),
+    eq(listEntry.kind, "anime"),
+    eq(listEntry.status, "completed"),
+  );
+
+const inYear = (year: number) =>
+  between(listEntry.finishedOn, `${year}-01-01`, `${year}-12-31`);
+
+/** The anime someone finished in a year, first one first. */
+export async function getFinished(
+  userId: string,
+  year: number,
+): Promise<FinishedRow[]> {
+  return requireDb()
+    .select({
+      mediaId: listEntry.mediaId,
+      score: listEntry.score,
+      progress: listEntry.progress,
+      finishedOn: sql<string>`${listEntry.finishedOn}`,
+    })
+    .from(listEntry)
+    .where(and(isCompletedAnime(userId), inYear(year)))
+    .orderBy(listEntry.finishedOn, listEntry.mediaId);
+}
+
+/** The years someone finished anime in, and how many have no date. */
+export async function getFinishYears(
+  userId: string,
+): Promise<{ years: number[]; undated: number }> {
+  const year = sql<
+    number | null
+  >`extract(year from ${listEntry.finishedOn})::int`;
+  const rows = await requireDb()
+    .select({ year, count: count() })
+    .from(listEntry)
+    .where(isCompletedAnime(userId))
+    .groupBy(year);
+  return {
+    years: rows.flatMap((row) => row.year ?? []),
+    undated: rows.find((row) => row.year === null)?.count ?? 0,
+  };
+}
+
+/** Completed anime without a date or with one in that year, and those dates. */
+export async function getDatable(
+  userId: string,
+  year: number,
+): Promise<Map<number, string | null>> {
+  const rows = await requireDb()
+    .select({ mediaId: listEntry.mediaId, finishedOn: listEntry.finishedOn })
+    .from(listEntry)
+    .where(
+      and(
+        isCompletedAnime(userId),
+        or(isNull(listEntry.finishedOn), inYear(year)),
+      ),
+    )
+    .orderBy(listEntry.mediaId);
+  return new Map(rows.map((row) => [row.mediaId, row.finishedOn]));
 }
 
 export type ImportedRow = {
   mediaId: number;
   entry: ListEntry;
+  /** Null when the other site doesn't say. */
+  finishedOn: string | null;
   updatedAt: Date;
 };
 
 /** Keeps each statement well under Postgres's limit on parameters. */
 const ROWS_PER_INSERT = 1000;
 
-/** Adds many anime or manga at once. Ones already on the list only change on replace. */
+/**
+ * Adds many anime or manga at once. Without replace, ones already on the list only
+ * get the date they were finished on, if that was missing.
+ */
 export async function saveImported(
   userId: string,
   kind: MediaKind,
   imported: ImportedRow[],
   replace: boolean,
-): Promise<{ added: number; updated: number; kept: number }> {
+): Promise<{ added: number; updated: number; kept: number; dated: number }> {
   let added = 0;
   let updated = 0;
-  for (let i = 0; i < imported.length; i += ROWS_PER_INSERT) {
+  let dated = 0;
+  // Postgres refuses to change a row twice at once.
+  const unique = [
+    ...new Map(imported.map((row) => [row.mediaId, row])).values(),
+  ];
+  for (let i = 0; i < unique.length; i += ROWS_PER_INSERT) {
     const insert = requireDb()
       .insert(listEntry)
       .values(
-        imported
+        unique
           .slice(i, i + ROWS_PER_INSERT)
-          .map(({ mediaId, entry, updatedAt }) => ({
+          .map(({ mediaId, entry, finishedOn, updatedAt }) => ({
             userId,
             kind,
             mediaId,
             ...entry,
+            finishedOn: entry.status === "completed" ? finishedOn : null,
             updatedAt,
           })),
       );
@@ -130,18 +262,32 @@ export async function saveImported(
               status: sql`excluded.status`,
               score: sql`excluded.score`,
               progress: sql`excluded.progress`,
+              finishedOn: sql`case
+                when excluded.status <> 'completed' then null
+                when ${listEntry.status} = 'completed'
+                  then coalesce(excluded.finished_on, ${listEntry.finishedOn})
+                else excluded.finished_on end`,
               updatedAt: sql`excluded.updated_at`,
             },
           })
-        : insert.onConflictDoNothing()
+        : insert.onConflictDoUpdate({
+            target: [listEntry.userId, listEntry.mediaId],
+            set: { finishedOn: sql`excluded.finished_on` },
+            setWhere: and(
+              eq(listEntry.status, "completed"),
+              isNull(listEntry.finishedOn),
+              isNotNull(sql`excluded.finished_on`),
+            ),
+          })
     )
       // Postgres leaves xmax at 0 on rows that weren't there before.
       .returning({ isNew: sql<boolean>`xmax = 0` });
     const fresh = saved.filter((row) => row.isNew).length;
     added += fresh;
-    updated += saved.length - fresh;
+    if (replace) updated += saved.length - fresh;
+    else dated += saved.length - fresh;
   }
-  return { added, updated, kept: imported.length - added - updated };
+  return { added, updated, kept: unique.length - added - updated, dated };
 }
 
 export async function deleteEntry(userId: string, mediaId: number) {
@@ -156,6 +302,7 @@ export async function addProgress(
   userId: string,
   mediaId: number,
   length: number | null,
+  today = finishDay(null),
 ): Promise<ListEntry | null> {
   // Done in SQL so quick repeated clicks each count, and never pass the total.
   const next = sql`${listEntry.progress} + 1`;
@@ -165,6 +312,9 @@ export async function addProgress(
       progress: next,
       status: length
         ? sql`case when ${next} >= ${length} then 'completed'::list_status else ${listEntry.status} end`
+        : undefined,
+      finishedOn: length
+        ? sql`case when ${next} >= ${length} then ${today}::date end`
         : undefined,
       updatedAt: new Date(),
     })
@@ -193,6 +343,7 @@ export async function undoProgress(
     .set({
       progress: progress - 1,
       status: "watching",
+      finishedOn: null,
       updatedAt: new Date(),
     })
     .where(

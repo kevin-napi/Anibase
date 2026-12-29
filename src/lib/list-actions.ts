@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { getMedia } from "./anilist";
 import { getCurrentUser } from "./auth";
+import { finishDay, parseDay } from "./finish-day";
 import {
   isMediaId,
   isMediaKind,
@@ -18,6 +19,7 @@ import {
   deletePlanned,
   getEntry,
   saveEntry,
+  saveFinishedOn,
   undoProgress,
 } from "./list-data";
 import type { MediaKind } from "./types";
@@ -31,6 +33,8 @@ export async function saveToList(
   kind: MediaKind,
   mediaId: number,
   input: ListEntry,
+  /** What day it is there. */
+  today?: string,
 ): Promise<ListResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
@@ -41,7 +45,7 @@ export async function saveToList(
       media &&
       normalizeEntry(input, mediaLength(kind, media), isUnreleased(media));
     if (!entry) return FAILED;
-    await saveEntry(user.id, kind, mediaId, entry);
+    await saveEntry(user.id, kind, mediaId, entry, finishDay(today));
     refresh();
     return { entry };
   } catch (error) {
@@ -100,6 +104,8 @@ export async function removeFromList(mediaId: number): Promise<ListResult> {
 export async function finishNext(
   kind: MediaKind,
   mediaId: number,
+  /** What day it is there. */
+  today?: string,
 ): Promise<ListResult> {
   const user = await getCurrentUser();
   if (!user) return SIGNED_OUT;
@@ -108,7 +114,12 @@ export async function finishNext(
     const media = await getMedia(kind, mediaId);
     if (!media) return FAILED;
     if (isUnreleased(media)) return { error: "This isn't out yet." };
-    const entry = await addProgress(user.id, mediaId, mediaLength(kind, media));
+    const entry = await addProgress(
+      user.id,
+      mediaId,
+      mediaLength(kind, media),
+      finishDay(today),
+    );
     refresh();
     return { entry };
   } catch (error) {
@@ -134,6 +145,30 @@ export async function undoFinish(
       : { error: "This has changed since, so it can't be undone here." };
   } catch (error) {
     console.error("Could not undo progress", error);
+    return FAILED;
+  }
+}
+
+/** Says when something was finished, or with null that it isn't known. */
+export async function setFinishedOn(
+  mediaId: number,
+  input: string | null,
+): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  if (!isMediaId(mediaId)) return FAILED;
+  const day = parseDay(input);
+  if (input !== null && !day) {
+    return { error: "Pick a real date that isn't in the future." };
+  }
+  try {
+    const saved = await saveFinishedOn(user.id, mediaId, day);
+    refresh();
+    return saved
+      ? {}
+      : { error: "This isn't completed on your list any more." };
+  } catch (error) {
+    console.error("Could not save when something was finished", error);
     return FAILED;
   }
 }

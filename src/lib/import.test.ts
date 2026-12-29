@@ -34,6 +34,7 @@ test("a MyAnimeList export is read", () => {
       status: "watching",
       score: 8,
       progress: 5,
+      finishedOn: null,
       updatedAt: Date.parse("2020-01-02"),
     },
   ]);
@@ -69,6 +70,7 @@ test("so is a manga one", () => {
         status: "planning",
         score: 9,
         progress: 27,
+        finishedOn: null,
         updatedAt: 0,
       },
     ],
@@ -101,6 +103,7 @@ test("a score of 0 means not rated, and half-known dates still count", () => {
   const [entry] = parseMalExport(xml)?.entries ?? [];
   assert.equal(entry.score, null);
   assert.equal(entry.updatedAt, Date.parse("2019-05-01"));
+  assert.equal(entry.finishedOn, "2019-05-01");
 });
 
 test("other files are turned down", () => {

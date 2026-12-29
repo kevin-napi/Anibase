@@ -15,7 +15,8 @@ export default function ImportPage({ searchParams }: Props) {
       <h1 className="font-display text-4xl font-extrabold">Import a list</h1>
       <p className="mt-3 max-w-prose">
         Bring your anime and manga over from another site, with every status,
-        rating, and episode or chapter count.
+        rating, and episode or chapter count, and the day you finished something
+        if it&apos;s in there.
       </p>
       <Suspense>
         <Import searchParams={searchParams} />

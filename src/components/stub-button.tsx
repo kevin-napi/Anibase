@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
+import { localDay } from "@/lib/finish-day";
 import { finishNext, removeFromList } from "@/lib/list-actions";
 import type { MediaKind } from "@/lib/types";
 import { ROW_STUB } from "./ticket";
 import { useOfferUndo } from "./undo-tear";
 
 const ACTIONS = {
-  next: finishNext,
+  next: (kind: MediaKind, mediaId: number) =>
+    finishNext(kind, mediaId, localDay(new Date())),
   remove: (_kind: MediaKind, mediaId: number) => removeFromList(mediaId),
 };
 

@@ -208,6 +208,19 @@ nothing, so cheating gains nothing.
   count. The rest follows what's there now, such as friends and reviews, without
   what moderators removed.
 
+### Year recap
+
+`/list/recap` shows what someone finished in a year: hours, favorites, genres,
+months, studio, average score and box streak (`src/lib/recap.ts`). "Save as
+picture" draws the same year as a poster of a train, on the server, in
+`src/app/list/recap/picture/route.tsx`. Both are only for the person themselves.
+
+It goes by `list_entry.finished_on`. Completing something sets that to the
+visitor's own day; rating it later keeps it, and starting over clears it. Imports
+take it from the other site, and fill it in where it was missing. Nobody knows it
+for older entries, so those stay out until their owner picks a month at
+`/list/recap/dates` or a day on the anime's page. A month is saved as its first day.
+
 ### Testing boxes
 
 Under `npm run dev`, the daily box page also has free test boxes and a check of

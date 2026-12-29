@@ -2,11 +2,12 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { isUnreleased, mediaLength, UNITS } from "@/lib/list";
-import { getCommunityScore, getEntry } from "@/lib/list-data";
+import { getCommunityScore, getEntry, getFinishedOn } from "@/lib/list-data";
 import { hasUnreadAirings } from "@/lib/notification-data";
 import { getDb } from "@/db";
 import { communityStub } from "@/lib/ticket";
 import type { MediaDetail, MediaKind } from "@/lib/types";
+import { FinishDate } from "./finish-date";
 import { ListEntryForm } from "./list-entry-form";
 import { MarkMediaSeen } from "./mark-seen";
 import { TICKET, TicketBody, TicketStub } from "./ticket";
@@ -24,13 +25,14 @@ export async function ListPanel({ kind, media }: Props) {
       getCommunityScore(media.id),
       user && getEntry(user.id, media.id),
       user && kind === "anime" && hasUnreadAirings(user.id, media.id),
+      user && getFinishedOn(user.id, media.id),
     ]);
   } catch (error) {
     unstable_rethrow(error); // Next.js signals prerendering with errors.
     console.error("Could not load the list panel", error);
     return null;
   }
-  const [community, entry, hasNews] = data;
+  const [community, entry, hasNews, finishedOn] = data;
   const unreleased = isUnreleased(media);
 
   return (
@@ -39,13 +41,22 @@ export async function ListPanel({ kind, media }: Props) {
       <TicketBody>
         <div className="min-w-0 flex-1 self-center p-4">
           {user ? (
-            <ListEntryForm
-              kind={kind}
-              mediaId={media.id}
-              length={mediaLength(kind, media)}
-              saved={entry}
-              unreleased={unreleased}
-            />
+            <>
+              <ListEntryForm
+                kind={kind}
+                mediaId={media.id}
+                length={mediaLength(kind, media)}
+                saved={entry}
+                unreleased={unreleased}
+              />
+              {entry?.status === "completed" && !unreleased && (
+                <FinishDate
+                  key={finishedOn}
+                  mediaId={media.id}
+                  saved={finishedOn}
+                />
+              )}
+            </>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p>

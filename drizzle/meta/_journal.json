@@ -211,6 +211,13 @@
       "when": 1798510250461,
       "tag": "0029_character_galleries",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798516359763,
+      "tag": "0030_finish_dates",
+      "breakpoints": true
     }
   ]
 }

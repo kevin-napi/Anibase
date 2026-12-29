@@ -13,6 +13,7 @@ import { displayTitle, nextSeason, type SeasonOfYear } from "./format";
 import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { titleRanker } from "./options";
+import type { RecapMedia } from "./recap";
 import { PAGE_SIZE, type SearchFilters } from "./search";
 import { toSpotlights, type Spotlight, type SpotlightShow } from "./spotlight";
 import {
@@ -363,6 +364,43 @@ async function cachedMediaByIds(ids: number[]): Promise<AnyMedia[]> {
   return data.Page.media;
 }
 
+/** What a recap needs of the given anime, however many there are, keyed by id. */
+export async function getRecapMedia(
+  ids: number[],
+): Promise<Map<number, RecapMedia>> {
+  const sorted = ids.toSorted((a, b) => a - b);
+  const parts = await Promise.all(
+    Array.from({ length: Math.ceil(ids.length / MAX_IDS) }, (_, i) =>
+      cachedRecapMedia(sorted.slice(i * MAX_IDS, (i + 1) * MAX_IDS)),
+    ),
+  );
+  return new Map(parts.flat().map((item) => [item.id, item]));
+}
+
+async function cachedRecapMedia(ids: number[]): Promise<RecapMedia[]> {
+  "use cache: remote";
+  cacheLife("days");
+
+  const data = await query<{ Page: { media: RecapMedia[] } }>(
+    `query ($ids: [Int], $perPage: Int) {
+      Page(perPage: $perPage) {
+        media(id_in: $ids, type: ANIME, isAdult: false) {
+          id
+          title { romaji english }
+          coverImage { extraLarge color }
+          duration
+          genres
+          studios(isMain: true) { nodes { id name } }
+        }
+      }
+    }`,
+    { ids, perPage: MAX_IDS },
+    "some",
+  );
+  if (!data) throw new Error("AniList returned no media");
+  return data.Page.media;
+}
+
 const AMONG_SORTS = {
   title: "TITLE_ENGLISH",
   newest: "START_DATE_DESC",
@@ -448,6 +486,8 @@ export type UserListEntry = {
   /** Out of 10, or 0 when not rated. */
   score: number | null;
   progress: number | null;
+  /** Any part can be missing. */
+  completedAt: MediaDetail["endDate"] | null;
   /** In Unix seconds. */
   updatedAt: number | null;
   media: {
@@ -485,6 +525,7 @@ export async function getUserList(
               status
               score(format: POINT_10)
               progress
+              completedAt { year month day }
               updatedAt
               media { id status episodes chapters isAdult title { romaji english } }
             }

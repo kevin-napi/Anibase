@@ -1,4 +1,5 @@
 /** Reads lists exported from MyAnimeList, and what the browser sends of them. */
+import { parseDay, partialDay } from "./finish-day.ts";
 import {
   isMediaId,
   LIST_STATUSES,
@@ -14,6 +15,8 @@ export const BATCH_SIZE = 50;
 export type MalEntry = ListEntry & {
   malId: number;
   title: string;
+  /** Null when unknown. */
+  finishedOn: string | null;
   /** In milliseconds, or 0 when unknown, which sorts it last. */
   updatedAt: number;
 };
@@ -24,6 +27,8 @@ export type ImportResult = {
   updated: number;
   /** Already on the list, so left alone. */
   kept: number;
+  /** How many of the kept ones only got a missing finish date. */
+  dated: number;
   /** Titles Anistub doesn't have. */
   missing: string[];
 };
@@ -55,6 +60,12 @@ function readTag(xml: string, name: string): string {
 function readDate(value: string): number {
   if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return 0;
   return Date.parse(value.replaceAll("-00", "-01")) || 0;
+}
+
+/** The month at least has to be there. */
+function readDay(value: string): string | null {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) ?? [];
+  return partialDay(Number(year), Number(month), Number(day));
 }
 
 const MAL_TAGS = {
@@ -102,6 +113,7 @@ export function parseMalExport(xml: string): MalList | null {
           ? score
           : null,
       progress: Number.isInteger(progress) && progress > 0 ? progress : 0,
+      finishedOn: readDay(readTag(block, "my_finish_date")),
       updatedAt:
         readDate(readTag(block, "my_finish_date")) ||
         readDate(readTag(block, "my_start_date")),
@@ -126,7 +138,12 @@ export function parseBatch(value: unknown): MalEntry[] | null {
       typeof entry.title === "string" &&
       Number.isInteger(entry.updatedAt),
   );
-  return isValid ? value : null;
+  return isValid
+    ? value.map((entry) => ({
+        ...entry,
+        finishedOn: parseDay(entry.finishedOn),
+      }))
+    : null;
 }
 
 /** A date from another site, which can't be in the future. */

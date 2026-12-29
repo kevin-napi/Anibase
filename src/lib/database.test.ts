@@ -1583,16 +1583,136 @@ describe("with a database", NEEDS_DATABASE, () => {
       assert.equal((await lists.getEntry("ann", 1))?.progress, 2);
     });
 
+    const done = { status: "completed", score: 8, progress: 3 } as const;
+
+    test("completing something saves the day, and only then", async () => {
+      const day = () => lists.getFinishedOn("ann", 1);
+      await lists.saveEntry("ann", "anime", 1, entry, "2026-03-01");
+      assert.equal(await day(), null);
+      // By tearing off the last episode, and taken back.
+      await lists.addProgress("ann", 1, 3, "2026-03-02");
+      assert.equal(await day(), null);
+      await lists.addProgress("ann", 1, 3, "2026-03-03");
+      assert.equal(await day(), "2026-03-03");
+      assert.ok(await lists.undoProgress("ann", 1, 3));
+      assert.equal(await day(), null);
+      // With the form. Rating it later isn't finishing it again.
+      await lists.saveEntry("ann", "anime", 1, done, "2026-03-04");
+      await lists.saveEntry(
+        ...(["ann", "anime", 1, { ...done, score: 9 }, "2026-05-05"] as const),
+      );
+      assert.equal(await day(), "2026-03-04");
+      // Nor does it make up a date nobody knows.
+      assert.ok(await lists.saveFinishedOn("ann", 1, null));
+      await lists.saveEntry("ann", "anime", 1, done, "2026-05-05");
+      assert.equal(await day(), null);
+      // Starting over forgets it.
+      await lists.saveFinishedOn("ann", 1, "2026-03-04");
+      await lists.saveEntry("ann", "anime", 1, entry);
+      const { rows } = await pool.query("select finished_on from list_entry");
+      assert.deepEqual(rows, [{ finished_on: null }]);
+      // Only what's completed has one, and only one's own.
+      assert.equal(await lists.saveFinishedOn("ann", 1, "2026-03-04"), false);
+      await lists.saveEntry("bob", "anime", 2, done, "2026-03-04");
+      assert.equal(await lists.saveFinishedOn("ann", 2, null), false);
+      assert.equal(await lists.getFinishedOn("bob", 2), "2026-03-04");
+    });
+
+    test("imports fill in missing days, and keep the ones there are", async () => {
+      const row = (mediaId: number, finishedOn: string | null, e = done) => ({
+        mediaId,
+        entry: e as typeof done | typeof entry,
+        finishedOn,
+        updatedAt: new Date(0),
+      });
+      const run = (rows: ReturnType<typeof row>[], replace: boolean) =>
+        lists.saveImported("ann", "anime", rows, replace);
+      const days = async () =>
+        (
+          await pool.query(
+            "select concat_ws(' ', anime_id, score, finished_on::text) as line from list_entry order by anime_id",
+          )
+        ).rows.map(({ line }) => line);
+
+      await lists.saveEntry("ann", "anime", 1, { ...done, score: 5 });
+      await lists.saveFinishedOn("ann", 1, null);
+      await lists.saveEntry("ann", "anime", 2, done, "2026-02-02");
+      await lists.saveEntry("ann", "anime", 3, entry);
+      const rows = [1, 2, 3, 4].map((id) => row(id, "2020-01-01"));
+      rows.push(row(5, null), row(5, null)); // The same one twice.
+      rows.push({ ...row(6, "2020-01-01"), entry });
+      assert.deepEqual(await run(rows, false), {
+        added: 3,
+        updated: 0,
+        kept: 3,
+        dated: 1,
+      });
+      assert.deepEqual(await days(), [
+        "1 5 2020-01-01",
+        "2 8 2026-02-02",
+        "3",
+        "4 8 2020-01-01",
+        "5 8",
+        "6",
+      ]);
+      // Replacing takes over the other site's, if it has one.
+      const other = [row(1, null), row(2, "2021-01-01"), row(3, "2021-01-01")];
+      other.push({ ...row(4, "2021-01-01"), entry });
+      assert.deepEqual(await run(other, true), {
+        added: 0,
+        updated: 4,
+        kept: 0,
+        dated: 0,
+      });
+      assert.deepEqual(await days(), [
+        "1 8 2020-01-01",
+        "2 8 2021-01-01",
+        "3 8 2021-01-01",
+        "4",
+        "5 8",
+        "6",
+      ]);
+    });
+
+    test("a year has what its owner finished in it", async () => {
+      const add = (user: string, id: number, day: string | null) =>
+        lists
+          .saveEntry(user, "anime", id, done)
+          .then(() => lists.saveFinishedOn(user, id, day));
+      await add("ann", 1, "2025-12-31");
+      await add("ann", 2, "2026-12-31");
+      await add("ann", 3, "2026-01-01");
+      await add("ann", 4, null);
+      await add("bob", 5, "2026-01-01");
+      await lists.saveEntry("ann", "manga", 6, done, "2026-01-01");
+      assert.deepEqual(await lists.getFinished("ann", 2026), [
+        { mediaId: 3, score: 8, progress: 3, finishedOn: "2026-01-01" },
+        { mediaId: 2, score: 8, progress: 3, finishedOn: "2026-12-31" },
+      ]);
+      const { years, undated } = await lists.getFinishYears("ann");
+      assert.deepEqual([years.sort(), undated], [[2025, 2026], 1]);
+      assert.deepEqual(
+        [...(await lists.getDatable("ann", 2026))],
+        [
+          [2, "2026-12-31"],
+          [3, "2026-01-01"],
+          [4, null],
+        ],
+      );
+    });
+
     test("a long import arrives whole", async () => {
       const rows = Array.from({ length: 2500 }, (_, i) => ({
         mediaId: i + 1,
         entry,
+        finishedOn: null,
         updatedAt: new Date(0),
       }));
       assert.deepEqual(await lists.saveImported("ann", "anime", rows, false), {
         added: 2500,
         updated: 0,
         kept: 0,
+        dated: 0,
       });
       const { watching } = await lists.getListCounts("ann", "anime");
       assert.equal(watching, 2500);

@@ -115,7 +115,13 @@ export function ImportList({
   }
 
   async function importFile(kind: MediaKind, entries: MalEntry[]) {
-    const sum: ImportResult = { added: 0, updated: 0, kept: 0, missing: [] };
+    const sum: ImportResult = {
+      added: 0,
+      updated: 0,
+      kept: 0,
+      dated: 0,
+      missing: [],
+    };
     let tries = 0;
     for (let i = 0; i < entries.length; ) {
       const batch = entries.slice(i, i + BATCH_SIZE);
@@ -139,6 +145,7 @@ export function ImportList({
       sum.added += saved.added;
       sum.updated += saved.updated;
       sum.kept += saved.kept;
+      sum.dated += saved.dated;
       sum.missing.push(...saved.missing);
       i += batch.length;
       setDone(i);
@@ -370,7 +377,7 @@ function Progress({ done, total }: { done: number | null; total: number }) {
 
 function Finished({
   kind,
-  result: { added, updated, kept, missing },
+  result: { added, updated, kept, dated, missing },
   onAgain,
 }: {
   kind: MediaKind;
@@ -380,6 +387,7 @@ function Finished({
   const lines = [
     updated > 0 && `${updated} already on your list replaced.`,
     kept > 0 && `${kept} already on your list left as they were.`,
+    dated > 0 && `${dated} of those got the date you finished them.`,
   ].filter(Boolean);
   return (
     <div role="status">

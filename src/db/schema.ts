@@ -132,6 +132,8 @@ export const listEntry = pgTable(
     score: smallint("score"),
     /** Episodes watched or chapters read. */
     progress: integer("progress").notNull().default(0),
+    /** Only on completed entries, and null when nobody knows. */
+    finishedOn: date("finished_on"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },

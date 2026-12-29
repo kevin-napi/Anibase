@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition, type FormEvent } from "react";
+import { localDay } from "@/lib/finish-day";
 import {
   LIST_STATUSES,
   MAX_SCORE,
@@ -87,7 +88,10 @@ export function ListEntryForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    run(() => saveToList(kind, mediaId, entry), "Saved to your list.");
+    run(
+      () => saveToList(kind, mediaId, entry, localDay(new Date())),
+      "Saved to your list.",
+    );
   }
 
   const footer = (
