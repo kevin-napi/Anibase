@@ -53,45 +53,44 @@ async function Gallery({
         <p className="mt-1 text-muted">Nobody has added any yet.</p>
       )}
       {added.length > 0 && (
-        <>
-          <p className="mt-1 text-muted">
-            {!isOwned ? (
-              "Get this card from your daily box to use one as your profile picture."
-            ) : profile ? (
-              "You own this card, so you can use any of these as your profile picture."
-            ) : (
-              <>
-                You own this card.{" "}
-                <Link
-                  href="/account/profile"
-                  className="underline hover:text-accent-ink"
-                >
-                  Create your profile
-                </Link>{" "}
-                to use one of these as your picture.
-              </>
-            )}
-          </p>
-          <GalleryPicker
-            characterId={id}
-            name={name}
-            current={isCurrent ? (picture.galleryId ?? "") : null}
-            canUse={isOwned && profile !== null && !ban}
-            hasUpload={picture?.from === "upload"}
-            pictures={[
-              ...(image
-                ? [{ id: "", src: image, canRemove: false, by: null }]
-                : []),
-              ...added.map((it) => ({
-                id: it.id,
-                src: galleryHref(it.id),
-                canRemove: canRemove(it.addedBy, userId, isStaff),
-                by: isStaff ? it.handle : null,
-              })),
-            ]}
-          />
-        </>
+        <p className="mt-1 text-muted">
+          {!isOwned ? (
+            "Get this card from your daily box to use one as your profile picture."
+          ) : profile ? (
+            "You own this card, so you can use any of these as your profile picture."
+          ) : (
+            <>
+              You own this card.{" "}
+              <Link
+                href="/account/profile"
+                className="underline hover:text-accent-ink"
+              >
+                Create your profile
+              </Link>{" "}
+              to use one of these as your picture.
+            </>
+          )}
+        </p>
       )}
+      {/* Also without pictures, to say that the last one is gone. */}
+      <GalleryPicker
+        characterId={id}
+        name={name}
+        current={isCurrent ? (picture.galleryId ?? "") : null}
+        canUse={isOwned && profile !== null && !ban}
+        hasUpload={picture?.from === "upload"}
+        pictures={[
+          ...(image && added.length > 0
+            ? [{ id: "", src: image, canRemove: false, by: null }]
+            : []),
+          ...added.map((it) => ({
+            id: it.id,
+            src: galleryHref(it.id),
+            canRemove: canRemove(it.addedBy, userId, isStaff),
+            by: isStaff ? it.handle : null,
+          })),
+        ]}
+      />
       {canAdd && (
         // Stays when there's no room, to say how adding the last ones went.
         <GalleryAdder

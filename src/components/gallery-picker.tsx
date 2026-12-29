@@ -73,10 +73,12 @@ export function GalleryPicker({
   }
 
   return (
-    <div className="mt-5">
+    <div className={pictures.length > 0 ? "mt-5" : undefined}>
       <div
-        role={canUse ? "radiogroup" : undefined}
-        aria-label={canUse ? `Pictures of ${name}` : undefined}
+        role={canUse && pictures.length > 0 ? "radiogroup" : undefined}
+        aria-label={
+          canUse && pictures.length > 0 ? `Pictures of ${name}` : undefined
+        }
       >
         <ul className={GALLERY_GRID}>
           {pictures.map(({ id, src, canRemove, by }, index) => {

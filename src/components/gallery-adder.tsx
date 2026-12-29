@@ -56,7 +56,7 @@ export function GalleryAdder({ characterId, name, room }: Props) {
 
   useOnLeave(() => {
     visit.current++;
-    // While they're being added, that goes on, and forgets them itself.
+    // What's still opening or being added forgets them itself.
     if (!isBusy) items.forEach(forget);
     setItems([]);
     setOpenKey(null);
@@ -79,7 +79,7 @@ export function GalleryAdder({ characterId, name, room }: Props) {
     }
     setIsBusy(false);
     if (visit.current !== thisVisit) {
-      added.forEach(forget);
+      [...items, ...added].forEach(forget);
       return;
     }
     setItems((current) => [...current, ...added]);
