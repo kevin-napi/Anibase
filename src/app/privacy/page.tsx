@@ -64,9 +64,9 @@ export default function PrivacyPage() {
           <li>
             <b>What comes with using the site:</b> your notifications, when you
             read a message or notification, and when you posted. For a day, we
-            also keep when you reported something, sent a friend request or
-            uploaded a picture for your profile or a character, so that nobody
-            can do that without end.
+            also keep when you reported something, sent a friend request,
+            uploaded a picture for your profile or a character, or had one drawn
+            of your year, so that nobody can do that without end.
           </li>
           <li>
             <b>If you upload a profile picture:</b> only the part you chose, in

@@ -1595,7 +1595,9 @@ describe("with a database", NEEDS_DATABASE, () => {
       await lists.addProgress("ann", 1, 3, "2026-03-03");
       assert.equal(await day(), "2026-03-03");
       assert.ok(await lists.undoProgress("ann", 1, 3));
-      assert.equal(await day(), null);
+      const stored = async () =>
+        (await pool.query("select finished_on::text from list_entry")).rows;
+      assert.deepEqual(await stored(), [{ finished_on: null }]);
       // With the form. Rating it later isn't finishing it again.
       await lists.saveEntry("ann", "anime", 1, done, "2026-03-04");
       await lists.saveEntry(
@@ -1609,8 +1611,7 @@ describe("with a database", NEEDS_DATABASE, () => {
       // Starting over forgets it.
       await lists.saveFinishedOn("ann", 1, "2026-03-04");
       await lists.saveEntry("ann", "anime", 1, entry);
-      const { rows } = await pool.query("select finished_on from list_entry");
-      assert.deepEqual(rows, [{ finished_on: null }]);
+      assert.deepEqual(await stored(), [{ finished_on: null }]);
       // Only what's completed has one, and only one's own.
       assert.equal(await lists.saveFinishedOn("ann", 1, "2026-03-04"), false);
       await lists.saveEntry("bob", "anime", 2, done, "2026-03-04");
@@ -1685,6 +1686,7 @@ describe("with a database", NEEDS_DATABASE, () => {
       await add("ann", 4, null);
       await add("bob", 5, "2026-01-01");
       await lists.saveEntry("ann", "manga", 6, done, "2026-01-01");
+      await lists.saveEntry("ann", "anime", 7, entry); // Still watching.
       assert.deepEqual(await lists.getFinished("ann", 2026), [
         { mediaId: 3, score: 8, progress: 3, finishedOn: "2026-01-01" },
         { mediaId: 2, score: 8, progress: 3, finishedOn: "2026-12-31" },
@@ -1699,6 +1701,36 @@ describe("with a database", NEEDS_DATABASE, () => {
           [4, null],
         ],
       );
+    });
+
+    test("a year's streak only has the boxes its owner opened in it", async () => {
+      await pool.query(`insert into loot_box (user_id, day, opened_at) values
+        ('ann', '2025-12-30', now()), ('ann', '2025-12-31', now()),
+        ('ann', '2026-01-01', now()), ('ann', '2026-01-02', now()),
+        ('ann', '2026-01-03', null), ('ann', '2027-01-01', now()),
+        ('bob', '2026-01-03', now()), ('bob', '2026-01-04', now())`);
+      const { getYearStreak } = await import("./loot-data");
+      assert.equal(await getYearStreak("ann", 2026), 2);
+      assert.equal(await getYearStreak("ann", 2024), 0);
+    });
+
+    test("a day has 30 posters, however many are asked for at once", async () => {
+      const { startPoster, POSTERS_PER_DAY } = await import("./recap-data");
+      const tries = await Promise.all(
+        Array.from({ length: POSTERS_PER_DAY + 5 }, () => startPoster("ann")),
+      );
+      assert.equal(tries.filter(Boolean).length, POSTERS_PER_DAY);
+      assert.equal(await startPoster("bob"), true);
+      await pool.query(
+        "update recap_log set created_at = now() - interval '25 hours' where user_id = 'ann'",
+      );
+      assert.equal(await startPoster("ann"), true);
+      const { cleanUp } = await import("./clean-up");
+      await cleanUp();
+      const { rows } = await pool.query(
+        "select user_id from recap_log order by 1",
+      );
+      assert.deepEqual(rows, [{ user_id: "ann" }, { user_id: "bob" }]);
     });
 
     test("a long import arrives whole", async () => {

@@ -846,6 +846,18 @@ export const characterPicture = pgTable(
   ],
 );
 
+/** When people had a recap drawn, for the limit on that. Kept for a day or so. */
+export const recapLog = pgTable(
+  "recap_log",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("recap_log_user_idx").on(table.userId, table.createdAt)],
+);
+
 /** When people uploaded pictures, for the limit on that. Kept for a day or so. */
 export const uploadLog = pgTable(
   "upload_log",

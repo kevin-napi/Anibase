@@ -50,11 +50,7 @@ export async function ListPanel({ kind, media }: Props) {
                 unreleased={unreleased}
               />
               {entry?.status === "completed" && !unreleased && (
-                <FinishDate
-                  key={finishedOn}
-                  mediaId={media.id}
-                  saved={finishedOn}
-                />
+                <FinishDate mediaId={media.id} saved={finishedOn} />
               )}
             </>
           ) : (

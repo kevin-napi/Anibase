@@ -20,11 +20,14 @@ const NOTHING = { text: "", isError: false };
 /** Picks the month an anime was finished in, and saves right away. */
 export function FinishMonth({ mediaId, title, year, months, saved }: Props) {
   const savedMonth = saved ? saved.slice(5, 7) : "";
-  // What was just picked, until the page comes back with it.
+  // What was picked here, as the page only follows a moment later.
   const [picked, setPicked] = useState<string | null>(null);
   const [message, setMessage] = useState(NOTHING);
   const [isPending, startTransition] = useTransition();
-  useOnLeave(() => setMessage(NOTHING));
+  useOnLeave(() => {
+    setPicked(null);
+    setMessage(NOTHING);
+  });
 
   function save(month: string) {
     setPicked(month);
@@ -37,7 +40,7 @@ export function FinishMonth({ mediaId, title, year, months, saved }: Props) {
         error: "We couldn't reach Anistub. Check your connection.",
       }));
       // Unless another month was picked meanwhile.
-      setPicked((now) => (now === month ? null : now));
+      if (error) setPicked((now) => (now === month ? null : now));
       setMessage({ text: error ?? "Saved", isError: Boolean(error) });
     });
   }

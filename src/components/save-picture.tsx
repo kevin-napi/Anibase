@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useOnLeave } from "./use-on-leave";
 
 const BUTTON =
@@ -12,7 +12,9 @@ export function SavePicture({ year }: { year: number }) {
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
+  const drawing = useRef<AbortController>(null);
   useOnLeave(() => {
+    drawing.current?.abort();
     // Things may be different by the time they come back.
     setFile(null);
     setUrl("");
@@ -22,16 +24,26 @@ export function SavePicture({ year }: { year: number }) {
 
   function draw() {
     setMessage("");
+    const controller = new AbortController();
+    drawing.current = controller;
     startTransition(async () => {
       try {
-        const answer = await fetch(`/list/recap/picture?year=${year}`);
+        const answer = await fetch(`/list/recap/picture?year=${year}`, {
+          signal: controller.signal,
+        });
+        if (answer.status === 429) {
+          setMessage("That's enough pictures for today. Try again tomorrow.");
+          return;
+        }
         if (!answer.ok) throw new Error(`Got a ${answer.status}`);
         const picture = new File([await answer.blob()], `anistub-${year}.png`, {
           type: "image/png",
         });
+        if (controller.signal.aborted) return;
         setFile(picture);
         setUrl(URL.createObjectURL(picture));
       } catch {
+        if (controller.signal.aborted) return;
         setMessage("The picture didn't work out. Try again in a minute.");
       }
     });

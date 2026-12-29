@@ -88,6 +88,22 @@ test("a year with nothing in it doesn't break", () => {
   assert.equal(bestMonth(recap), null);
 });
 
+test("only the best few are shown, and nothing watched has no length", () => {
+  const many = new Map(
+    Array.from({ length: 7 }, (_, i) => show(i + 1, 24, [`Genre ${i}`], [])),
+  );
+  const recap = makeRecap(
+    [1, 2, 3, 4, 5, 6, 7].map((id) => row(id, id, 0, "2026-01-01")),
+    many,
+  );
+  assert.deepEqual(
+    recap.favorites.map(({ score }) => score),
+    [7, 6, 5, 4, 3],
+  );
+  assert.equal(recap.genres.length, 4);
+  assert.deepEqual([recap.minutes, recap.unmeasured], [0, 7]);
+});
+
 test("a best month needs to stand out", () => {
   const only = makeRecap([row(1, null, 12, "2026-03-05")], media);
   assert.equal(bestMonth(only), "Best month: March, with 1 finished");
@@ -117,23 +133,43 @@ test("time reads well at every length", () => {
 
 test("a poster has no emoji in its title", () => {
   assert.equal(posterTitle("Ann 2"), "Ann 2's year in anime");
-  assert.equal(posterTitle("🚃 佐藤 👨‍👩‍👧 #1"), "佐藤 #1's year in anime");
-  for (const name of ["🚃", "🇯🇵👍🏽 ❤️", " "]) {
+  assert.equal(posterTitle("🚃 Zoë 👨‍👩‍👧 #1"), "Zoë #1's year in anime");
+  assert.equal(posterTitle("Zoe\u0308 🏴󠁧󠁢󠁥󠁮󠁧󠁿"), "Zoë's year in anime");
+  for (const name of [
+    "🚃",
+    "🇯🇵👍🏽 ❤️",
+    " ",
+    "佐藤",
+    "Иван",
+    "علي",
+    "a\u200fb",
+  ]) {
     assert.equal(posterTitle(name), "My year in anime");
   }
 });
 
-test("the latest year with something in it comes first", () => {
-  assert.deepEqual(pickYear(undefined, [2024, 2026], 2027), {
+test("the year people look back on comes first", () => {
+  const june = Date.parse("2027-06-01");
+  const newYear = Date.parse("2027-01-01");
+  assert.deepEqual(pickYear(undefined, [2024, 2026], june), {
     year: 2026,
     choices: [2027, 2026, 2024],
   });
-  assert.equal(pickYear("2024", [2024, 2026], 2027).year, 2024);
-  // There's always this year and the last one, to fill in.
-  assert.equal(pickYear("2026", [], 2027).year, 2026);
-  assert.equal(pickYear(undefined, [], 2027).year, 2027);
-  for (const bad of ["1999", "2028", "x", "", ["2024"], "2024 "]) {
-    assert.equal(pickYear(bad, [2024, 2026], 2027).year, 2026);
+  assert.equal(pickYear(undefined, [], june).year, 2027);
+  assert.equal(pickYear(undefined, [2026, 2027], june).year, 2027);
+  // The first thing finished in January doesn't end last year's recap.
+  assert.equal(pickYear(undefined, [], newYear).year, 2026);
+  assert.equal(pickYear(undefined, [2026, 2027], newYear).year, 2026);
+  assert.equal(pickYear(undefined, [2027], newYear).year, 2027);
+  const lastDay = pickYear(undefined, [], Date.parse("2026-12-31T00:01Z"));
+  assert.deepEqual(lastDay, { year: 2026, choices: [2027, 2026] });
+  // Asking for a year keeps it, also once nothing in it is left.
+  assert.deepEqual(pickYear("2023", [2026], june), {
+    year: 2023,
+    choices: [2027, 2026, 2023],
+  });
+  for (const bad of ["2028", "1800", "x", "", ["2024"], "2024 "]) {
+    assert.equal(pickYear(bad, [2024, 2026], june).year, 2026);
   }
 });
 

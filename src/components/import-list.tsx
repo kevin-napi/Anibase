@@ -235,7 +235,7 @@ export function ImportList({
                   If something is already on your Anistub list
                 </legend>
                 <Choice checked={!replace} onPick={() => setReplace(false)}>
-                  Leave it as it is
+                  Leave it as it is, and only add missing finish dates
                 </Choice>
                 <Choice checked={replace} onPick={() => setReplace(true)}>
                   Replace it with the imported one
@@ -387,7 +387,7 @@ function Finished({
   const lines = [
     updated > 0 && `${updated} already on your list replaced.`,
     kept > 0 && `${kept} already on your list left as they were.`,
-    dated > 0 && `${dated} of those got the date you finished them.`,
+    dated > 0 && `${dated} of those got a finish date that was missing.`,
   ].filter(Boolean);
   return (
     <div role="status">

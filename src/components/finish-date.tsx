@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { localDay } from "@/lib/finish-day";
+import { lastDay } from "@/lib/finish-day";
 import { setFinishedOn } from "@/lib/list-actions";
 import { useOnLeave } from "./use-on-leave";
 
@@ -10,20 +10,28 @@ type Props = { mediaId: number; saved: string | null };
 /** The day someone finished something, which only they know for older entries. */
 export function FinishDate({ mediaId, saved }: Props) {
   const [day, setDay] = useState(saved ?? "");
-  const [error, setError] = useState("");
+  const [before, setBefore] = useState(saved);
+  const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
   useOnLeave(() => {
     setDay(saved ?? "");
-    setError("");
+    setMessage("");
   });
+  // It also changes when they complete something again.
+  if (before !== saved) {
+    setBefore(saved);
+    setDay(saved ?? "");
+  }
+  const isChanged = day !== (saved ?? "");
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    setMessage("");
     startTransition(async () => {
-      const result = await setFinishedOn(mediaId, day || null).catch(() => ({
+      const { error } = await setFinishedOn(mediaId, day || null).catch(() => ({
         error: "We couldn't reach Anistub. Check your connection.",
       }));
-      setError(result.error ?? "");
+      setMessage(error ?? "Date saved.");
     });
   }
 
@@ -38,25 +46,28 @@ export function FinishDate({ mediaId, saved }: Props) {
           type="date"
           value={day}
           min="1917-01-01"
-          max={localDay(new Date())}
-          // The server's day can be another one than the visitor's.
+          max={lastDay()}
+          // The page can arrive just before midnight.
           suppressHydrationWarning
-          onChange={(event) => setDay(event.target.value)}
+          onChange={(event) => {
+            setDay(event.target.value);
+            setMessage("");
+          }}
           className="h-9 rounded-md border border-line bg-page px-2 text-base text-fg"
         />
       </label>
-      {day !== (saved ?? "") ? (
-        <button
-          disabled={isPending}
-          className="h-9 rounded-md bg-accent px-3 font-semibold text-ink hover:bg-fg hover:text-page disabled:opacity-60"
-        >
-          Save date
-        </button>
-      ) : (
-        !saved && <span className="text-muted">Not known yet</span>
-      )}
-      <p role="status" className="empty:hidden">
-        {error}
+      {/* It stays after saving, so keyboards don't lose their place. */}
+      <button
+        aria-disabled={isPending || !isChanged}
+        onClick={(event) => {
+          if (isPending || !isChanged) event.preventDefault();
+        }}
+        className="h-9 rounded-md border border-line px-3 font-semibold hover:border-accent hover:text-accent-ink aria-disabled:cursor-default aria-disabled:opacity-60"
+      >
+        Save date
+      </button>
+      <p role="status">
+        {message || (!saved && !isChanged && "Not known yet")}
       </p>
     </form>
   );

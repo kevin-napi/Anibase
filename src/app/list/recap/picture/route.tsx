@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import sharp from "sharp";
 import type { CSSProperties } from "react";
 import { FAR_HOUSES, NEAR_HOUSES } from "@/components/scenery";
 import { getCurrentUser } from "@/lib/auth";
@@ -10,12 +11,11 @@ import {
   bestMonth,
   FAVORITES,
   MONTHS,
-  NAMELESS_TITLE,
   posterTitle,
   timeSpent,
   type Recap,
 } from "@/lib/recap";
-import { loadRecap } from "@/lib/recap-data";
+import { loadRecap, startPoster } from "@/lib/recap-data";
 
 // It's laid out on 900 by 1125, and drawn larger so it's sharp on phones.
 const SCALE = 1.6;
@@ -41,15 +41,27 @@ const WINDOW = { left: 166, step: 134, width: 118, height: 172, top: 506 };
 const font = (file: string) =>
   readFile(join(process.cwd(), "src/assets", file));
 
+/** Where AniList keeps its pictures. Nothing else gets fetched. */
+const COVERS = "https://s4.anilist.co/";
+
 /** A cover to draw, or null: one that's missing shouldn't spoil the rest. */
 async function loadCover(address: string | null): Promise<string | null> {
-  if (!address) return null;
+  if (!address?.startsWith(COVERS)) return null;
   try {
-    const answer = await fetch(address, { signal: AbortSignal.timeout(6000) });
-    const type = answer.headers.get("content-type") ?? "";
-    if (!answer.ok || !/^image\/(jpeg|png)$/.test(type)) return null;
-    const data = Buffer.from(await answer.arrayBuffer());
-    return `data:${type};base64,${data.toString("base64")}`;
+    const answer = await fetch(address, {
+      signal: AbortSignal.timeout(6000),
+      redirect: "error",
+    });
+    if (!answer.ok) return null;
+    // Whatever it was, this is a picture that can be drawn, at the right size.
+    const data = await sharp(await answer.arrayBuffer())
+      .resize(
+        Math.ceil(px(WINDOW.width - 12)),
+        Math.ceil(px(WINDOW.height - 12)),
+      )
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    return `data:image/jpeg;base64,${data.toString("base64")}`;
   } catch (error) {
     console.error("Could not load a cover for a recap", error);
     return null;
@@ -69,6 +81,9 @@ export async function GET(request: Request) {
   if (String(year) !== asked || recap.finished === 0) {
     return new Response("Not found", { status: 404 });
   }
+  if (!(await startPoster(user.id))) {
+    return new Response("Enough for today", { status: 429 });
+  }
   try {
     const [heading, body, ...covers] = await Promise.all([
       font("bricolage-grotesque-800.ttf"),
@@ -78,24 +93,21 @@ export async function GET(request: Request) {
       ),
     ]);
     // Read whole, as it only fails once it's being drawn.
-    const draw = (title: string) =>
-      new ImageResponse(
-        <Poster title={title} year={year} recap={recap} covers={covers} />,
-        {
-          width: px(900),
-          height: px(1125),
-          fonts: [
-            { name: "Figtree", data: body, weight: 500 },
-            { name: "Bricolage", data: heading, weight: 800 },
-          ],
-        },
-      ).arrayBuffer();
     const title = posterTitle(profile?.name ?? user.name);
-    const picture = await draw(title).catch((error) => {
-      // Letters that our fonts don't have come from Google, if it answers.
-      console.error("Could not draw a name on a recap", error);
-      return draw(NAMELESS_TITLE);
-    });
+    const picture = await new ImageResponse(
+      <Poster title={title} year={year} recap={recap} covers={covers} />,
+      {
+        width: px(900),
+        height: px(1125),
+        // The default one keeps the whole server waiting while it draws. This
+        // one is only for pictures we trust: AniList's, made anew above.
+        renderer: "sharp",
+        fonts: [
+          { name: "Figtree", data: body, weight: 500 },
+          { name: "Bricolage", data: heading, weight: 800 },
+        ],
+      },
+    ).arrayBuffer();
     return new Response(picture, {
       headers: {
         "Content-Type": "image/png",

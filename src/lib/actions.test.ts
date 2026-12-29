@@ -1643,7 +1643,7 @@ describe("server actions", NEEDS_DATABASE, () => {
             status: "COMPLETED",
             score: 9,
             progress: 12,
-            completedAt: { year: 2024, month: id === 1 ? null : 5, day: null },
+            completedAt: { year: 2024, month: id === 1 ? null : 5, day: 17 },
             updatedAt: 1,
             media: {
               id,
@@ -1803,7 +1803,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       await query(
         "select anime_id, finished_on::text from list_entry where finished_on is not null",
       ),
-      [{ anime_id: 2, finished_on: "2024-05-01" }],
+      [{ anime_id: 2, finished_on: "2024-05-17" }],
     );
     await imports.importFromAniList("anime", "someone", true);
     assert.deepEqual(await listOf(), [
@@ -2313,6 +2313,26 @@ describe("server actions", NEEDS_DATABASE, () => {
     const before = new Date(Date.now() - 86_400_000).toISOString();
     await lists.saveToList("anime", 3, done, before.slice(0, 10));
     assert.equal(await day(3), before.slice(0, 10));
+    // The same goes for tearing off the last episode.
+    mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+      const { id } = JSON.parse(String(init.body)).variables;
+      const Media = { id, status: "FINISHED", episodes: 2, chapters: null };
+      return Response.json({ data: { Media } });
+    });
+    for (const [id, claim, expected] of [
+      [11, before.slice(0, 10), before.slice(0, 10)],
+      [12, "2001-01-01", today],
+      [13, {}, today],
+      [14, undefined, today],
+    ] as const) {
+      await query(
+        "insert into list_entry (user_id, anime_id, status, progress) values ('ann', $1, 'watching', 1)",
+        [id],
+      );
+      const result = await lists.finishNext("anime", id, claim as string);
+      assert.ok("entry" in result && result.entry?.status === "completed");
+      assert.equal(await day(id), expected, String(claim));
+    }
   });
 
   test("a file's finish dates are checked again on the server", async () => {

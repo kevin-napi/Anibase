@@ -88,7 +88,7 @@ async function Year({ searchParams }: Pick<Props, "searchParams">) {
             <SavePicture key={year} year={year} />
             <Link href={dates} className="py-2 underline hover:text-accent-ink">
               {undated > 0
-                ? `Something missing? ${amount(undated)} anime have no date yet`
+                ? `Something missing? ${amount(undated)} anime ${undated === 1 ? "has" : "have"} no date yet`
                 : "Change what you finished when"}
             </Link>
           </div>
@@ -116,7 +116,7 @@ function Empty({
         <p className="mx-auto mt-2 max-w-prose text-muted">
           {undated > 0
             ? `${amount(undated)} anime on your list ${undated === 1 ? "is" : "are"} completed, but we don't know since when. Pick the month for the ones you finished in ${year} and they join the trip.`
-            : "Whatever you complete on your list from now on shows up here by itself."}
+            : `Whatever you complete on your list gets the day you finished it, and shows up here if that's in ${year}.`}
         </p>
         {undated > 0 && (
           <p className="mt-5">
@@ -271,7 +271,7 @@ function Tickets({ recap, streak }: { recap: Recap; streak: number }) {
         {streak > 0 && (
           <SmallTicket
             label="Longest box streak"
-            main={streak === 1 ? "One box" : "In a row"}
+            main="Daily box"
             count={streak}
             unit={streak === 1 ? "box" : "boxes"}
           />

@@ -213,13 +213,16 @@ nothing, so cheating gains nothing.
 `/list/recap` shows what someone finished in a year: hours, favorites, genres,
 months, studio, average score and box streak (`src/lib/recap.ts`). "Save as
 picture" draws the same year as a poster of a train, on the server, in
-`src/app/list/recap/picture/route.tsx`. Both are only for the person themselves.
+`src/app/list/recap/picture/route.tsx`, 30 times a day per person at most
+(`recap_log`). Both are only for the person themselves. A name with letters that the
+fonts in `src/assets` don't have is left off, as Google would be asked for those.
 
 It goes by `list_entry.finished_on`. Completing something sets that to the
 visitor's own day; rating it later keeps it, and starting over clears it. Imports
 take it from the other site, and fill it in where it was missing. Nobody knows it
 for older entries, so those stay out until their owner picks a month at
-`/list/recap/dates` or a day on the anime's page. A month is saved as its first day.
+`/list/recap/dates` or a day on its own page. Until the
+end of January, the recap opens on the year before. A month is saved as its first day.
 
 ### Testing boxes
 

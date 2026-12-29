@@ -12,7 +12,6 @@ import { displayTitle, humanize, parseId } from "@/lib/format";
 import { getDatable, getFinishYears } from "@/lib/list-data";
 import { orNull } from "@/lib/list-load";
 import { monthsUntil, pickYear } from "@/lib/recap";
-import { thisYear } from "@/lib/recap-data";
 
 export const metadata: Metadata = { title: "When you finished what" };
 
@@ -33,7 +32,7 @@ async function Dates({ searchParams }: Pick<Props, "searchParams">) {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in?next=/list/recap");
   const { years } = await getFinishYears(user.id);
-  const { year } = pickYear(params.year, years, thisYear());
+  const { year } = pickYear(params.year, years);
   const dates = await getDatable(user.id, year);
   const lastPage = Math.max(1, Math.ceil(dates.size / MAX_IDS));
   const page = Math.min(parseId(String(params.page)) ?? 1, lastPage);
@@ -69,8 +68,9 @@ async function Dates({ searchParams }: Pick<Props, "searchParams">) {
       )}
       {anime?.length === 0 && (
         <p className="mt-8">
-          There&apos;s nothing to date: no completed anime on your list is
-          missing one.
+          {dates.size === 0
+            ? "There's nothing to date: no completed anime on your list is missing one."
+            : "The anime that should be here are no longer available."}
         </p>
       )}
       {anime && anime.length > 0 && (

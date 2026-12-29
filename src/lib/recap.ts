@@ -1,4 +1,5 @@
 /** Works out what someone's year in anime looked like. */
+import { lastDay } from "./finish-day.ts";
 import type { Cover, Title } from "./types.ts";
 
 export const MONTHS = [
@@ -153,19 +154,24 @@ export function bestMonth({ best, months }: Recap): string | null {
     : `Best months: ${names}, with ${count} each`;
 }
 
+/** What both fonts in src/assets have: letters of most languages in Europe. */
+const DRAWABLE =
+  /^[ -~\u00a1-\u00ac\u00ae-\u0107\u010a-\u0113\u0116-\u011b\u011e-\u0123\u0126\u0127\u012a\u012b\u012e-\u0133\u0136\u0137\u0139-\u013e\u0141-\u0148\u014a-\u014d\u0150-\u015b\u015e-\u0161\u0164\u0165\u016a-\u017e\u0218-\u021b\u2013\u2014\u2018-\u201a\u201c-\u201e\u2022\u2026]+$/;
+
 /**
- * The line above the year on the poster. Without emoji, as drawing those would
- * need pictures from another site.
+ * The line above the year on the poster. Without emoji, and without a name that
+ * has letters our fonts don't: Google would be asked for those, name and all.
  */
 export function posterTitle(name: string): string {
   const plain = name
+    .normalize("NFC")
     .replace(
-      /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\u20e3\ufe0f]/gu,
+      /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\u20e3\ufe0f\u{e0020}-\u{e007f}]/gu,
       "",
     )
     .replace(/\s+/g, " ")
     .trim();
-  return plain ? `${plain}'s year in anime` : NAMELESS_TITLE;
+  return DRAWABLE.test(plain) ? `${plain}'s year in anime` : NAMELESS_TITLE;
 }
 
 export const NAMELESS_TITLE = "My year in anime";
@@ -175,22 +181,25 @@ const parseYear = (value: unknown): number | null =>
     ? Number(value)
     : null;
 
+/** People look back on a year until the end of January. */
+const LOOK_BACK_MS = 31 * 86_400_000;
+
 /** The years to choose from, newest first, and the one to show. */
 export function pickYear(
   value: unknown,
   /** Those with something finished. */
   years: number[],
-  thisYear: number,
+  now = Date.now(),
 ): { year: number; choices: number[] } {
-  const choices = [...new Set([...years, thisYear, thisYear - 1])].sort(
-    (a, b) => b - a,
-  );
-  const asked = parseYear(value);
+  const latest = Number(lastDay(now).slice(0, 4));
+  const usual = new Date(now - LOOK_BACK_MS).getUTCFullYear();
+  const parsed = parseYear(value);
+  const asked = parsed && parsed <= latest ? parsed : null;
   const year =
-    asked && choices.includes(asked)
-      ? asked
-      : Math.max(...(years.length > 0 ? years : [thisYear]));
-  return { year, choices };
+    asked ??
+    (years.length === 0 || years.includes(usual) ? usual : Math.max(...years));
+  const choices = new Set([...years, latest, latest - 1, year]);
+  return { year, choices: [...choices].sort((a, b) => b - a) };
 }
 
 /** The months of a year that have started somewhere, given the last day there is. */
