@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AT_TOP, CARD_SIZE, cropArea, type Crop } from "@/lib/crop";
 import { drawPicture, openPicture, PICTURE_TYPES } from "@/lib/draw-picture";
-import { MAX_AT_ONCE } from "@/lib/gallery";
+import { MAX_AT_ONCE, MAX_GALLERY } from "@/lib/gallery";
 import { addGalleryPicture } from "@/lib/gallery-actions";
 import { CropFrame, Part, sizeOf, ZoomSlider } from "./crop-frame";
 import { GALLERY_GRID } from "./gallery-grid";
@@ -56,7 +56,7 @@ export function GalleryAdder({ characterId, name, room }: Props) {
 
   useOnLeave(() => {
     visit.current++;
-    // While they're being added, that goes on, and needs them.
+    // While they're being added, that goes on, and forgets them itself.
     if (!isBusy) items.forEach(forget);
     setItems([]);
     setOpenKey(null);
@@ -100,32 +100,45 @@ export function GalleryAdder({ characterId, name, room }: Props) {
     forget(item);
     setItems((current) => current.filter(({ key }) => key !== item.key));
     if (openKey === item.key) setOpenKey(null);
-    inputRef.current?.focus(); // The button that was pressed is about to go.
+    // The button that was pressed is about to go.
+    (inputRef.current ?? messageRef.current)?.focus();
   }
 
   async function add() {
     if (isBusy || items.length === 0) return;
+    const thisVisit = visit.current;
     setIsBusy(true);
     setOpenKey(null);
-    let done = 0;
+    const failed: Item[] = [];
     for (const [index, item] of items.entries()) {
       setMessage(`Adding ${index + 1} of ${items.length}…`);
       const error = await send(characterId, item);
       if (error) {
+        failed.push(item);
         setItems((current) =>
           current.map((it) => (it.key === item.key ? { ...it, error } : it)),
         );
       } else {
-        done++;
         setItems((current) => current.filter(({ key }) => key !== item.key));
         forget(item);
       }
     }
     setIsBusy(false);
+    const done = plural(items.length - failed.length);
+    if (visit.current !== thisVisit) {
+      // They left meanwhile, so what didn't work isn't on the page any more.
+      failed.forEach(forget);
+      setMessage(
+        failed.length > 0
+          ? `${done} added, but ${plural(failed.length)} didn't work.`
+          : `Done. ${done} added.`,
+      );
+      return;
+    }
     setMessage(
-      done === items.length
-        ? `Done. ${plural(done)} added.`
-        : `${plural(done)} added. The others are still here.`,
+      failed.length > 0
+        ? `${done} added. The others are still here.`
+        : `Done. ${done} added.`,
     );
     messageRef.current?.focus();
   }
@@ -140,39 +153,48 @@ export function GalleryAdder({ characterId, name, room }: Props) {
   return (
     <div className="mt-8 rounded-lg bg-panel p-5 sm:p-6">
       <h3 className="font-display text-lg font-bold">Add pictures of {name}</h3>
-      <label
-        onDragOver={(event) => {
-          event.preventDefault();
-          setIsOver(true);
-        }}
-        onDragLeave={() => setIsOver(false)}
-        onDrop={(event) => {
-          event.preventDefault(); // Or the browser would open it.
-          setIsOver(false);
-          pick([...event.dataTransfer.files]);
-        }}
-        className={`mt-4 block cursor-pointer rounded-lg border-2 border-dashed p-6 text-center hover:border-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-fg ${isOver ? "border-accent" : "border-line"}`}
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept={PICTURE_TYPES.join()}
-          onChange={(event) => {
-            pick([...(event.target.files ?? [])]);
-            event.target.value = ""; // So the same file can be picked again.
-          }}
-          className="sr-only"
-        />
-        <span className="font-semibold">Drop your pictures here</span>
-        <span className="block text-sm text-muted">
-          or tap to choose, up to {max} at once
-        </span>
-      </label>
-      <p className="mt-3 text-sm text-muted">
-        Only add pictures that are OK for everyone to see. Moderators can remove
-        them.
-      </p>
+      {room > 0 ? (
+        <>
+          <label
+            onDragOver={(event) => {
+              event.preventDefault();
+              setIsOver(true);
+            }}
+            onDragLeave={() => setIsOver(false)}
+            onDrop={(event) => {
+              event.preventDefault(); // Or the browser would open it.
+              setIsOver(false);
+              pick([...event.dataTransfer.files]);
+            }}
+            className={`mt-4 block cursor-pointer rounded-lg border-2 border-dashed p-6 text-center hover:border-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-fg ${isOver ? "border-accent" : "border-line"}`}
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              multiple
+              accept={PICTURE_TYPES.join()}
+              onChange={(event) => {
+                pick([...(event.target.files ?? [])]);
+                event.target.value = ""; // So the same file can be picked again.
+              }}
+              className="sr-only"
+            />
+            <span className="font-semibold">Drop your pictures here</span>
+            <span className="block text-sm text-muted">
+              or tap to choose, up to {max} at once
+            </span>
+          </label>
+          <p className="mt-3 text-sm text-muted">
+            Only add pictures that are OK for everyone to see. Moderators can
+            remove them.
+          </p>
+        </>
+      ) : (
+        <p className="mt-2 text-muted">
+          That&apos;s all {MAX_GALLERY} pictures a character can have. Remove
+          one to add another.
+        </p>
+      )}
 
       {items.length > 0 && (
         <ul className={`mt-5 ${GALLERY_GRID}`}>

@@ -3,7 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { getDb } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { getBan } from "@/lib/ban-data";
-import { MAX_GALLERY } from "@/lib/gallery";
+import { canRemove, MAX_GALLERY } from "@/lib/gallery";
 import { getGallery } from "@/lib/gallery-data";
 import { canUpload } from "@/lib/picture-data";
 import { galleryHref } from "@/lib/profile";
@@ -46,7 +46,6 @@ async function Gallery({
 
   const { picture } = profile ?? {};
   const isCurrent = picture?.from === "character" && picture.id === id;
-  const room = MAX_GALLERY - added.length;
   return (
     <section className="mt-14">
       <h2 className="font-display text-2xl font-bold">Pictures of {name}</h2>
@@ -74,33 +73,33 @@ async function Gallery({
             )}
           </p>
           <GalleryPicker
-            // Starts over once their picture changes elsewhere.
-            key={isCurrent ? (picture.galleryId ?? "anilist") : ""}
             characterId={id}
             name={name}
             current={isCurrent ? (picture.galleryId ?? "") : null}
             canUse={isOwned && profile !== null && !ban}
             hasUpload={picture?.from === "upload"}
             pictures={[
-              ...(image ? [{ id: "", src: image, canRemove: false }] : []),
+              ...(image
+                ? [{ id: "", src: image, canRemove: false, by: null }]
+                : []),
               ...added.map((it) => ({
                 id: it.id,
                 src: galleryHref(it.id),
-                canRemove: isStaff || it.addedBy === userId,
+                canRemove: canRemove(it.addedBy, userId, isStaff),
+                by: isStaff ? it.handle : null,
               })),
             ]}
           />
         </>
       )}
-      {canAdd &&
-        (room > 0 ? (
-          <GalleryAdder characterId={id} name={name} room={room} />
-        ) : (
-          <p className="mt-4 text-sm text-muted">
-            That&apos;s all {MAX_GALLERY} pictures a character can have. Remove
-            one to add another.
-          </p>
-        ))}
+      {canAdd && (
+        // Stays when there's no room, to say how adding the last ones went.
+        <GalleryAdder
+          characterId={id}
+          name={name}
+          room={Math.max(MAX_GALLERY - added.length, 0)}
+        />
+      )}
     </section>
   );
 }

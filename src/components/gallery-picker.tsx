@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import {
   chooseCharacterPicture,
@@ -17,7 +18,13 @@ type Props = {
   canUse: boolean;
   /** Choosing one of these deletes it. */
   hasUpload: boolean;
-  pictures: { id: string; src: string; canRemove: boolean }[];
+  pictures: {
+    id: string;
+    src: string;
+    canRemove: boolean;
+    /** Who added it, for staff. */
+    by: string | null;
+  }[];
 };
 
 export function GalleryPicker({
@@ -29,6 +36,12 @@ export function GalleryPicker({
   pictures,
 }: Props) {
   const [chosen, setChosen] = useState(current);
+  // Follows their picture when it changes, here or elsewhere.
+  const [lastCurrent, setLastCurrent] = useState(current);
+  if (current !== lastCurrent) {
+    setLastCurrent(current);
+    setChosen(current);
+  }
   const [message, setMessage] = useState("");
   const [isPending, startTransition] = useTransition();
   const messageRef = useRef<HTMLParagraphElement>(null);
@@ -61,61 +74,77 @@ export function GalleryPicker({
 
   return (
     <div className="mt-5">
-      <ul className={GALLERY_GRID}>
-        {pictures.map(({ id, src, canRemove }, index) => {
-          const label = `Picture ${index + 1} of ${name}`;
-          const picture = (
-            <Image
-              src={src}
-              alt={canUse ? "" : label}
-              fill
-              sizes="(min-width: 640px) 170px, 30vw"
-              className="object-cover"
-            />
-          );
-          const frame =
-            "relative block aspect-[9/14] overflow-hidden rounded-lg bg-panel";
-          return (
-            <li key={id}>
-              {canUse ? (
-                <label
-                  className={`${frame} cursor-pointer ring-accent has-checked:ring-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-fg`}
-                >
-                  <input
-                    type="radio"
-                    name={`picture-${characterId}`}
-                    aria-label={
-                      id === current ? `${label}, your picture now` : label
-                    }
-                    checked={id === chosen}
-                    onChange={() => setChosen(id)}
-                    className="peer sr-only"
-                  />
-                  {picture}
-                  <span
-                    aria-hidden
-                    className="absolute top-1.5 right-1.5 hidden size-6 place-items-center rounded-full bg-accent font-bold text-ink peer-checked:grid"
+      <div
+        role={canUse ? "radiogroup" : undefined}
+        aria-label={canUse ? `Pictures of ${name}` : undefined}
+      >
+        <ul className={GALLERY_GRID}>
+          {pictures.map(({ id, src, canRemove, by }, index) => {
+            const label = `Picture ${index + 1} of ${name}`;
+            const picture = (
+              <Image
+                src={src}
+                alt={canUse ? "" : label}
+                fill
+                sizes="(min-width: 640px) 170px, 30vw"
+                className="object-cover"
+              />
+            );
+            const frame =
+              "relative block aspect-[9/14] overflow-hidden rounded-lg bg-panel";
+            return (
+              <li key={id}>
+                {canUse ? (
+                  <label
+                    className={`${frame} cursor-pointer ring-accent has-checked:ring-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-fg`}
                   >
-                    ✓
-                  </span>
-                </label>
-              ) : (
-                <div className={frame}>{picture}</div>
-              )}
-              {canRemove && (
-                <button
-                  type="button"
-                  aria-disabled={isPending}
-                  onClick={() => remove(id)}
-                  className="mt-1 py-1 text-sm underline hover:text-accent-ink aria-disabled:opacity-60"
-                >
-                  Remove<span className="sr-only"> {label}</span>
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                    <input
+                      type="radio"
+                      name={`picture-${characterId}`}
+                      aria-label={
+                        id === current ? `${label}, your picture now` : label
+                      }
+                      checked={id === chosen}
+                      onChange={() => setChosen(id)}
+                      className="peer sr-only"
+                    />
+                    {picture}
+                    <span
+                      aria-hidden
+                      className="absolute top-1.5 right-1.5 hidden size-6 place-items-center rounded-full bg-accent font-bold text-ink peer-checked:grid"
+                    >
+                      ✓
+                    </span>
+                  </label>
+                ) : (
+                  <div className={frame}>{picture}</div>
+                )}
+                {by && (
+                  <p className="mt-1 truncate text-sm text-muted">
+                    by{" "}
+                    <Link
+                      href={`/u/${by}`}
+                      className="underline hover:text-accent-ink"
+                    >
+                      @{by}
+                    </Link>
+                  </p>
+                )}
+                {canRemove && (
+                  <button
+                    type="button"
+                    aria-disabled={isPending}
+                    onClick={() => remove(id)}
+                    className="mt-1 py-1 text-sm underline hover:text-accent-ink aria-disabled:opacity-60"
+                  >
+                    Remove<span className="sr-only"> {label}</span>
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
       {canUse && isThere && chosen !== current && (
         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <button

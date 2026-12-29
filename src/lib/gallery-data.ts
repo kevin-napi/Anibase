@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, count, eq, sql, sum } from "drizzle-orm";
 import { getDb } from "@/db";
-import { characterPicture, profile, profilePicture } from "@/db/schema";
+import { characterPicture, profile, profilePicture, user } from "@/db/schema";
 import { MAX_GALLERY } from "./gallery";
 import { isAllowed, NOT_ALLOWED } from "./picture-data";
 import { pictureValue } from "./profile";
@@ -11,7 +11,8 @@ import { getStaffRole } from "./report-data";
 
 // Pictures of characters that people added, for whoever owns the card. Whatever
 // changes both a picture and profiles takes the picture first, so that two at
-// once can't wait for each other.
+// once can't wait for each other. Deleting an account does it the other way
+// around, so they hold on to the account before that.
 
 function requireDb() {
   const db = getDb();
@@ -24,13 +25,23 @@ const MAX_TOTAL_BYTES = 150 * 1024 * 1024;
 
 const GONE = "That picture is gone. Reload the page.";
 
-export type GalleryPicture = { id: string; addedBy: string | null };
+export type GalleryPicture = {
+  id: string;
+  addedBy: string | null;
+  /** The username of whoever added it, if they still have one. */
+  handle: string | null;
+};
 
 /** Oldest first. */
 export const getGallery = (characterId: number): Promise<GalleryPicture[]> =>
   requireDb()
-    .select({ id: characterPicture.id, addedBy: characterPicture.addedBy })
+    .select({
+      id: characterPicture.id,
+      addedBy: characterPicture.addedBy,
+      handle: profile.handle,
+    })
     .from(characterPicture)
+    .leftJoin(profile, eq(profile.userId, characterPicture.addedBy))
     .where(eq(characterPicture.characterId, characterId))
     .orderBy(asc(characterPicture.createdAt), asc(characterPicture.id));
 
@@ -41,6 +52,18 @@ export async function getGalleryPicture(id: string) {
     .where(eq(characterPicture.id, id));
   return row ?? null;
 }
+
+type Tx = Parameters<
+  Parameters<ReturnType<typeof requireDb>["transaction"]>[0]
+>[0];
+
+/** Has the deletion of an account wait until this is done. */
+const holdAccount = (tx: Tx, userId: string) =>
+  tx
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.id, userId))
+    .for("key share");
 
 /** Returns what's wrong, if anything. */
 export async function saveGalleryPicture(
@@ -91,6 +114,11 @@ export async function removeGalleryPicture(
 ): Promise<string | null> {
   const isStaff = (await getStaffRole(userId)) !== null;
   return requireDb().transaction(async (tx) => {
+    const [found] = await tx
+      .select({ addedBy: characterPicture.addedBy })
+      .from(characterPicture)
+      .where(eq(characterPicture.id, id));
+    if (found?.addedBy) await holdAccount(tx, found.addedBy);
     const [removed] = await tx
       .delete(characterPicture)
       .where(
@@ -123,6 +151,7 @@ export async function savePictureChoice(
     return "You can only use a character from your collection.";
   }
   return requireDb().transaction(async (tx) => {
+    await holdAccount(tx, userId);
     if (galleryId) {
       // Not to be removed until the profile has it.
       const [found] = await tx

@@ -1478,6 +1478,26 @@ describe("server actions", NEEDS_DATABASE, () => {
     }
   });
 
+  test("removing or choosing a picture never blocks deleting its account", async () => {
+    for (let round = 0; round < 15; round++) {
+      const name = `leaver${round}`;
+      await addUser(name);
+      await query("insert into uploader values ($1)", [name]);
+      const id = await addToGallery(name);
+      await giveCards(name);
+      assert.equal(await galleryData.savePictureChoice(name, 40, id), null);
+      // Whichever comes first, none of them fails.
+      await Promise.all([
+        query('delete from "user" where id = $1', [name]),
+        round % 2
+          ? galleryData.removeGalleryPicture("mod", id)
+          : galleryData.savePictureChoice(name, 40, id),
+      ]);
+      await query("delete from character_picture");
+    }
+    assert.equal(await count("profile where handle like 'leaver%'"), 0);
+  });
+
   test("pictures in a gallery stay when an account goes", async () => {
     await query("insert into uploader values ('ann')");
     await addToGallery("ann");

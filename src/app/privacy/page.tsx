@@ -114,14 +114,15 @@ export default function PrivacyPage() {
             doesn&apos;t.
           </li>
           <li>
-            <b>Also everyone:</b> the month you joined, and the stamps on your
-            profile. Some say how much you did here, such as that you have 5
-            friends, but not who they are, or that you wrote 10 reviews. People
-            can also see which stamps you don&apos;t have yet. Characters you
-            traded in count too. If you hide your list or your characters, the
-            stamps for your list, or for your characters and daily boxes, are
-            hidden with them. We don&apos;t save stamps: the site works them out
-            when someone opens your profile.
+            <b>Also everyone:</b> pictures you add to a character, though only
+            moderators see who added them, the month you joined, and the stamps
+            on your profile. Some say how much you did here, such as that you
+            have 5 friends, but not who they are, or that you wrote 10 reviews.
+            People can also see which stamps you don&apos;t have yet. Characters
+            you traded in count too. If you hide your list or your characters,
+            the stamps for your list, or for your characters and daily boxes,
+            are hidden with them. We don&apos;t save stamps: the site works them
+            out when someone opens your profile.
           </li>
           <li>
             <b>Your friends:</b> the messages you write to them. They can still
@@ -131,8 +132,8 @@ export default function PrivacyPage() {
             <b>Moderators:</b> what people report. For messages, that&apos;s
             only the reported one and not the rest of the conversation. We
             don&apos;t tell anyone who reported them. They can also still see
-            what they removed, with its pictures, but not a profile picture:
-            that&apos;s deleted.
+            what they removed, with its pictures, but not a profile picture or
+            one of a character: those are deleted.
           </li>
           <li>
             <b>Admins:</b> what moderators can see, and the log of gifts and bot
