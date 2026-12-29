@@ -1,40 +1,21 @@
 "use client";
 
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-  type KeyboardEvent,
-  type PointerEvent,
-} from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   avatarArea,
   CENTERED,
   cropArea,
-  MAX_ZOOM,
-  moveCrop,
-  placeIn,
   type Area,
   type Crop,
 } from "@/lib/crop";
 import { drawPicture, openPicture, PICTURE_TYPES } from "@/lib/draw-picture";
 import { uploadPicture } from "@/lib/picture-actions";
+import { CropFrame, Part, sizeOf, ZoomSlider } from "./crop-frame";
 import { PassportPhoto } from "./passport";
 import { useOnLeave } from "./use-on-leave";
 
 const PLAIN =
   "rounded-md border border-line px-4 py-2 font-semibold hover:border-accent hover:text-accent-ink aria-disabled:opacity-60";
-
-/** How far an arrow key moves the photo, as a part of its frame. */
-const STEP = 0.04;
-const ARROWS: Record<string, [right: number, down: number]> = {
-  ArrowLeft: [-STEP, 0],
-  ArrowRight: [STEP, 0],
-  ArrowUp: [0, -STEP],
-  ArrowDown: [0, STEP],
-};
 
 type Props = { name: string; image: string | null };
 
@@ -58,8 +39,6 @@ export function PhotoEditor({ name, image }: Props) {
   const openingFile = useRef<File>(null);
   /** Whether what had the focus is about to go. */
   const movesFocus = useRef(false);
-  /** Where the pointer was while dragging. */
-  const lastPoint = useRef<{ x: number; y: number }>(null);
   const hintId = useId();
 
   useEffect(() => {
@@ -142,53 +121,21 @@ export function PhotoEditor({ name, image }: Props) {
     });
   }
 
-  const move = (right: number, down: number) => {
-    if (!picture || isPending) return;
-    const size = sizeOf(picture);
-    setCrop((current) => moveCrop(size, current, right, down));
-  };
-
-  function press(event: KeyboardEvent) {
-    if (!Object.hasOwn(ARROWS, event.key)) return;
-    event.preventDefault(); // Or the page would scroll.
-    move(...ARROWS[event.key]);
-  }
-
-  function drag(event: PointerEvent<HTMLDivElement>) {
-    const { currentTarget: frame, pointerId } = event;
-    const last = lastPoint.current;
-    if (!last || !frame.hasPointerCapture(pointerId)) return;
-    // Not from movementX, which some browsers count in pixels of the screen.
-    lastPoint.current = { x: event.clientX, y: event.clientY };
-    move(
-      (event.clientX - last.x) / frame.clientWidth,
-      (event.clientY - last.y) / frame.clientHeight,
-    );
-  }
-
   const area = picture && cropArea(sizeOf(picture), crop);
   return (
     <>
       <div className="sm:row-span-2">
         {picture && area ? (
           <div className="w-36 border border-muted bg-panel p-1 sm:w-48 sm:p-1.5">
-            <div
+            <CropFrame
               ref={frameRef}
-              role="application"
-              tabIndex={0}
-              aria-label="Your new photo"
-              aria-describedby={hintId}
-              onKeyDown={press}
-              onPointerDown={(event) => {
-                if (event.button !== 0 || !event.isPrimary) return;
-                lastPoint.current = { x: event.clientX, y: event.clientY };
-                event.currentTarget.setPointerCapture(event.pointerId);
-              }}
-              onPointerMove={drag}
-              className="relative aspect-[3/4] cursor-grab touch-none overflow-hidden bg-white select-none active:cursor-grabbing"
-            >
-              <Part of={picture} area={area} />
-            </div>
+              picture={picture}
+              area={area}
+              onChange={setCrop}
+              isDisabled={isPending}
+              label="Your new photo"
+              hintId={hintId}
+            />
           </div>
         ) : (
           <>
@@ -226,23 +173,11 @@ export function PhotoEditor({ name, image }: Props) {
           >
             <p id={hintId}>Drag the photo to move it, or use the arrow keys.</p>
             <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-4">
-              <label className="min-w-0 flex-1 basis-48 font-semibold">
-                Zoom
-                <input
-                  type="range"
-                  min={1}
-                  max={MAX_ZOOM}
-                  step={0.05}
-                  value={crop.zoom}
-                  disabled={isPending}
-                  aria-valuetext={`${Math.round(crop.zoom * 100)}%`}
-                  onChange={(event) => {
-                    const zoom = event.target.valueAsNumber;
-                    setCrop((current) => ({ ...current, zoom }));
-                  }}
-                  className="zoom-slider mt-1 block w-full"
-                />
-              </label>
+              <ZoomSlider
+                crop={crop}
+                onChange={setCrop}
+                isDisabled={isPending}
+              />
               <div className="flex items-center gap-3">
                 <div className="relative size-14 shrink-0 overflow-hidden rounded-full bg-white">
                   <Part of={picture} area={avatarArea(area)} />
@@ -292,25 +227,5 @@ export function PhotoEditor({ name, image }: Props) {
         </p>
       </div>
     </>
-  );
-}
-
-const sizeOf = ({ naturalWidth, naturalHeight }: HTMLImageElement) => ({
-  width: naturalWidth,
-  height: naturalHeight,
-});
-
-/** Shows only this part of a picture, in the box around it. */
-function Part({ of: picture, area }: { of: HTMLImageElement; area: Area }) {
-  return (
-    // It's on their own device, so there's nothing for Next.js to load better.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={picture.src}
-      alt=""
-      draggable={false}
-      className="absolute max-w-none"
-      style={placeIn(sizeOf(picture), area)}
-    />
   );
 }

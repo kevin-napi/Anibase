@@ -1,4 +1,4 @@
-import { PICTURE_HEIGHT, PICTURE_WIDTH, type Area } from "./crop";
+import { PASSPORT_SIZE, type Area } from "./crop";
 
 /** What the picker offers. Others, like GIFs, would move or can't be drawn. */
 export const PICTURE_TYPES = [
@@ -31,17 +31,18 @@ export async function openPicture(
 export async function drawPicture(
   picture: HTMLImageElement,
   { x, y, width, height }: Area,
+  size = PASSPORT_SIZE,
 ): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
-  canvas.width = PICTURE_WIDTH;
-  canvas.height = PICTURE_HEIGHT;
+  canvas.width = size.width;
+  canvas.height = size.height;
   const context = canvas.getContext("2d");
   if (!context) return null;
   context.imageSmoothingQuality = "high";
   const draw = () =>
     context.drawImage(
       ...([picture, x, y, width, height] as const),
-      ...([0, 0, PICTURE_WIDTH, PICTURE_HEIGHT] as const),
+      ...([0, 0, size.width, size.height] as const),
     );
   const encode = (type: string) =>
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.92));

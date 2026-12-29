@@ -23,53 +23,69 @@ function requireDb() {
 
 const DAY = 24 * 60 * 60 * 1000;
 export const UPLOADS_PER_DAY = 20;
+export const GALLERY_UPLOADS_PER_DAY = 100;
 /** Pictures share the database's space, so they must never fill it. */
 const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 
-const NOT_ALLOWED = "You can't upload pictures.";
+export const NOT_ALLOWED = "You can't upload pictures.";
 
-/** Whether an owner allowed it. Bans are checked apart from this. */
-export const canUpload = (userId: string) => isAllowed(requireDb(), userId);
+/**
+ * Whether an owner allowed it. All staff can add to galleries. Bans are checked
+ * apart from this.
+ */
+export const canUpload = (userId: string, isGallery = false) =>
+  isAllowed(requireDb(), userId, isGallery);
 
-async function isAllowed(
+export async function isAllowed(
   db: Pick<ReturnType<typeof requireDb>, "select">,
   userId: string,
+  isGallery = false,
 ): Promise<boolean> {
   const allowed = db
     .select({ userId: uploader.userId })
     .from(uploader)
     .where(eq(uploader.userId, userId));
-  const owners = db
+  const staff = db
     .select({ userId: moderator.userId })
     .from(moderator)
-    .where(and(eq(moderator.userId, userId), eq(moderator.isOwner, true)));
-  return (await allowed.unionAll(owners)).length > 0;
+    .where(
+      and(
+        eq(moderator.userId, userId),
+        isGallery ? undefined : eq(moderator.isOwner, true),
+      ),
+    );
+  return (await allowed.unionAll(staff)).length > 0;
 }
 
 /**
  * Counts an upload before any work goes into it. Returns why it can't go on, if
  * anything.
  */
-export async function startUpload(userId: string): Promise<string | null> {
+export async function startUpload(
+  userId: string,
+  isGallery = false,
+): Promise<string | null> {
+  const limit = isGallery ? GALLERY_UPLOADS_PER_DAY : UPLOADS_PER_DAY;
   return requireDb().transaction(async (tx) => {
     // One at a time per person, so the limit can't be raced past.
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended('upload ' || ${userId}::text, 0))`,
     );
-    if (!(await isAllowed(tx, userId))) return NOT_ALLOWED;
+    if (!(await isAllowed(tx, userId, isGallery))) return NOT_ALLOWED;
     const [{ recent }] = await tx
       .select({ recent: count() })
       .from(uploadLog)
       .where(
         and(
           eq(uploadLog.userId, userId),
+          eq(uploadLog.isGallery, isGallery),
           gt(uploadLog.createdAt, new Date(Date.now() - DAY)),
         ),
       );
-    if (recent >= UPLOADS_PER_DAY) {
-      return `You can upload ${UPLOADS_PER_DAY} pictures a day. Try tomorrow.`;
+    if (recent >= limit) {
+      return `You can upload ${limit} pictures a day. Try tomorrow.`;
     }
-    await tx.insert(uploadLog).values({ userId });
+    await tx.insert(uploadLog).values({ userId, isGallery });
     return null;
   });
 }

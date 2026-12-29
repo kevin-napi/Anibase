@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /** Change this along with the text. */
-const UPDATED = "December 26, 2026";
+const UPDATED = "December 29, 2026";
 
 const LINK = "underline hover:text-accent-ink";
 
@@ -64,12 +64,14 @@ export default function PrivacyPage() {
             <b>What comes with using the site:</b> your notifications, when you
             read a message or notification, and when you posted. For a day, we
             also keep when you reported something, sent a friend request or
-            uploaded a profile picture, so that nobody can do that without end.
+            uploaded a picture for your profile or a character, so that nobody
+            can do that without end.
           </li>
           <li>
             <b>If you upload a profile picture:</b> only the part you chose, in
             a smaller size. What cameras hide in photos, such as where they were
-            taken, isn&apos;t kept. We also store who may upload one.
+            taken, isn&apos;t kept. We also store who may upload one. The same
+            goes for pictures you add to a character, along with who added them.
           </li>
           <li>
             <b>If you run a Discord server with our bot:</b> the ids of the
@@ -219,7 +221,9 @@ export default function PrivacyPage() {
         <p>
           An uploaded profile picture is deleted when you upload or pick another
           one, or take down your profile. Copies that browsers and our host keep
-          for speed can last up to two hours longer.
+          for speed can last up to two hours longer. Pictures that you added to
+          a character stay until you or a moderator removes them. If you delete
+          your account, they stay without your name.
         </p>
         <p>
           Some things can&apos;t be deleted one by one: messages, votes, polls,
@@ -328,12 +332,12 @@ export default function PrivacyPage() {
 
       <Part title="What we can do">
         <p>
-          Moderators can remove posts, reviews, messages and uploaded profile
-          pictures, close topics, and ban people for a while or for good. Banned
-          people can still look around and keep their list, but not post, vote,
-          rate episodes, review, report, send messages, add friends or change
-          their profile. Owners and admins can mute others who help run Anistub,
-          for a week at most, which does the same. Whoever is banned or muted
+          Moderators can remove posts, reviews, messages and uploaded pictures,
+          close topics, and ban people for a while or for good. Banned people
+          can still look around and keep their list, but not post, vote, rate
+          episodes, review, report, send messages, add friends or change their
+          profile. Owners and admins can mute others who help run Anistub, for a
+          week at most, which does the same. Whoever is banned or muted
           can&apos;t give gifts on Discord or have Shasho post on our server
           either. We can also change the site, or stop running it.
         </p>

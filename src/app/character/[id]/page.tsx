@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AnimeCard, CARD_GRID } from "@/components/anime-card";
+import { CharacterGallery } from "@/components/character-gallery";
 import { FavoritePanel, FavoriteSpace } from "@/components/favorite-panel";
 import { LoadError } from "@/components/load-error";
 import { PEOPLE_GRID, PersonCard } from "@/components/people-search";
@@ -65,6 +66,12 @@ async function Character({ params }: Pick<Props, "params">) {
       <p className="mt-8 max-w-prose leading-relaxed whitespace-pre-line">
         {plainDescription(character.description) || "No description yet."}
       </p>
+
+      <Suspense>
+        <CharacterGallery
+          {...{ id, name: character.name, image: character.image }}
+        />
+      </Suspense>
 
       {voiceActors.length > 0 && (
         <section className="mt-14">

@@ -39,7 +39,8 @@ export type Profile = {
 export type Picture =
   | { from: "login" }
   | { from: "upload"; id: string }
-  | { from: "character"; id: number }
+  /** Without `galleryId` it's the picture from AniList. */
+  | { from: "character"; id: number; galleryId?: string }
   | { from: "initial" };
 
 const HANDLE = /^[a-z0-9_]{3,20}$/;
@@ -168,16 +169,25 @@ export function parsePicture(value: unknown): Picture {
   if (value === "login") return { from: "login" };
   const uploadId = /^upload:([\w-]{22})$/.exec(String(value))?.[1];
   if (uploadId) return { from: "upload", id: uploadId };
-  const id = Number(/^character:(\d+)$/.exec(String(value))?.[1]);
-  return isMediaId(id) ? { from: "character", id } : { from: "initial" };
+  const [, digits, galleryId] =
+    /^character:(\d+)(?::([\w-]{22}))?$/.exec(String(value)) ?? [];
+  const id = Number(digits);
+  if (!isMediaId(id)) return { from: "initial" };
+  return { from: "character", id, ...(galleryId && { galleryId }) };
 }
 
 export function pictureValue(picture: Picture): string {
-  return "id" in picture ? `${picture.from}:${picture.id}` : picture.from;
+  if (!("id" in picture)) return picture.from;
+  const value = `${picture.from}:${picture.id}`;
+  return "galleryId" in picture && picture.galleryId
+    ? `${value}:${picture.galleryId}`
+    : value;
 }
 
 /** Where an uploaded picture is. */
 export const uploadHref = (id: string) => `/api/images/profile/${id}`;
+/** Where a picture from a character's gallery is. */
+export const galleryHref = (id: string) => `/api/images/character/${id}`;
 
 const parseFavorites = (form: FormData, field: string): Favorites =>
   eachKind((kind) =>

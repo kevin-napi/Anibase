@@ -6,6 +6,7 @@ import { getCharactersByIds } from "./anilist";
 import type { ListEntry } from "./list";
 import { FAVORITE_COLUMNS } from "./passport-data";
 import {
+  galleryHref,
   parsePicture,
   uploadHref,
   type Favorites,
@@ -93,11 +94,7 @@ export async function pictureUrl(
   picture: Picture,
   loginImage: string | null,
 ): Promise<string | null> {
-  if (picture.from === "login") return loginImage;
-  if (picture.from === "initial") return null;
-  if (picture.from === "upload") return uploadHref(picture.id);
-  const characters = await getCharactersByIds([picture.id]);
-  return characters.get(picture.id)?.image ?? null;
+  return (await pictureUrls([{ picture, loginImage }]))[0];
 }
 
 /** The same for several people at once, in order, in one AniList request. */
@@ -105,13 +102,14 @@ export async function pictureUrls(
   people: { picture: Picture; loginImage: string | null }[],
 ): Promise<(string | null)[]> {
   const ids = people.flatMap(({ picture }) =>
-    picture.from === "character" ? [picture.id] : [],
+    picture.from === "character" && !picture.galleryId ? [picture.id] : [],
   );
   const characters = await getCharactersByIds([...new Set(ids)]);
   return people.map(({ picture, loginImage }) => {
     if (picture.from === "login") return loginImage;
     if (picture.from === "initial") return null;
     if (picture.from === "upload") return uploadHref(picture.id);
+    if (picture.galleryId) return galleryHref(picture.galleryId);
     return characters.get(picture.id)?.image ?? null;
   });
 }

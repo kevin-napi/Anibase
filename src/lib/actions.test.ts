@@ -44,6 +44,9 @@ describe("server actions", NEEDS_DATABASE, () => {
   let pictures: typeof import("./picture-actions");
   let pictureData: typeof import("./picture-data");
   let pictureRoute: typeof import("../app/api/images/profile/[id]/route");
+  let gallery: typeof import("./gallery-actions");
+  let galleryData: typeof import("./gallery-data");
+  let galleryRoute: typeof import("../app/api/images/character/[id]/route");
 
   before(async () => {
     database = await createTestDatabase();
@@ -78,6 +81,9 @@ describe("server actions", NEEDS_DATABASE, () => {
     pictures = await import("./picture-actions");
     pictureData = await import("./picture-data");
     pictureRoute = await import("../app/api/images/profile/[id]/route");
+    gallery = await import("./gallery-actions");
+    galleryData = await import("./gallery-data");
+    galleryRoute = await import("../app/api/images/character/[id]/route");
   });
   after(() => database?.drop());
 
@@ -128,7 +134,9 @@ describe("server actions", NEEDS_DATABASE, () => {
   }
 
   beforeEach(async () => {
-    await query('truncate "user", ban, kept_message, kept_post, topic cascade');
+    await query(
+      'truncate "user", ban, kept_message, kept_post, topic, character_picture cascade',
+    );
     for (const id of ["ann", "bob", "mod", "mod2"]) await addUser(id);
     await query("insert into moderator values ('mod'), ('mod2')");
   });
@@ -1201,6 +1209,282 @@ describe("server actions", NEEDS_DATABASE, () => {
     // Replacing the big one makes room.
     await uploadAs("bob");
     await uploadAs("ann");
+  });
+
+  const makeCard = () =>
+    sharp({
+      create: { width: 450, height: 700, channels: 3, background: "#6fcbf6" },
+    })
+      .webp()
+      .toBuffer();
+  /** Stands in for AniList, which only has character 40. */
+  function mockCharacters() {
+    wait();
+    const character = {
+      name: { full: "Rei", native: null, alternative: [] },
+      image: { large: "https://s4.anilist.co/rei.png" },
+      media: { edges: [] },
+    };
+    mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
+      const { variables } = JSON.parse(String(init.body));
+      return variables.id === 40
+        ? Response.json({ data: { Character: character } })
+        : Response.json(
+            { data: null, errors: [{ status: 404, message: "Not Found." }] },
+            { status: 404 },
+          );
+    });
+  }
+  const galleryIds = async () =>
+    (await galleryData.getGallery(40)).map(({ id }) => id);
+  /** Adds a picture to character 40 and returns its id. */
+  async function addToGallery(userId: string) {
+    const refusal = await galleryData.saveGalleryPicture(
+      userId,
+      40,
+      await makeCard(),
+    );
+    assert.equal(refusal, null);
+    return (await galleryIds()).at(-1)!;
+  }
+  async function giveCards(userId: string, characterId = 40) {
+    await query(
+      "insert into loot_box values ($1, '2026-12-01') on conflict do nothing",
+      [userId],
+    );
+    await query(
+      `insert into loot_character (user_id, day, slot, character_id, rarity)
+       select $1, '2026-12-01', count(*), $2, 'backstage'
+       from loot_character where user_id = $1`,
+      [userId, characterId],
+    );
+  }
+  const getGalleryImage = (id: string) =>
+    galleryRoute.GET(new Request("http://x/"), {
+      params: Promise.resolve({ id }),
+    });
+
+  test("only staff and approved people add to galleries", async () => {
+    await addTeam();
+    mockCharacters();
+    const card = upload(await makeCard());
+    as(null);
+    assert.match(
+      errorOf(await gallery.addGalleryPicture(40, card)),
+      /signed out/,
+    );
+    as("ann");
+    assert.match(errorOf(await gallery.addGalleryPicture(40, card)), /can't/);
+    assert.equal(await count("character_picture"), 0);
+    await query("insert into uploader values ('ann')");
+    for (const id of ["ann", "mod", "admin", "owner"]) {
+      as(id);
+      assert.deepEqual(await gallery.addGalleryPicture(40, card), {}, id);
+    }
+    // That doesn't let moderators upload one for their profile.
+    as("mod");
+    const own = await pictures.uploadPicture(upload(await makePhoto()));
+    assert.match(errorOf(own), /You can't/);
+    const added = await galleryData.getGallery(40);
+    assert.deepEqual(
+      added.map(({ addedBy }) => addedBy),
+      ["ann", "mod", "admin", "owner"],
+    );
+    const answer = await getGalleryImage(added[0].id);
+    assert.equal(answer.headers.get("content-type"), "image/webp");
+    assert.equal(answer.headers.get("x-content-type-options"), "nosniff");
+    assert.match(answer.headers.get("content-security-policy")!, /sandbox/);
+    for (const odd of ["", "x", `${added[0].id}'`, "A".repeat(22)]) {
+      assert.equal((await getGalleryImage(odd)).status, 404, odd);
+    }
+  });
+
+  test("galleries only take pictures the form makes, of real characters", async () => {
+    mockCharacters();
+    mock.method(console, "error", () => {});
+    as("mod");
+    const card = upload(await makeCard());
+    for (const odd of [undefined, null, "40", 0, -1, 1.5, {}, NaN]) {
+      const result = await gallery.addGalleryPicture(odd as number, card);
+      assert.match(errorOf(result), /didn't work/);
+    }
+    for (const odd of [new FormData(), undefined, null, "x"]) {
+      const result = await gallery.addGalleryPicture(40, odd as FormData);
+      assert.match(errorOf(result), /didn't work/);
+    }
+    assert.ok(errorOf(await gallery.addGalleryPicture(41, card)));
+    for (const odd of [GIF, Buffer.from("<script>"), await makePhoto()]) {
+      const result = await gallery.addGalleryPicture(40, upload(odd));
+      assert.match(errorOf(result), /isn't a picture/);
+    }
+    const huge = upload(Buffer.alloc(3 * 1024 * 1024));
+    assert.match(errorOf(await gallery.addGalleryPicture(40, huge)), /too big/);
+    assert.equal(await count("character_picture"), 0);
+  });
+
+  test("a gallery and a day have limits, also when many come at once", async () => {
+    const card = await makeCard();
+    const results = await Promise.all(
+      Array.from({ length: 14 }, () =>
+        galleryData.saveGalleryPicture("mod", 40, card),
+      ),
+    );
+    assert.equal(results.filter((refusal) => refusal === null).length, 10);
+    assert.match(results.find(Boolean)!, /10 pictures/);
+    mock.method(console, "error", () => {});
+    await query("update character_picture set size = 15 * 1024 * 1024");
+    assert.match(
+      (await galleryData.saveGalleryPicture("mod", 41, card)) ?? "",
+      /no room/,
+    );
+    await query(
+      "insert into upload_log (user_id, is_gallery) select 'mod', true from generate_series(1, 99)",
+    );
+    const starts = await Promise.all(
+      Array.from({ length: 5 }, () => pictureData.startUpload("mod", true)),
+    );
+    assert.equal(starts.filter((refusal) => refusal === null).length, 1);
+    // It doesn't use up the pictures for their profile.
+    await query("insert into uploader values ('mod')");
+    assert.equal(await pictureData.startUpload("mod"), null);
+  });
+
+  test("bans stop people from using galleries, also during an upload", async () => {
+    mockCharacters();
+    const id = await addToGallery("mod");
+    await giveCards("ann");
+    await query("insert into uploader values ('ann')");
+    const form = upload(await makeCard());
+    const file = form.get("file") as File;
+    const read = file.arrayBuffer.bind(file);
+    file.arrayBuffer = async () => {
+      await query(
+        "insert into ban (user_id, reason, logins) values ('ann', 'Rude pictures', '{}')",
+      );
+      return read();
+    };
+    as("ann");
+    const added = await gallery.addGalleryPicture(40, form);
+    assert.match(errorOf(added), /Rude pictures/);
+    assert.match(
+      errorOf(await gallery.chooseCharacterPicture(40, id)),
+      /Rude pictures/,
+    );
+    assert.equal(await count("character_picture"), 1);
+    // Whoever was stopped during it can't save either.
+    assert.match(
+      (await galleryData.saveGalleryPicture("bob", 40, await makeCard())) ?? "",
+      /can't/,
+    );
+  });
+
+  test("whoever owns the card can use its pictures", async () => {
+    const id = await addToGallery("mod");
+    as(null);
+    const choose = (character: number, picture: string | null) =>
+      gallery.chooseCharacterPicture(character, picture);
+    assert.match(errorOf(await choose(40, id)), /signed out/);
+    as("ann");
+    assert.match(errorOf(await choose(40, id)), /your collection/);
+    assert.match(errorOf(await choose(40, null)), /your collection/);
+    await giveCards("ann");
+    await giveCards("ann", 41);
+    // One of another character.
+    assert.match(errorOf(await choose(41, id)), /gone/);
+    for (const odd of [undefined, "", "x", 1, {}]) {
+      assert.match(errorOf(await choose(40, odd as string)), /didn't work/);
+    }
+    assert.equal(await pictureOf("ann"), "initial");
+
+    await query("insert into uploader values ('ann')");
+    await uploadAs("ann");
+    assert.deepEqual(await choose(40, id), {});
+    assert.equal(await pictureOf("ann"), `character:40:${id}`);
+    assert.equal(await count("profile_picture"), 0);
+    const { pictureUrl } = await import("./profile-data");
+    const picture = { from: "character", id: 40, galleryId: id } as const;
+    assert.equal(
+      await pictureUrl(picture, null),
+      `/api/images/character/${id}`,
+    );
+
+    // The form keeps it, and can't be used to get one.
+    const form = { handle: "ann", name: "ann" };
+    const value = `character:40:${id}`;
+    await saveForm({ ...form, picture: value, "picture-before": value });
+    assert.equal(await pictureOf("ann"), value);
+    as("bob");
+    await giveCards("bob");
+    const bobs = { handle: "bob", name: "bob", picture: value };
+    await saveForm({ ...bobs, "picture-before": "initial" });
+    assert.equal(await pictureOf("bob"), "initial");
+
+    as("ann");
+    assert.deepEqual(await choose(40, null), {});
+    assert.equal(await pictureOf("ann"), "character:40");
+    await profileActions.removeProfile().catch(() => {});
+    assert.match(errorOf(await choose(40, id)), /profile first/);
+  });
+
+  test("a card can't be traded while one of its pictures is used", async () => {
+    const id = await addToGallery("mod");
+    await giveCards("ann", 40);
+    await giveCards("ann", 4);
+    const characters = () => lootData.countTradeable("ann");
+    assert.equal(await characters(), 2);
+    as("ann");
+    assert.deepEqual(await gallery.chooseCharacterPicture(40, id), {});
+    // Not the last one of 40, but 4 is someone else.
+    assert.equal(await characters(), 1);
+    await giveCards("ann", 40);
+    assert.equal(await characters(), 2);
+  });
+
+  test("staff and whoever added it remove a picture, and profiles go back", async () => {
+    await query("insert into uploader values ('ann')");
+    const anns = await addToGallery("ann");
+    const mods = await addToGallery("mod");
+    await giveCards("bob");
+    as("bob");
+    assert.deepEqual(await gallery.chooseCharacterPicture(40, anns), {});
+    for (const id of [null, "bob"]) {
+      as(id);
+      assert.ok(errorOf(await gallery.deleteGalleryPicture(anns)));
+    }
+    as("ann");
+    assert.match(errorOf(await gallery.deleteGalleryPicture(mods)), /gone/);
+    for (const odd of [undefined, null, 1, {}, "x"]) {
+      const result = await gallery.deleteGalleryPicture(odd as string);
+      assert.match(errorOf(result), /didn't work/);
+    }
+    assert.equal(await count("character_picture"), 2);
+    assert.deepEqual(await gallery.deleteGalleryPicture(anns), {});
+    assert.equal(await pictureOf("bob"), "character:40");
+    assert.equal((await getGalleryImage(anns)).status, 404);
+    as("mod2");
+    assert.deepEqual(await gallery.deleteGalleryPicture(mods), {});
+    assert.equal(await count("character_picture"), 0);
+  });
+
+  test("choosing a picture while it's removed never leaves a broken one", async () => {
+    await giveCards("bob");
+    for (let round = 0; round < 8; round++) {
+      const id = await addToGallery("mod");
+      await Promise.all([
+        galleryData.savePictureChoice("bob", 40, id),
+        galleryData.removeGalleryPicture("mod", id),
+      ]);
+      assert.doesNotMatch(await pictureOf("bob"), /:40:/);
+    }
+  });
+
+  test("pictures in a gallery stay when an account goes", async () => {
+    await query("insert into uploader values ('ann')");
+    await addToGallery("ann");
+    as("ann");
+    await accounts.deleteAccount();
+    const [picture] = await galleryData.getGallery(40);
+    assert.equal(picture.addedBy, null);
   });
 
   async function befriend(one = "ann", other = "bob") {

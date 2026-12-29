@@ -14,6 +14,7 @@ import {
   MAX_BIO,
   MAX_FAVORITES,
   MAX_NAME,
+  galleryHref,
   pictureValue,
   uploadHref,
   type FavoriteKind,
@@ -50,6 +51,8 @@ export function ProfileForm({
   const picture = pictureValue(profile?.picture ?? { from: "initial" });
   const uploadId =
     profile?.picture.from === "upload" ? profile.picture.id : null;
+  const galleryId =
+    profile?.picture.from === "character" ? profile.picture.galleryId : null;
 
   // Next.js looks for the part that a link points to before this has loaded.
   const favoritesSection = useRef<HTMLElement>(null);
@@ -116,7 +119,8 @@ export function ProfileForm({
         <legend className="font-semibold">Picture</legend>
         <p className="mt-1 text-sm text-muted">
           Use one of the 50 rarest characters in your collection. Open your
-          daily box to get more.
+          daily box to get more. Some have other pictures to use on their own
+          page.
           {uploadId &&
             " If you save another picture, the one you uploaded is deleted."}
         </p>
@@ -135,6 +139,15 @@ export function ProfileForm({
               current={picture}
             >
               <Picture src={uploadHref(uploadId)} />
+            </PictureOption>
+          )}
+          {galleryId && (
+            <PictureOption
+              value={picture}
+              label="The one from a character's page"
+              current={picture}
+            >
+              <Picture src={galleryHref(galleryId)} />
             </PictureOption>
           )}
           {loginImage && (

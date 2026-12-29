@@ -280,7 +280,8 @@ function tradeableCopies(userId: string) {
     .select({ picture: profile.picture })
     .from(profile)
     .where(eq(profile.userId, userId));
-  const isPicture = sql`coalesce((${picture}) = 'character:' || ${copies.characterId}, false)`;
+  // Also when it's one from the character's gallery, with its id at the end.
+  const isPicture = sql`coalesce((${picture}) ~ ('^character:' || ${copies.characterId} || '(:|$)'), false)`;
   return { copies, canTrade: sql`(${copies.isSpare} or not ${isPicture})` };
 }
 

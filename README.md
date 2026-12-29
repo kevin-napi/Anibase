@@ -273,6 +273,18 @@ together up to 50 MB, apart from the 500 MB for posts (see
 `src/lib/picture-data.ts`). Whoever can ban or mute someone can also remove their
 picture.
 
+### Pictures of characters
+
+Staff, and people who can upload a profile picture, can add up to 10 pictures to
+a character on its page. The browser crops them to the shape of a card, and the
+server makes them again at 450 by 700, one by one, like profile pictures. They're
+kept in `character_picture`. One person can add 100 a day, and all of them
+together 150 MB (`src/lib/gallery-data.ts`).
+
+Whoever owns the card can use one as their profile picture, and then can't trade
+their last copy of it. Staff and whoever added a picture can remove it. Profiles
+with it go back to the character's picture from AniList.
+
 ### Two databases
 
 Neon has two branches: `production` for the live site and `development`, with

@@ -138,10 +138,22 @@ test("text can't be too long or hide characters", () => {
 });
 
 test("pictures survive a round trip and default to an initial", () => {
-  for (const value of ["login", "initial", "character:40"]) {
+  for (const value of [
+    "login",
+    "initial",
+    "character:40",
+    "character:40:AAAAAAAAAAAAAAAAAAAAA_",
+  ]) {
     assert.equal(pictureValue(parsePicture(value)), value);
   }
-  for (const bad of ["https://x.test/a.png", "character:0", null]) {
+  for (const bad of [
+    "https://x.test/a.png",
+    "character:0",
+    "character:40:x",
+    "character:40:AAAAAAAAAAAAAAAAAAAAA_A",
+    "character:40:",
+    null,
+  ]) {
     assert.deepEqual(parsePicture(bad), { from: "initial" });
   }
 });

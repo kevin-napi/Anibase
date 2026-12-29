@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import sharp from "sharp";
+import { CARD_SIZE } from "./crop";
 import { MAX_IMAGE_BYTES, readImage } from "./image-file";
 import { makePicture, MAX_PICTURE_BYTES } from "./picture-file";
 
@@ -51,6 +52,15 @@ test("where a photo was taken isn't kept, nor anything after it", async () => {
   const { exif, xmp, iptc, icc } = await sharp(picture!).metadata();
   assert.deepEqual([exif, xmp, iptc, icc], Array(4).fill(undefined));
   assert.doesNotMatch(picture!.toString("latin1"), /SECRET/);
+});
+
+test("cards have a size of their own", async () => {
+  const card = await plain(450, 700).webp().toBuffer();
+  assert.equal(await makePicture(card), null);
+  const made = await makePicture(card, CARD_SIZE);
+  assert.deepEqual(readImage(made!), { type: "image/webp", ...CARD_SIZE });
+  const photo = await plain().webp().toBuffer();
+  assert.equal(await makePicture(photo, CARD_SIZE), null);
 });
 
 test("only the size that the form sends is taken", async () => {

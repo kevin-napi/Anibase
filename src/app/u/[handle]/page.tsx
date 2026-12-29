@@ -47,6 +47,7 @@ import { getBadgeFacts, type ListStats } from "@/lib/passport-data";
 import {
   FAVORITE_KINDS,
   FAVORITE_NAMES,
+  galleryHref,
   parseHandle,
   uploadHref,
   type FavoriteKind,
@@ -145,8 +146,12 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
   const overlap = overlaps?.get(userId);
 
   // Three lists from AniList at most, whatever there is to show.
+  const galleryId =
+    profile.picture.from === "character" ? profile.picture.galleryId : null;
   const pictureId =
-    profile.picture.from === "character" ? profile.picture.id : null;
+    profile.picture.from === "character" && !galleryId
+      ? profile.picture.id
+      : null;
   const uploadId =
     profile.picture.from === "upload" ? profile.picture.id : null;
   const mediaIds = [
@@ -169,7 +174,9 @@ async function ProfileDetails({ params }: Pick<Props, "params">) {
     ? (characters?.get(pictureId)?.image ?? null)
     : uploadId
       ? uploadHref(uploadId)
-      : profile.loginImage;
+      : galleryId
+        ? galleryHref(galleryId)
+        : profile.loginImage;
   const ofKind = (kind: MediaKind) =>
     favorites[kind].flatMap((id) => {
       const item = media?.get(id);

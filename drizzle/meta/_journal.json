@@ -204,6 +204,13 @@
       "when": 1798319371870,
       "tag": "0028_uploaded_pictures",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798510250461,
+      "tag": "0029_character_galleries",
+      "breakpoints": true
     }
   ]
 }

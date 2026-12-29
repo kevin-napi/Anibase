@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  AT_TOP,
   avatarArea,
+  CARD_SIZE,
   CENTERED,
   cropArea,
   MAX_ZOOM,
@@ -25,7 +27,12 @@ test("the frame never shows what's past the edges", () => {
   for (const picture of [WIDE, TALL, { width: 1, height: 1 }]) {
     for (const zoom of [1, 1.05, 2.35, MAX_ZOOM]) {
       for (const [right, down] of [
-        ...[[9, 9], [-9, -9], [9, -9], [0.3, -0.2]],
+        ...[
+          [9, 9],
+          [-9, -9],
+          [9, -9],
+          [0.3, -0.2],
+        ],
       ]) {
         const crop = moveCrop(picture, { ...CENTERED, zoom }, right, down);
         const { x, y, width, height } = cropArea(picture, crop);
@@ -45,6 +52,15 @@ test("dragging moves the picture along, and turns back at once at an edge", () =
   assert.equal(cropArea(WIDE, atEdge).x, 0);
   const back = moveCrop(WIDE, atEdge, -0.1, 0);
   assert.ok(Math.abs(cropArea(WIDE, back).x - 30) < 1e-9);
+});
+
+test("a card has its own shape, and starts at the top", () => {
+  const area = cropArea(TALL, AT_TOP, CARD_SIZE);
+  assert.deepEqual([area.x, area.y, area.width], [0, 0, 300]);
+  assert.ok(Math.abs(area.width / area.height - 225 / 350) < 1e-9);
+  const down = moveCrop(TALL, AT_TOP, 0, -0.5, CARD_SIZE);
+  const moved = cropArea(TALL, down, CARD_SIZE);
+  assert.ok(Math.abs(moved.y - area.height / 2) < 1e-9);
 });
 
 test("the avatar is the middle of the photo", () => {

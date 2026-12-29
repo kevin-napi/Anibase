@@ -85,9 +85,12 @@ export async function saveProfile(
           ? mergeFavorites(favoritesBefore[kind], favorites[kind], saved[kind])
           : favorites[kind],
       );
-      // An upload is only ever chosen by uploading it, so the form can just keep
-      // it. It may also have been replaced or removed since the form was opened.
-      const isKept = !isNewPicture || picture.from === "upload";
+      // Uploads and pictures from a gallery are chosen elsewhere, so the form can
+      // just keep them. They may also have changed since it was opened.
+      const isKept =
+        !isNewPicture ||
+        picture.from === "upload" ||
+        (picture.from === "character" && picture.galleryId !== undefined);
       const row = {
         ...values,
         ...toRow(merged),

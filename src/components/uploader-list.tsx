@@ -49,8 +49,9 @@ export function UploaderList({ uploaders }: { uploaders: Uploader[] }) {
         Who can upload pictures
       </h2>
       <p className="mt-2 max-w-prose">
-        They can use a picture of their own as their profile picture. Owners
-        always can. If you stop someone, the picture they have stays.
+        They can use a picture of their own as their profile picture, and add
+        pictures to characters. Owners always can, and all staff can add to
+        characters. If you stop someone, the pictures they have stay.
       </p>
       <form onSubmit={allow} className="mt-4 flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 basis-52 font-semibold">

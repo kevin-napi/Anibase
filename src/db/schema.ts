@@ -231,7 +231,10 @@ export const profile = pgTable("profile", {
   handle: text("handle").notNull().unique(),
   name: text("name").notNull(),
   bio: text("bio").notNull().default(""),
-  /** "initial", "login", "character:<id>" or "upload:<id>": see lib/profile.ts. */
+  /**
+   * "initial", "login", "character:<id>", "character:<id>:<picture>" for one from
+   * their gallery, or "upload:<id>": see lib/profile.ts.
+   */
   picture: text("picture").notNull().default("initial"),
   /** Anime ids, best first. */
   favorites: integer("favorites").array().notNull().default([]),
@@ -815,6 +818,32 @@ export const uploader = pgTable("uploader", {
   createdAt: timestamptz("created_at").notNull().defaultNow(),
 });
 
+/** More pictures of a character than AniList's: see lib/gallery-data.ts. */
+export const characterPicture = pgTable(
+  "character_picture",
+  {
+    /** Random, as it's part of the address. */
+    id: text("id").primaryKey(),
+    /** On AniList. */
+    characterId: integer("character_id").notNull(),
+    type: text("type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    /** The picture stays without them. */
+    addedBy: text("added_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("character_picture_character_idx").on(
+      table.characterId,
+      table.createdAt,
+    ),
+    index("character_picture_added_by_idx").on(table.addedBy),
+  ],
+);
+
 /** When people uploaded pictures, for the limit on that. Kept for a day or so. */
 export const uploadLog = pgTable(
   "upload_log",
@@ -822,6 +851,8 @@ export const uploadLog = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /** For a character's gallery, which has a limit of its own. */
+    isGallery: boolean("is_gallery").notNull().default(false),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (table) => [index("upload_log_user_idx").on(table.userId, table.createdAt)],
