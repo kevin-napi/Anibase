@@ -21,7 +21,7 @@ export async function UpNext({ items }: Props) {
     <div className="first:pt-10 sm:first:pt-13">
       <HomeSection title="Up next" href="/list?status=watching" more="My list">
         <SteadyList
-          order={shown.map(({ id }) => id).join()}
+          order={shown.map(({ id, episode }) => `${id}:${episode}`).join()}
           className="grid gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3"
         >
           {shown.map((item) => (

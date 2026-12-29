@@ -460,11 +460,17 @@ export async function getWatching(
           and(
             eq(listEntry.status, "completed"),
             sql`${listEntry.updatedAt} > now() - interval '1 hour'`,
+            // Rating an old one changes it too. Days differ between places.
+            sql`${listEntry.finishedOn} >= current_date - 1`,
           ),
         ),
       ),
     )
-    .orderBy(desc(listEntry.updatedAt), listEntry.mediaId)
+    .orderBy(
+      sql`${listEntry.status} = 'watching' desc`,
+      desc(listEntry.updatedAt),
+      listEntry.mediaId,
+    )
     .limit(limit);
 }
 

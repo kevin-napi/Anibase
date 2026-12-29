@@ -1868,6 +1868,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.ok(
       "retryIn" in (await imports.importMalBatch("anime", [mal], false)),
     );
+    await assert.rejects(anilist.getUpNextMedia([1]), { status: 429 });
     // Pages still ask.
     await anilist.getTheme("anime", "Elf", 60, 1).catch(() => {});
     assert.equal(calls, 5);
@@ -2281,7 +2282,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       ('ann', 1, 'anime', 'watching', 2, now() - interval '1 day'),
       ('ann', 2, 'anime', 'watching', 0, now()),
       ('ann', 3, 'anime', 'planning', 0, now()),
-      ('ann', 4, 'anime', 'completed', 12, now() - interval '2 hours'),
+      ('ann', 4, 'anime', 'completed', 12, now()),
       ('ann', 5, 'manga', 'watching', 1, now()),
       ('bob', 6, 'anime', 'watching', 1, now())`);
     const shown = async () =>
@@ -2297,7 +2298,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     assert.equal(first.lastAired?.episode, 12);
     // Finishing one asks AniList for the same, which is kept.
     await query(
-      "update list_entry set status = 'completed', updated_at = now() where anime_id = 2",
+      "update list_entry set status = 'completed', updated_at = now(), finished_on = current_date where anime_id = 2",
     );
     assert.deepEqual(await shown(), [[1, 3]]);
     assert.deepEqual(asked, [1, 2]);

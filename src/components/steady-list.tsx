@@ -6,13 +6,13 @@ import { useEffect, useRef, type ComponentProps } from "react";
 const SETTLE_MS = 500;
 
 type Props = ComponentProps<"ul"> & {
-  /** Changes whenever an item moves. */
+  /** Changes whenever an item moves or shows something else. */
   order: string;
 };
 
 /**
- * A list whose items move when they're used. Right after that it ignores clicks,
- * so that a double tap doesn't also hit what moved into the same place.
+ * A list whose items change when they're used. Right after that it ignores clicks,
+ * so that a double tap doesn't also hit what is in the same place now.
  */
 export function SteadyList({ order, ...props }: Props) {
   const last = useRef(order);
