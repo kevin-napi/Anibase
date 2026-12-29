@@ -156,7 +156,7 @@ export function TheirTable({ kind, items, showStatus, isCompared }: Props) {
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className="relative h-13 w-9 shrink-0 overflow-hidden rounded-sm bg-panel"
+                    className="relative h-18 w-12 shrink-0 overflow-hidden rounded-sm bg-panel"
                     style={{
                       backgroundColor: media.coverImage.color ?? undefined,
                     }}
@@ -166,7 +166,7 @@ export function TheirTable({ kind, items, showStatus, isCompared }: Props) {
                         src={media.coverImage.extraLarge}
                         alt=""
                         fill
-                        sizes="36px"
+                        sizes="48px"
                         className="object-cover"
                       />
                     )}

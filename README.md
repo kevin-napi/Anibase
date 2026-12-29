@@ -63,7 +63,6 @@ Ideas for later, in no order:
   profiles, similarity, and the daily box
 - A private contact address on the privacy page (`src/app/privacy/page.tsx`),
   which only points to the public feedback board for now
-- Slightly larger covers in the table view of people's lists
 - Posts from X shown on the site
 - Shasho on the site too, as a bot that sends new users a welcome message
 
