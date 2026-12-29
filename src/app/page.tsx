@@ -8,6 +8,8 @@ import { Masthead } from "@/components/masthead";
 import { ScoreLine } from "@/components/score-line";
 import { SeasonPicker } from "@/components/season-picker";
 import { SeasonTickets } from "@/components/season-tickets";
+import { UndoTear } from "@/components/undo-tear";
+import { UpNext } from "@/components/up-next";
 import { Welcome } from "@/components/welcome";
 import { CutImage, TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import Link from "@/components/quiet-link";
@@ -25,6 +27,7 @@ import { monthOf } from "@/lib/spotlight";
 import { getSpotlight } from "@/lib/spotlight-data";
 import { smallCover } from "@/lib/image-sizes";
 import type { AnimeSummary } from "@/lib/types";
+import { loadUpNext } from "@/lib/up-next-data";
 import { loadWelcome } from "@/lib/welcome-data";
 
 export default function HomePage() {
@@ -41,8 +44,9 @@ async function Home() {
 
   const now = new Date();
   const welcome = loadWelcome(now);
+  const next = loadUpNext(now);
   const current = currentSeason(now);
-  const next = nextSeason(current);
+  const coming = nextSeason(current);
   let data: HomeData;
   try {
     data = await getHomeData(current);
@@ -54,11 +58,14 @@ async function Home() {
   const [featured, ...others] = data.trending;
 
   return (
-    <>
+    <UndoTear>
       <Masthead spotlight={spotlight} />
       <div className="relative mx-auto -mt-14 max-w-7xl space-y-16 px-4 sm:-mt-20 sm:px-6">
         <Suspense>
           <Welcome welcomed={welcome} />
+        </Suspense>
+        <Suspense>
+          <UpNext items={next} />
         </Suspense>
         {featured && (
           <section
@@ -87,11 +94,11 @@ async function Home() {
             <NothingListed />
           )}
         </HomeSection>
-        <HomeSection title="Coming next season" href={searchHref(next)}>
-          <SeasonTickets anime={data.upcoming} season={next} />
+        <HomeSection title="Coming next season" href={searchHref(coming)}>
+          <SeasonTickets anime={data.upcoming} season={coming} />
         </HomeSection>
       </div>
-    </>
+    </UndoTear>
   );
 }
 

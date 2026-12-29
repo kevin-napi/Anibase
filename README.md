@@ -207,6 +207,13 @@ nothing, so cheating gains nothing.
   count. The rest follows what's there now, such as friends and reviews, without
   what moderators removed.
 
+### Up next
+
+The home page starts with the next episodes of what the visitor is watching
+(`src/lib/up-next.ts`), six at most and three on phones. A show that's still airing
+only counts the episodes that are out, so it stays away until there's a new one.
+The strip is left out when it takes longer than two seconds to load.
+
 ### Year recap
 
 `/list/recap` shows what someone finished in a year: hours, favorites, genres,

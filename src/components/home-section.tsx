@@ -5,11 +5,17 @@ type Props = {
   title: string;
   /** Where to see more of the same. */
   href: string;
+  more?: string;
   children: ReactNode;
 };
 
 /** A part of the home page. */
-export function HomeSection({ title, href, children }: Props) {
+export function HomeSection({
+  title,
+  href,
+  more = "See all",
+  children,
+}: Props) {
   return (
     <section>
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-6">
@@ -18,7 +24,7 @@ export function HomeSection({ title, href, children }: Props) {
           href={href}
           className="font-semibold underline hover:text-accent-ink"
         >
-          See all
+          {more}
         </Link>
       </div>
       {children}

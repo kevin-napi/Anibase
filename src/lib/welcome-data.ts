@@ -1,9 +1,9 @@
 import { and, eq, gt, isNotNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
-import { unstable_rethrow } from "next/navigation";
 import { getDb } from "@/db";
 import { lootBox, profile, user } from "@/db/schema";
 import { getCurrentUser } from "./auth";
+import { inTime } from "./in-time";
 import { NEW_DAYS, WELCOME_COOKIE, type Stops } from "./welcome";
 
 export type Welcomed = {
@@ -43,28 +43,11 @@ export async function getWelcome(
   return { name: chosenName ?? name, stops };
 }
 
-/** The card would move a page that people are already reading after this. */
-const PATIENCE = 1_000;
-
 /** Who to welcome, if anyone. Never fails, and never takes long. */
-export async function loadWelcome(now: Date): Promise<Welcomed | null> {
-  let timer: NodeJS.Timeout | undefined;
-  const tooLate = new Promise<null>((resolve) => {
-    timer = setTimeout(resolve, PATIENCE, null);
-  });
-  const load = async () => {
+export const loadWelcome = (now: Date): Promise<Welcomed | null> =>
+  inTime(async () => {
     const user = await getCurrentUser();
     if (!user) return null;
     if ((await cookies()).get(WELCOME_COOKIE)?.value === user.id) return null;
     return getWelcome(user.id, now);
-  };
-  try {
-    return await Promise.race([load(), tooLate]);
-  } catch (error) {
-    unstable_rethrow(error); // Next.js signals prerendering with errors.
-    console.error("Could not load the welcome", error);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+  }, 1_000);

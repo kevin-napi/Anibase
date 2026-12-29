@@ -2255,6 +2255,62 @@ describe("server actions", NEEDS_DATABASE, () => {
     ]);
   });
 
+  test("up next is what the visitor themselves is watching", async () => {
+    wait();
+    const { loadUpNext } = await import("./up-next-data");
+    let asked: number[] = [];
+    const answer = async (_: string, init: RequestInit) => {
+      asked = JSON.parse(String(init.body)).variables.ids;
+      const media = asked.map((id) => ({
+        ...{ id, type: "ANIME", status: "FINISHED", episodes: 12 },
+        title: { romaji: `Show ${id}`, english: null },
+        coverImage: { extraLarge: null, color: null },
+        nextAiringEpisode: null,
+      }));
+      return Response.json({ data: { Page: { media } } });
+    };
+    mock.method(globalThis, "fetch", answer);
+    await query(`insert into list_entry
+      (user_id, anime_id, kind, status, progress, updated_at) values
+      ('ann', 1, 'anime', 'watching', 2, now() - interval '1 day'),
+      ('ann', 2, 'anime', 'watching', 0, now()),
+      ('ann', 3, 'anime', 'planning', 0, now()),
+      ('ann', 4, 'anime', 'completed', 12, now()),
+      ('ann', 5, 'manga', 'watching', 1, now()),
+      ('bob', 6, 'anime', 'watching', 1, now())`);
+    const shown = async () =>
+      (await loadUpNext(new Date())).map(({ id, episode }) => [id, episode]);
+    as("ann");
+    assert.deepEqual(await shown(), [
+      [2, 1],
+      [1, 3],
+    ]);
+    assert.deepEqual(asked, [1, 2]);
+    as("bob");
+    assert.deepEqual(await shown(), [[6, 2]]);
+    asked = [];
+    as("mod");
+    assert.deepEqual(await shown(), []);
+    as(null);
+    assert.deepEqual(await shown(), []);
+    assert.deepEqual(asked, []);
+
+    // The home page goes on without it when AniList fails or is slow.
+    as("ann");
+    mock.method(console, "error", () => {});
+    mock.method(globalThis, "fetch", async () => {
+      throw new Error("down");
+    });
+    assert.deepEqual(await shown(), []);
+    mock.method(globalThis, "fetch", async () => {
+      await setTimeout(3_000);
+      throw new Error("slow");
+    });
+    const start = performance.now();
+    assert.deepEqual(await shown(), []);
+    assert.ok(performance.now() - start < 2_800);
+  });
+
   test("only its owner says when something was finished, with a real date", async () => {
     await query(
       `insert into list_entry (user_id, anime_id, status) values
