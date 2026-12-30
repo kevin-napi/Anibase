@@ -41,7 +41,10 @@ export default function ListPage({ searchParams }: PageProps<"/list">) {
     <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h1 className="font-display text-4xl font-extrabold">My list</h1>
-        <p className="flex gap-5">
+        <p className="flex flex-wrap gap-x-5">
+          <Link href="/list/stats" className="underline hover:text-accent-ink">
+            Stats
+          </Link>
           <Link href="/list/recap" className="underline hover:text-accent-ink">
             Year recap
           </Link>

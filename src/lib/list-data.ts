@@ -6,6 +6,7 @@ import {
   count,
   desc,
   eq,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -17,6 +18,7 @@ import { listEntry } from "@/db/schema";
 import { finishDay } from "./finish-day";
 import type { ListEntry, ListStatus } from "./list";
 import type { ListSort, ListView } from "./list-view";
+import type { StatsRow } from "./stats";
 import type { MediaKind } from "./types";
 
 // Callers must pass the id of the signed-in user, never one from the browser. The
@@ -191,6 +193,28 @@ export async function getFinishYears(
     years: rows.flatMap((row) => row.year ?? []),
     undated: rows.find((row) => row.year === null)?.count ?? 0,
   };
+}
+
+/** Everything someone started, finished or scored. */
+export async function getStarted(
+  userId: string,
+  kind: MediaKind,
+): Promise<StatsRow[]> {
+  return requireDb()
+    .select({ mediaId: listEntry.mediaId, ...ENTRY_FIELDS })
+    .from(listEntry)
+    .where(
+      and(
+        eq(listEntry.userId, userId),
+        eq(listEntry.kind, kind),
+        or(
+          gt(listEntry.progress, 0),
+          isNotNull(listEntry.score),
+          eq(listEntry.status, "completed"),
+        ),
+      ),
+    )
+    .orderBy(listEntry.mediaId);
 }
 
 /** Completed anime without a date or with one in that year, and those dates. */

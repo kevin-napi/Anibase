@@ -14,6 +14,7 @@ import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { titleRanker } from "./options";
 import type { RecapMedia } from "./recap";
+import type { StatsMedia } from "./stats";
 import { NEW_FOR, type UpNextMedia } from "./up-next";
 import { PAGE_SIZE, type SearchFilters } from "./search";
 import { toSpotlights, type Spotlight, type SpotlightShow } from "./spotlight";
@@ -453,6 +454,61 @@ async function cachedRecapMedia(ids: number[]): Promise<RecapMedia[]> {
       }
     }`,
     { ids, perPage: MAX_IDS },
+    "some",
+  );
+  if (!data) throw new Error("AniList returned no media");
+  return data.Page.media;
+}
+
+/**
+ * What stats need of the given anime or manga, however many there are, keyed by
+ * id. A long list can take more than one minute's requests. What came back is
+ * kept, so trying again gets further.
+ */
+export async function getStatsMedia(
+  kind: MediaKind,
+  ids: number[],
+): Promise<Map<number, StatsMedia>> {
+  const sorted = ids.toSorted((a, b) => a - b);
+  // Waits for all of them, as those still on their way might not be kept.
+  const parts = await Promise.allSettled(
+    Array.from({ length: Math.ceil(ids.length / MAX_IDS) }, (_, i) =>
+      cachedStatsMedia(kind, sorted.slice(i * MAX_IDS, (i + 1) * MAX_IDS)),
+    ),
+  );
+  return new Map(
+    parts.flatMap((part) => {
+      if (part.status === "rejected") throw part.reason;
+      return part.value.map((item) => [item.id, item] as const);
+    }),
+  );
+}
+
+async function cachedStatsMedia(
+  kind: MediaKind,
+  ids: number[],
+): Promise<StatsMedia[]> {
+  "use cache: remote";
+  cacheLife("days");
+
+  const data = await query<{ Page: { media: StatsMedia[] } }>(
+    `query ($ids: [Int], $type: MediaType, $perPage: Int) {
+      Page(perPage: $perPage) {
+        media(id_in: $ids, type: $type, isAdult: false) {
+          id
+          title { romaji english }
+          coverImage { extraLarge color }
+          status
+          duration
+          averageScore
+          seasonYear
+          startDate { year }
+          genres
+          studios(isMain: true) { nodes { id name } }
+        }
+      }
+    }`,
+    { ids, type: kind.toUpperCase(), perPage: MAX_IDS },
     "some",
   );
   if (!data) throw new Error("AniList returned no media");

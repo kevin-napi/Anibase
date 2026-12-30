@@ -3,10 +3,11 @@ import Form from "next/form";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { EmptyStation } from "@/components/shasho";
 import { SavePicture } from "@/components/save-picture";
 import { SubmitSelect } from "@/components/submit-select";
+import { Bars, Panel, SmallTicket } from "@/components/stat-panels";
 import { TICKET, TicketBody, TicketStub } from "@/components/ticket";
 import { getCurrentUser } from "@/lib/auth";
 import { displayTitle } from "@/lib/format";
@@ -218,25 +219,14 @@ function Tickets({ recap, streak }: { recap: Recap; streak: number }) {
       <div className="mt-10 grid gap-5 md:grid-cols-2">
         {genres.length > 0 && (
           <Panel title="Most visited genres">
-            <dl className="mt-4 space-y-2.5">
-              {genres.map(({ name, count }) => (
-                <div
-                  key={name}
-                  className="grid grid-cols-[7.5rem_1fr] items-center gap-3"
-                >
-                  <dt>{name}</dt>
-                  <dd className="flex items-center gap-2 font-bold">
-                    <span className="h-4.5 flex-1">
-                      <span
-                        className="block h-full rounded-sm bg-accent"
-                        style={{ width: `${(count / genres[0].count) * 100}%` }}
-                      />
-                    </span>
-                    <span className="w-9">{amount(count)}</span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <Bars
+              max={genres[0].count}
+              bars={genres.map(({ name, count }) => ({
+                name,
+                size: count,
+                value: amount(count),
+              }))}
+            />
           </Panel>
         )}
         <Panel title="Finished each month">
@@ -256,7 +246,7 @@ function Tickets({ recap, streak }: { recap: Recap; streak: number }) {
                 {studio.name}
               </Link>
             }
-            count={studio.count}
+            count={amount(studio.count)}
             unit="anime"
           />
         )}
@@ -264,7 +254,7 @@ function Tickets({ recap, streak }: { recap: Recap; streak: number }) {
           <SmallTicket
             label="Your average score"
             main={average.toFixed(1)}
-            count={recap.rated}
+            count={amount(recap.rated)}
             unit="scored"
           />
         )}
@@ -272,21 +262,12 @@ function Tickets({ recap, streak }: { recap: Recap; streak: number }) {
           <SmallTicket
             label="Longest box streak"
             main="Daily box"
-            count={streak}
+            count={amount(streak)}
             unit={streak === 1 ? "box" : "boxes"}
           />
         )}
       </div>
     </>
-  );
-}
-
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="paper-shadow rounded-lg bg-panel p-6">
-      <h2 className="font-display text-xl font-extrabold">{title}</h2>
-      {children}
-    </section>
   );
 }
 
@@ -319,34 +300,5 @@ function Months({ recap: { months, best } }: { recap: Recap }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-function SmallTicket({
-  label,
-  main,
-  count,
-  unit,
-}: {
-  label: string;
-  main: ReactNode;
-  count: number;
-  unit: string;
-}) {
-  return (
-    <div className="ticket-wide group relative flex">
-      <div className="ticket-body min-w-0 flex-1 rounded-l-lg bg-panel px-5 py-4">
-        <p className="text-muted">{label}</p>
-        <p className="mt-1 font-display text-2xl leading-tight font-extrabold wrap-anywhere">
-          {main}
-        </p>
-      </div>
-      <p className="ticket-stub flex w-22 shrink-0 flex-col items-center justify-center rounded-r-lg border-l-2 border-dashed border-ink/35 bg-accent text-sm font-semibold text-ink">
-        <span className="font-display text-3xl leading-none font-extrabold">
-          {amount(count)}
-        </span>{" "}
-        {unit}
-      </p>
-    </div>
   );
 }

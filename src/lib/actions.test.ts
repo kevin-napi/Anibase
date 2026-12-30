@@ -1869,6 +1869,7 @@ describe("server actions", NEEDS_DATABASE, () => {
       "retryIn" in (await imports.importMalBatch("anime", [mal], false)),
     );
     await assert.rejects(anilist.getUpNextMedia([1]), { status: 429 });
+    await assert.rejects(anilist.getStatsMedia("anime", [1]), { status: 429 });
     // Pages still ask.
     await anilist.getTheme("anime", "Elf", 60, 1).catch(() => {});
     assert.equal(calls, 5);
@@ -2326,6 +2327,71 @@ describe("server actions", NEEDS_DATABASE, () => {
     const start = performance.now();
     assert.deepEqual(await shown(), []);
     assert.ok(performance.now() - start < 1_500);
+  });
+
+  test("stats are about the visitor's own list", async () => {
+    wait();
+    const { loadStats } = await import("./stats-data");
+    const { getStarted } = await import("./list-data");
+    let asked: { ids: number[]; type: string }[] = [];
+    let failing = 0;
+    const answer = async (_: string, init: RequestInit) => {
+      const { ids, type } = JSON.parse(String(init.body)).variables;
+      asked.push({ ids, type });
+      if (ids.includes(failing)) throw new Error("down");
+      const media = ids.map((id: number) => ({
+        id,
+        title: { romaji: `Show ${id}`, english: null },
+        coverImage: { extraLarge: null, color: null },
+        ...{ status: "FINISHED", duration: 24, averageScore: 70 },
+        ...{ seasonYear: 2020, startDate: { year: 2020 } },
+        ...{ genres: ["Drama"], studios: { nodes: [] } },
+      }));
+      return Response.json({ data: { Page: { media } } });
+    };
+    mock.method(globalThis, "fetch", answer);
+    await query(`insert into list_entry
+      (user_id, anime_id, kind, status, progress, score) values
+      ('ann', 1, 'anime', 'watching', 2, null),
+      ('ann', 2, 'anime', 'completed', 0, null),
+      ('ann', 3, 'anime', 'planning', 0, null),
+      ('ann', 4, 'anime', 'planning', 0, 8),
+      ('ann', 5, 'manga', 'dropped', 7, 3),
+      ('bob', 6, 'anime', 'completed', 12, 9)`);
+    const ids = async (id: string, kind: "anime" | "manga") =>
+      (await getStarted(id, kind)).map(({ mediaId }) => mediaId);
+    assert.deepEqual(await ids("ann", "anime"), [1, 2, 4]);
+    assert.deepEqual(await ids("ann", "manga"), [5]);
+    const { isEmpty, stats } = await loadStats("ann", "anime");
+    assert.equal(isEmpty, false);
+    assert.equal(stats?.minutes, 48);
+    assert.equal(stats?.average, 8);
+    assert.equal((await loadStats("ann", "manga")).stats?.progress, 7);
+    assert.deepEqual(asked, [
+      { ids: [1, 2, 4], type: "ANIME" },
+      { ids: [5], type: "MANGA" },
+    ]);
+    // Nothing to ask about.
+    asked = [];
+    assert.equal((await loadStats("mod", "anime")).isEmpty, true);
+    assert.equal((await loadStats("bob", "manga")).isEmpty, true);
+    assert.deepEqual(asked, []);
+
+    // A long list goes in parts, and shows once it has all of them.
+    await query(`insert into list_entry
+      (user_id, anime_id, kind, status, progress)
+      select 'bob', n, 'anime', 'completed', 1 from generate_series(101, 219) n`);
+    mock.method(console, "error", () => {});
+    failing = 219;
+    assert.equal((await loadStats("bob", "anime")).stats, null);
+    assert.equal(asked.length, 3);
+    failing = 0;
+    asked = [];
+    assert.equal((await loadStats("bob", "anime")).stats?.started, 120);
+    assert.deepEqual(
+      asked.map((part) => part.ids.length),
+      [50, 50, 20],
+    );
   });
 
   test("a ticket only counts the episode it shows", async () => {

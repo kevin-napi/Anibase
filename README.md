@@ -231,6 +231,15 @@ for older entries, so those stay out until their owner picks a month at
 `/list/recap/dates` or a day on its own page. Until the
 end of January, the recap opens on the year before. A month is saved as its first day.
 
+### Stats
+
+`/list/stats` shows what someone's whole list says, for anime and manga: time or
+chapters, scores, years, genres, studios, and where they differ from everyone on
+AniList (`src/lib/stats.ts`). It's only for the person themselves. It counts what
+they started, without rewatches, as lists don't have those. Averages of a genre or
+studio need five scores. Very long lists can need more than one try, as AniList is
+asked about 50 titles at a time.
+
 ### Testing boxes
 
 Under `npm run dev`, the daily box page also has free test boxes and a check of
