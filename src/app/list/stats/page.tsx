@@ -130,8 +130,7 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
         <p className="mt-3 text-sm text-muted">
           The {isAnime ? "time is" : "chapters are"} without{" "}
           {amount(stats.unmeasured)} {kind}, as we don&apos;t know{" "}
-          {isAnime ? "the length or episodes" : "how many you read"} of{" "}
-          {stats.unmeasured === 1 ? "it" : "them"}.
+          {isAnime && "how long or "}how much you {done}.
         </p>
       )}
 
@@ -206,7 +205,7 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
             <Missing>
               {stats.started === 0
                 ? "Nothing started yet."
-                : "We don't know how long these are yet."}
+                : "Nothing to compare yet."}
             </Missing>
           ) : (
             <ol className="mt-4 space-y-3">

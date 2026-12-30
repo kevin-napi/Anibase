@@ -126,7 +126,7 @@ test("a favorite takes five scores", () => {
   });
   const media = [
     ...[1, 2, 3, 4].map((id) => show(id, of("Horror", 1))),
-    ...[11, 12, 13, 14, 15].map((id) => show(id, of("Drama", 2))),
+    ...[11, 12, 13, 14, 15].map((id) => show(id, of("Action", 2))),
     ...[21, 22, 23, 24, 25, 26].map((id) => show(id, of("Comedy", 3))),
   ];
   const score = (id: number) => (id < 10 ? 10 : id < 20 ? 9 : 5);
@@ -135,11 +135,17 @@ test("a favorite takes five scores", () => {
     media,
   );
   const names = (groups: { name: string }[]) => groups.map(({ name }) => name);
-  assert.deepEqual(names(result.mostGenres), ["Comedy", "Drama", "Horror"]);
-  assert.deepEqual(names(result.bestGenres), ["Drama", "Comedy"]);
+  assert.deepEqual(names(result.mostGenres), ["Comedy", "Action", "Horror"]);
+  assert.deepEqual(names(result.bestGenres), ["Action", "Comedy"]);
   assert.equal(result.bestGenres[0].average, 9);
   assert.deepEqual([result.mostStudio?.id, result.mostStudio?.count], [3, 6]);
   assert.deepEqual([result.bestStudio?.id, result.bestStudio?.average], [2, 9]);
+  // Of two with the same average, the one with more scores goes first.
+  const tied = stats(
+    media.slice(4).map(({ id }) => row(id, 1, 7)),
+    media,
+  );
+  assert.deepEqual(names(tied.bestGenres), ["Comedy", "Action"]);
   // Scoring what you haven't started counts for the average alone.
   const planned = stats(
     [11, 12, 13, 14, 15].map((id) => row(id, 0, 9, "planning")),
@@ -147,7 +153,7 @@ test("a favorite takes five scores", () => {
   );
   assert.deepEqual(planned.mostGenres, []);
   assert.equal(planned.mostStudio, null);
-  assert.deepEqual(names(planned.bestGenres), ["Drama"]);
+  assert.deepEqual(names(planned.bestGenres), ["Action"]);
 });
 
 test("the lists are short, and ties go in a steady order", () => {

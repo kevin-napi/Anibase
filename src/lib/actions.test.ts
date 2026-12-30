@@ -2373,6 +2373,13 @@ describe("server actions", NEEDS_DATABASE, () => {
       { ids: [1, 2, 4], type: "ANIME" },
       { ids: [5], type: "MANGA" },
     ]);
+    // Without scores, or with nothing but those, there's still something to show.
+    await query("update list_entry set score = null where user_id = 'ann'");
+    assert.equal((await loadStats("ann", "anime")).isEmpty, false);
+    await query(
+      "update list_entry set status = 'planning', progress = 0, score = 8 where user_id = 'ann'",
+    );
+    assert.equal((await loadStats("ann", "anime")).isEmpty, false);
     // Something that isn't out yet doesn't count.
     released = false;
     assert.equal((await loadStats("ann", "manga")).isEmpty, true);
