@@ -17,8 +17,10 @@ export async function loadStats(
       rows.map((row) => row.mediaId),
     ),
   );
+  const stats = media && makeStats(kind, rows, media);
   return {
-    isEmpty: rows.length === 0,
-    stats: media && makeStats(kind, rows, media),
+    // What isn't out yet doesn't count, so there can be rows without numbers.
+    isEmpty: stats !== null && stats.started === 0 && stats.average === null,
+    stats,
   };
 }

@@ -43,7 +43,7 @@ export type Stats = {
   progress: number;
   started: number;
   minutes: number;
-  /** Anime whose length isn't known, so not in the minutes. */
+  /** Started titles that aren't in the minutes, or chapters for manga. */
   unmeasured: number;
   /** Null when nothing is scored. */
   average: number | null;
@@ -57,7 +57,7 @@ export type Stats = {
   bestStudio: Studio | null;
   /** What took the most minutes, or chapters. */
   longest: { media: StatsMedia; amount: number }[];
-  /** Scored furthest above and below everyone else, whose score is out of 10. */
+  /** Scored furthest above and below everyone else, whose score is out of 100. */
   above: Opinion[];
   below: Opinion[];
 };
@@ -149,8 +149,8 @@ export function makeStats(
       if (row.status === "completed") finished++;
       const spent = (item?.duration ?? 0) * row.progress;
       minutes += spent;
-      if (spent === 0) unmeasured++;
       const amount = kind === "anime" ? spent : row.progress;
+      if (amount === 0) unmeasured++;
       if (item && amount > 0) longest.push({ media: item, amount });
       const year = item?.seasonYear ?? item?.startDate.year;
       if (year) years.push(year);
@@ -163,14 +163,12 @@ export function makeStats(
       add(studios, studio.id, studio, isStarted, score);
     }
     if (score !== null && item.averageScore) {
-      opinions.push({ media: item, score, everyone: item.averageScore / 10 });
+      opinions.push({ media: item, score, everyone: item.averageScore });
     }
   }
 
   const scored = sum(scores);
-  /** In tenths, as fractions like 9 - 8.3 come out slightly off. */
-  const gap = ({ score, everyone }: Opinion) =>
-    Math.round((score - everyone) * 10);
+  const gap = ({ score, everyone }: Opinion) => score * 10 - everyone;
   const furthest = (sign: 1 | -1) =>
     opinions
       .filter((opinion) => gap(opinion) * sign > 0)
@@ -229,8 +227,8 @@ export function longTime(minutes: number): { value: number; unit: string } {
   return { value, unit: plural(value, unit) };
 }
 
-/** "192 h", or "24 min" when it's under an hour. */
+/** "192 h", or "100 min" when it's under two hours. */
 export const shortTime = (minutes: number): string =>
-  minutes < 60
+  minutes < 2 * 60
     ? `${minutes} min`
     : `${Math.round(minutes / 60).toLocaleString("en-US")} h`;

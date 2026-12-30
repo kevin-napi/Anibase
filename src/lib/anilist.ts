@@ -13,6 +13,7 @@ import { displayTitle, nextSeason, type SeasonOfYear } from "./format";
 import { bestMatch, type LookedUp } from "./look-up";
 import { LAST_RANK, type Candidate } from "./loot";
 import { titleRanker } from "./options";
+import { loadAll, toParts } from "./parts";
 import type { RecapMedia } from "./recap";
 import type { StatsMedia } from "./stats";
 import { NEW_FOR, type UpNextMedia } from "./up-next";
@@ -460,6 +461,8 @@ async function cachedRecapMedia(ids: number[]): Promise<RecapMedia[]> {
   return data.Page.media;
 }
 
+const PARTS_AT_ONCE = 8;
+
 /**
  * What stats need of the given anime or manga, however many there are, keyed by
  * id. A long list can take more than one minute's requests. What came back is
@@ -469,19 +472,12 @@ export async function getStatsMedia(
   kind: MediaKind,
   ids: number[],
 ): Promise<Map<number, StatsMedia>> {
-  const sorted = ids.toSorted((a, b) => a - b);
-  // Waits for all of them, as those still on their way might not be kept.
-  const parts = await Promise.allSettled(
-    Array.from({ length: Math.ceil(ids.length / MAX_IDS) }, (_, i) =>
-      cachedStatsMedia(kind, sorted.slice(i * MAX_IDS, (i + 1) * MAX_IDS)),
-    ),
+  const parts = await loadAll(
+    toParts(ids, MAX_IDS),
+    (part) => cachedStatsMedia(kind, part),
+    PARTS_AT_ONCE,
   );
-  return new Map(
-    parts.flatMap((part) => {
-      if (part.status === "rejected") throw part.reason;
-      return part.value.map((item) => [item.id, item] as const);
-    }),
-  );
+  return new Map(parts.flat().map((item) => [item.id, item]));
 }
 
 async function cachedStatsMedia(

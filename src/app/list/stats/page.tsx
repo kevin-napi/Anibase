@@ -8,7 +8,8 @@ import { EmptyStation } from "@/components/shasho";
 import { Bars, Panel, SmallTicket } from "@/components/stat-panels";
 import { getCurrentUser } from "@/lib/auth";
 import { browseHref } from "@/lib/browse";
-import { displayTitle } from "@/lib/format";
+import { displayTitle, outOfTen } from "@/lib/format";
+import { UNITS } from "@/lib/list";
 import { parseListView } from "@/lib/list-view";
 import { amount } from "@/lib/recap";
 import {
@@ -103,9 +104,7 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
   const measure = isAnime
     ? shortTime
     : (chapters: number) => `${amount(chapters)} ch.`;
-  const [part, started] = isAnime
-    ? ["episode", "watched"]
-    : ["chapter", "read"];
+  const { unit, done } = UNITS[kind];
   return (
     <>
       <dl className="mt-7 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -118,7 +117,7 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
           <BigNumber label="manga started" value={amount(stats.started)} />
         )}
         <BigNumber
-          label={stats.progress === 1 ? part : `${part}s`}
+          label={stats.progress === 1 ? unit : `${unit}s`}
           value={amount(stats.progress)}
         />
         <BigNumber label={`${kind} finished`} value={amount(stats.finished)} />
@@ -127,10 +126,12 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
           value={stats.average === null ? "-" : stats.average.toFixed(1)}
         />
       </dl>
-      {isAnime && stats.unmeasured > 0 && (
+      {stats.unmeasured > 0 && (
         <p className="mt-3 text-sm text-muted">
-          The time is without {amount(stats.unmeasured)} anime, as we don&apos;t
-          know how long {stats.unmeasured === 1 ? "it is" : "they are"}.
+          The {isAnime ? "time is" : "chapters are"} without{" "}
+          {amount(stats.unmeasured)} {kind}, as we don&apos;t know{" "}
+          {isAnime ? "the length or episodes" : "how many you read"} of{" "}
+          {stats.unmeasured === 1 ? "it" : "them"}.
         </p>
       )}
 
@@ -138,7 +139,7 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
         <div className="mt-5">
           <Panel title="Your line through the years">
             <p className="mt-1 text-sm text-muted">
-              How many {kind} you {started} from each year.
+              How many {kind} you {done} from each year.
             </p>
             <Line years={stats.years} />
           </Panel>
@@ -155,17 +156,26 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
         </Panel>
         <Panel title={`What you ${isAnime ? "watch" : "read"} most`}>
           {mostGenres.length === 0 ? (
-            <Missing>We don&apos;t know the genres of these yet.</Missing>
+            <Missing>
+              {stats.started === 0
+                ? "Nothing started yet."
+                : "We don't know the genres of these yet."}
+            </Missing>
           ) : (
-            <Bars
-              max={mostGenres[0].count}
-              bars={mostGenres.map(({ name, count }) => ({
-                name,
-                size: count,
-                value: amount(count),
-                isBest: count === mostCount,
-              }))}
-            />
+            <>
+              <p className="mt-1 text-sm text-muted">
+                How many {kind} of each genre.
+              </p>
+              <Bars
+                max={mostGenres[0].count}
+                bars={mostGenres.map(({ name, count }) => ({
+                  name,
+                  size: count,
+                  value: amount(count),
+                  isBest: count === mostCount,
+                }))}
+              />
+            </>
           )}
         </Panel>
         <Panel title="What you like most">
@@ -193,7 +203,11 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
         </Panel>
         <Panel title={isAnime ? "Longest rides" : "Longest reads"}>
           {longest.length === 0 ? (
-            <Missing>We don&apos;t know how long these are yet.</Missing>
+            <Missing>
+              {stats.started === 0
+                ? "Nothing started yet."
+                : "We don't know how long these are yet."}
+            </Missing>
           ) : (
             <ol className="mt-4 space-y-3">
               {longest.map(({ media, amount: size }) => (
@@ -340,14 +354,14 @@ function Opinions({
   kind: MediaKind;
   opinions: Opinion[];
 }) {
-  if (opinions.length === 0) return <Missing>Nothing you scored yet.</Missing>;
+  if (opinions.length === 0) return <Missing>Nothing so far.</Missing>;
   return (
     <ul className="mt-4 space-y-3">
       {opinions.map(({ media, score, everyone }) => (
         <Item key={media.id} kind={kind} media={media}>
           <span className="text-sm text-muted">
             You <b className="text-base text-fg">{score}</b>, everyone{" "}
-            {everyone.toFixed(1)}
+            {outOfTen(everyone)}
           </span>
         </Item>
       ))}

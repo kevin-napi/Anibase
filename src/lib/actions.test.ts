@@ -2335,6 +2335,7 @@ describe("server actions", NEEDS_DATABASE, () => {
     const { getStarted } = await import("./list-data");
     let asked: { ids: number[]; type: string }[] = [];
     let failing = 0;
+    let released = true;
     const answer = async (_: string, init: RequestInit) => {
       const { ids, type } = JSON.parse(String(init.body)).variables;
       asked.push({ ids, type });
@@ -2343,7 +2344,8 @@ describe("server actions", NEEDS_DATABASE, () => {
         id,
         title: { romaji: `Show ${id}`, english: null },
         coverImage: { extraLarge: null, color: null },
-        ...{ status: "FINISHED", duration: 24, averageScore: 70 },
+        ...{ duration: 24, averageScore: 70 },
+        status: released ? "FINISHED" : "NOT_YET_RELEASED",
         ...{ seasonYear: 2020, startDate: { year: 2020 } },
         ...{ genres: ["Drama"], studios: { nodes: [] } },
       }));
@@ -2371,6 +2373,10 @@ describe("server actions", NEEDS_DATABASE, () => {
       { ids: [1, 2, 4], type: "ANIME" },
       { ids: [5], type: "MANGA" },
     ]);
+    // Something that isn't out yet doesn't count.
+    released = false;
+    assert.equal((await loadStats("ann", "manga")).isEmpty, true);
+    released = true;
     // Nothing to ask about.
     asked = [];
     assert.equal((await loadStats("mod", "anime")).isEmpty, true);
@@ -2383,15 +2389,12 @@ describe("server actions", NEEDS_DATABASE, () => {
       select 'bob', n, 'anime', 'completed', 1 from generate_series(101, 219) n`);
     mock.method(console, "error", () => {});
     failing = 219;
-    assert.equal((await loadStats("bob", "anime")).stats, null);
-    assert.equal(asked.length, 3);
+    const failed = await loadStats("bob", "anime");
+    assert.deepEqual([failed.isEmpty, failed.stats], [false, null]);
     failing = 0;
     asked = [];
     assert.equal((await loadStats("bob", "anime")).stats?.started, 120);
-    assert.deepEqual(
-      asked.map((part) => part.ids.length),
-      [50, 50, 20],
-    );
+    assert.ok(asked.length > 2 && asked.every(({ ids }) => ids.length <= 50));
   });
 
   test("a ticket only counts the episode it shows", async () => {

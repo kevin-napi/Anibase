@@ -76,6 +76,7 @@ test("manga go by chapters", () => {
     "manga",
   );
   assert.equal(result.minutes, 0);
+  assert.equal(result.unmeasured, 1);
   assert.deepEqual(
     result.longest.map(({ media, amount }) => [media.id, amount]),
     [
@@ -149,18 +150,43 @@ test("a favorite takes five scores", () => {
   assert.deepEqual(names(planned.bestGenres), ["Drama"]);
 });
 
+test("the lists are short, and ties go in a steady order", () => {
+  const names = ["H", "G", "F", "E", "D", "C", "B", "A"];
+  const media = [5, 4, 3, 2, 1].map((id) => show(id, { genres: names }));
+  const result = stats(
+    media.map(({ id }) => row(id, 1, 7)),
+    media,
+  );
+  const first = ["A", "B", "C", "D", "E", "F"];
+  assert.deepEqual(
+    result.mostGenres.map(({ name }) => name),
+    first,
+  );
+  assert.deepEqual(
+    result.bestGenres.map(({ name }) => name),
+    first,
+  );
+  assert.deepEqual(
+    result.longest.map((ride) => ride.media.id),
+    [1, 2, 3, 4],
+  );
+});
+
 test("opinions are what differs most from everyone's", () => {
-  const everyone = [83, 70, 60, 50, 90, 95, 80, null];
-  const mine = [9, 10, 9, 5, 7, 6, 7, 10];
+  const everyone = [83, 60, 70, 50, 95, 90, 80, null, 88, 67];
+  const mine = [9, 9, 10, 5, 7, 6, 7, 10, 9, 6];
   const result = stats(
     mine.map((score, id) => row(id, 1, score)),
     everyone.map((averageScore, id) => show(id, { averageScore })),
   );
   const ids = (list: { media: StatsMedia }[]) => list.map((o) => o.media.id);
   // Of two as far off, the more extreme score goes first.
-  assert.deepEqual(ids(result.above), [1, 2, 0]);
+  assert.deepEqual(ids(result.above), [2, 1, 0]);
   assert.deepEqual(ids(result.below), [5, 4, 6]);
-  assert.equal(result.above[2].everyone, 8.3);
+  assert.equal(result.above[2].everyone, 83);
+  // Agreeing with everyone is neither.
+  const same = stats([row(3, 1, 5)], [show(3, { averageScore: 50 })]);
+  assert.deepEqual([same.above, same.below], [[], []]);
 });
 
 test("only something that stands out does", () => {
@@ -179,7 +205,7 @@ test("time is in what fits", () => {
   assert.equal(long(120), "2 hours");
   assert.equal(long(2 * 1440 - 1), "47 hours");
   assert.equal(long(96_740), "67 days");
-  assert.equal(shortTime(59), "59 min");
-  assert.equal(shortTime(60), "1 h");
+  assert.equal(shortTime(119), "119 min");
+  assert.equal(shortTime(120), "2 h");
   assert.equal(shortTime(100_000), "1,667 h");
 });
