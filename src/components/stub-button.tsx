@@ -39,6 +39,7 @@ export function StubButton({
   const [isPending, startTransition] = useTransition();
 
   function run() {
+    if (isPending) return;
     startTransition(async () => {
       const result = await ACTIONS[action](kind, mediaId, from).catch(() => ({
         error: "We couldn't reach Anistub. Check your connection.",
@@ -75,9 +76,10 @@ export function StubButton({
       </p>
       <button
         aria-label={label}
-        disabled={isPending}
+        // Not disabled, as that takes the focus away.
+        aria-disabled={isPending}
         onClick={run}
-        className={`${ROW_STUB} relative origin-bottom-left cursor-pointer transition duration-300 hover:rotate-3 hover:bg-fg hover:text-page focus-visible:-outline-offset-6! focus-visible:outline-ink! disabled:translate-x-2 disabled:rotate-6 disabled:opacity-50`}
+        className={`${ROW_STUB} relative origin-bottom-left cursor-pointer transition duration-300 hover:rotate-3 hover:bg-fg hover:text-page focus-visible:-outline-offset-6! focus-visible:outline-ink! aria-disabled:translate-x-2 aria-disabled:rotate-6 aria-disabled:opacity-50`}
       >
         {children}
       </button>

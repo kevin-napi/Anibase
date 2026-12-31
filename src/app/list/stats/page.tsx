@@ -32,39 +32,72 @@ type Props = PageProps<"/list/stats">;
 export default function StatsPage({ searchParams }: Props) {
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
-      <Suspense>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h1 className="font-display text-4xl font-extrabold sm:text-5xl">
+          Your stats
+        </h1>
+        <Suspense fallback={<div className="h-10.5" />}>
+          <Tabs searchParams={searchParams} />
+        </Suspense>
+      </div>
+      <Suspense fallback={<Skeleton />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
+async function toView(searchParams: Props["searchParams"]) {
+  return parseListView({ kind: (await searchParams).kind });
+}
+
+async function Tabs({ searchParams }: Pick<Props, "searchParams">) {
+  return <KindTabs view={await toView(searchParams)} base="/list/stats" />;
+}
+
 async function Content({ searchParams }: Pick<Props, "searchParams">) {
-  const view = parseListView({ kind: (await searchParams).kind });
+  const { kind } = await toView(searchParams);
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in?next=/list/stats");
-  const { isEmpty, stats } = await loadStats(user.id, view.kind);
-
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h1 className="font-display text-4xl font-extrabold sm:text-5xl">
-          Your stats
-        </h1>
-        <KindTabs view={view} base="/list/stats" />
+    // Keyed so that switching shows it's loading too.
+    <Suspense key={kind} fallback={<Skeleton />}>
+      <Loaded kind={kind} userId={user.id} />
+    </Suspense>
+  );
+}
+
+async function Loaded({ kind, userId }: { kind: MediaKind; userId: string }) {
+  const { isEmpty, stats } = await loadStats(userId, kind);
+  if (isEmpty) return <Empty kind={kind} />;
+  if (stats) return <Numbers kind={kind} stats={stats} />;
+  return (
+    <p role="alert" className="mt-8">
+      Your stats aren&apos;t loading right now, as AniList is busy. Your list is
+      safe; try again in a minute. A very long list can take a few tries.
+    </p>
+  );
+}
+
+const NUMBERS_GRID = "mt-7 grid grid-cols-2 gap-4 lg:grid-cols-4";
+const PANELS_GRID = "mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3";
+
+function Skeleton() {
+  return (
+    <div role="status" className="animate-pulse">
+      <span className="sr-only">Loading your stats</span>
+      <div className={NUMBERS_GRID}>
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="h-24 rounded-lg bg-panel sm:h-28" />
+        ))}
       </div>
-      {isEmpty ? (
-        <Empty kind={view.kind} />
-      ) : stats === null ? (
-        <p role="alert" className="mt-8">
-          Your stats aren&apos;t loading right now, as AniList is busy. Your
-          list is safe; try again in a minute. A very long list can take a few
-          tries.
-        </p>
-      ) : (
-        <Numbers kind={view.kind} stats={stats} />
-      )}
-    </>
+      <div className="mt-5 h-72 rounded-lg bg-panel sm:h-60 lg:h-44" />
+      <div className={PANELS_GRID}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="h-80 rounded-lg bg-panel" />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -107,7 +140,7 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
   const { unit, done } = UNITS[kind];
   return (
     <>
-      <dl className="mt-7 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <dl className={NUMBERS_GRID}>
         {isAnime ? (
           <BigNumber
             label={`${time.unit} watched`}
@@ -145,7 +178,7 @@ function Numbers({ kind, stats }: { kind: MediaKind; stats: Stats }) {
         </div>
       )}
 
-      <div className="mt-5 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className={PANELS_GRID}>
         <Panel title="How you score">
           {stats.average === null ? (
             <Missing>Score something, and it shows up here.</Missing>

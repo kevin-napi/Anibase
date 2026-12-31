@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { KindTabs, SectionTabs } from "@/components/list-tabs";
 import { EmptyStation } from "@/components/shasho";
 import { PageLinks } from "@/components/page-links";
+import { SteadyList } from "@/components/steady-list";
 import { StubButton } from "@/components/stub-button";
 import { SubmitSelect } from "@/components/submit-select";
 import { CutImage, ROW_STUB } from "@/components/ticket";
@@ -129,7 +130,14 @@ async function List({
         </p>
       )}
       {rows.length > 0 ? (
-        <ul className="mt-6 grid grid-cols-1 gap-x-5 gap-y-2.5 lg:grid-cols-2">
+        <SteadyList
+          // Another section is another list, not one that moved.
+          key={listHref({ ...view, page })}
+          order={rows
+            .map((row) => `${row.mediaId}:${row.status}:${row.progress}`)
+            .join()}
+          className="mt-6 grid grid-cols-1 gap-x-5 gap-y-2.5 lg:grid-cols-2"
+        >
           {rows.map((row) => (
             <Row
               key={row.mediaId}
@@ -140,7 +148,7 @@ async function List({
               showStatus={view.status === "all"}
             />
           ))}
-        </ul>
+        </SteadyList>
       ) : (
         anime &&
         (!view.q && countSection(counts, "all") === 0 ? (
@@ -287,6 +295,7 @@ function Row({
         mediaId={mediaId}
         title={title}
         action="next"
+        from={progress}
         label={`${humanize(unit)} ${progress + 1}: tear off when ${done}`}
       >
         {humanize(unit)}

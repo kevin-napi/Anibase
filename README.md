@@ -66,6 +66,25 @@ Ideas for later, in no order:
 - Posts from X shown on the site
 - Shasho on the site too, as a bot that sends new users a welcome message
 
+Features other sites have and this one doesn't, the best fit for a group of friends
+first:
+
+- What friends gave an anime, on its page
+- What to watch together: what several friends all plan to watch, and a draw from it
+- Private notes on what's on your list
+- Rewatches, with a date for each
+- Only your own shows on the calendar, and a feed for calendar apps
+- A notification when something you finished gets a sequel
+- What friends watched and scored lately, on one page
+- Trading cards with friends, and a wishlist of characters
+- Downloading your list as a file
+- Your own lists on a theme, also together with friends
+- A watch order for long series
+- Similar anime on each page, and recommending one to a friend
+- A daily game of guessing an anime or character
+- A bingo card or a league for each season
+- Sending changes to an AniList account too
+
 ### Holidays
 
 The site dresses up for the days in `HOLIDAYS` in `src/lib/holiday.ts`: New Year,
