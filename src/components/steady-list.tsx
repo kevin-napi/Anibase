@@ -1,32 +1,32 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ComponentProps } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type ComponentProps,
+  type MouseEvent,
+} from "react";
+import { SETTLE_MS, useSettledClicks } from "./use-settled-clicks";
 
-/** Longer than between the taps of a double tap. */
-const SETTLE_MS = 500;
-
-type Props = Omit<ComponentProps<"ul">, "ref" | "onFocus"> & {
+type Props = Omit<
+  ComponentProps<"ul">,
+  "ref" | "onFocus" | "onKeyDown" | "onClickCapture"
+> & {
   /** Changes whenever an item moves or shows something else. */
   order: string;
 };
 
 /**
- * A list whose items change when they're used. Right after that it ignores clicks,
- * so that a double tap doesn't also hit what is in the same place now. Someone on
- * a keyboard stays where they were when what they used is gone.
+ * A list whose items change when they're used. A double tap or a key held down
+ * only uses one, and someone on a keyboard keeps their place when what they used
+ * is gone.
  */
 export function SteadyList({ order, ...props }: Props) {
   const list = useRef<HTMLUListElement>(null);
-  const last = useRef(order);
-  const movedAt = useRef(-Infinity);
-  /** What had the focus last, its item, and which one that was. */
+  const ignoreEarly = useSettledClicks(order);
+  /** What a keyboard was on last, its item, and which one that was. */
   const focused = useRef<{ at: Element; item: Element; index: number }>(null);
-
-  // Before anyone can see it, so before they can click on it.
-  useLayoutEffect(() => {
-    if (last.current !== order) movedAt.current = performance.now();
-    last.current = order;
-  }, [order]);
+  const focusMovedAt = useRef(-Infinity);
 
   useLayoutEffect(() => {
     if (!list.current || !focused.current) return;
@@ -42,11 +42,19 @@ export function SteadyList({ order, ...props }: Props) {
     const next = item.isConnected
       ? item
       : items[Math.min(index, items.length - 1)];
-    const target =
-      next?.querySelector<HTMLElement>("button") ??
-      next?.querySelector<HTMLElement>("a");
-    target?.focus({ preventScroll: true });
+    // Its link, as another press of the key shouldn't use something else.
+    next?.querySelector("a")?.focus({ preventScroll: true });
+    focusMovedAt.current = performance.now();
   }, [order]);
+
+  function ignoreTooSoon(event: MouseEvent) {
+    ignoreEarly(event);
+    const isKeyboard = event.detail === 0;
+    if (isKeyboard && performance.now() - focusMovedAt.current <= SETTLE_MS) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
 
   return (
     <ul
@@ -57,15 +65,15 @@ export function SteadyList({ order, ...props }: Props) {
           item.contains(target),
         );
         const item = currentTarget.children[index];
-        focused.current = item ? { at: target, item, index } : null;
+        focused.current =
+          item && target.matches(":focus-visible")
+            ? { at: target, item, index }
+            : null;
       }}
-      onClickCapture={(event) => {
-        // Keyboards, which send no count, go where the focus is.
-        if (event.detail === 0) return;
-        if (performance.now() - movedAt.current > SETTLE_MS) return;
-        event.preventDefault();
-        event.stopPropagation();
+      onKeyDown={(event) => {
+        if (event.repeat && event.key === "Enter") event.preventDefault();
       }}
+      onClickCapture={ignoreTooSoon}
     />
   );
 }

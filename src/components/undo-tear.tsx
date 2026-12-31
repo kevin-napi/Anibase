@@ -11,6 +11,7 @@ import { UNITS } from "@/lib/list";
 import { undoFinish } from "@/lib/list-actions";
 import type { MediaKind } from "@/lib/types";
 import { useOnLeave } from "./use-on-leave";
+import { useSettledClicks } from "./use-settled-clicks";
 
 type Tear = {
   kind: MediaKind;
@@ -39,6 +40,8 @@ export function UndoTear({ children }: { children: ReactNode }) {
   });
   const [isPending, startTransition] = useTransition();
   const last = tears.at(-1);
+  // On phones it can show up right below a finger.
+  const ignoreEarly = useSettledClicks(last);
 
   function offer(tear: Tear) {
     setTears((current) => [...current, tear]);
@@ -66,6 +69,7 @@ export function UndoTear({ children }: { children: ReactNode }) {
     <TearContext value={offer}>
       {children}
       <div
+        onClickCapture={ignoreEarly}
         className={
           last
             ? "fixed inset-x-4 bottom-4 z-20 mx-auto flex max-w-xl items-center gap-1 rounded-lg bg-fg p-2 pl-4 text-page shadow-lg"

@@ -36,7 +36,7 @@ export default function StatsPage({ searchParams }: Props) {
         <h1 className="font-display text-4xl font-extrabold sm:text-5xl">
           Your stats
         </h1>
-        <Suspense fallback={<div className="h-10.5" />}>
+        <Suspense fallback={<div className="h-10.5 w-44" />}>
           <Tabs searchParams={searchParams} />
         </Suspense>
       </div>

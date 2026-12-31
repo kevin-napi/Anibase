@@ -132,7 +132,7 @@ async function List({
       {rows.length > 0 ? (
         <SteadyList
           // Another section is another list, not one that moved.
-          key={listHref({ ...view, page })}
+          key={`list ${listHref({ ...view, page })}`}
           order={rows
             .map((row) => `${row.mediaId}:${row.status}:${row.progress}`)
             .join()}
